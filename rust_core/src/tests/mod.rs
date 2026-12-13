@@ -332,3 +332,333 @@ fn test_c_abi_ffi_roundtrip_json() {
         free_game(handle);
     }
 }
+
+#[test]
+fn test_card_tracker_zero_hidden_leak_and_valid_determinization() {
+    use crate::ai::tracker::CardTracker;
+
+    let data = load_repo_data();
+    let mut state = GameState::new(&data, 777);
+    apply_action(&mut state, &data, &Action::SetupTurn).unwrap();
+
+    let tracker_br = CardTracker::from_state(&state, Faction::Britain);
+    assert_eq!(tracker_br.own_hand.len(), 4);
+    assert_eq!(tracker_br.opponent_hand_size, 4);
+    assert_eq!(tracker_br.draw_deck_size, 7);
+    assert_eq!(tracker_br.unseen_pool.len(), 11);
+
+    // Check exact deck + opponent hand probabilities sum to 1.0 for every unseen card
+    let deck_probs = tracker_br.remaining_deck_probabilities();
+    let opp_probs = tracker_br.opponent_hand_probabilities();
+    assert_eq!(deck_probs.len(), 11);
+    for ((id1, pd), (id2, po)) in deck_probs.iter().zip(opp_probs.iter()) {
+        assert_eq!(id1, id2);
+        assert!((pd - 7.0 / 11.0).abs() < 1e-9);
+        assert!((po - 4.0 / 11.0).abs() < 1e-9);
+        assert!((pd + po - 1.0).abs() < 1e-9);
+    }
+    // Own hand cards must have 0.0 probability of being drawn next
+    for &c_idx in &tracker_br.own_hand {
+        assert_eq!(tracker_br.next_draw_probability(c_idx), 0.0);
+    }
+
+    // Zero-leak proof: swap France's 4 hidden hand cards with 4 cards from the draw deck
+    let mut swapped = state.clone();
+    let fr_hand = swapped.hand_cards(Faction::France);
+    let deck_top4: Vec<usize> = swapped.draw_deck_order[0..4].to_vec();
+    for i in 0..4 {
+        swapped.card_zones[fr_hand[i]] = CardZone::InDrawDeck;
+        swapped.card_zones[deck_top4[i]] = CardZone::InFranceHand;
+        swapped.draw_deck_order[i] = fr_hand[i];
+    }
+    assert_state_invariants(&swapped, &data);
+
+    let tracker_swapped = CardTracker::from_state(&swapped, Faction::Britain);
+    assert_eq!(
+        tracker_br, tracker_swapped,
+        "CardTracker leaked hidden opponent hand vs draw deck!"
+    );
+
+    // Same RNG seed must produce identical determinization on both states
+    let mut r1 = FastRng::new(9999);
+    let mut r2 = FastRng::new(9999);
+    let det1 = tracker_br.determinize(&state, &mut r1);
+    let det2 = tracker_swapped.determinize(&swapped, &mut r2);
+    assert_eq!(det1.hand_cards(Faction::France), det2.hand_cards(Faction::France));
+    assert_eq!(det1.draw_deck_order, det2.draw_deck_order);
+    assert_eq!(det1.hand_cards(Faction::Britain), state.hand_cards(Faction::Britain));
+
+    // Sample 50 determinizations and verify invariants + variation
+    let mut seen_hands = HashSet::new();
+    for s in 0u64..50 {
+        let mut r = FastRng::new(1000 + s);
+        let det = tracker_br.determinize(&state, &mut r);
+        assert_state_invariants(&det, &data);
+        assert_eq!(det.hand_cards(Faction::Britain), state.hand_cards(Faction::Britain));
+        seen_hands.insert(det.hand_cards(Faction::France));
+    }
+    assert!(seen_hands.len() > 10, "Determinizations did not vary opponent hands!");
+}
+
+#[test]
+fn test_strategic_evaluator_monotonicity_and_war_urgency() {
+    use crate::ai::heuristic::{evaluate_state, raw_strategic_score};
+
+    let data = load_repo_data();
+    let mut base = GameState::new(&data, 33);
+    apply_action(&mut base, &data, &Action::SetupTurn).unwrap();
+
+    // Zero-sum symmetry
+    let eb = evaluate_state(&base, Faction::Britain, &data);
+    let ef = evaluate_state(&base, Faction::France, &data);
+    assert!((eb + ef - 1.0).abs() < 1e-9);
+
+    // Higher VP strictly increases score
+    let mut higher_vp = base.clone();
+    higher_vp.vp = 21;
+    assert!(evaluate_state(&higher_vp, Faction::Britain, &data) > eb);
+
+    // Lower Debt strictly improves economic evaluation
+    let mut more_debt = base.clone();
+    more_debt.tracks_mut(Faction::Britain).debt = 5;
+    assert!(
+        raw_strategic_score(&more_debt, Faction::Britain, &data)
+            < raw_strategic_score(&base, Faction::Britain, &data)
+    );
+
+    // Bonus War Tiles weighted higher on War Turn (Turn 1 -> WSS) than non-War Turn (Turn 2)
+    let mut t1_wt = base.clone();
+    t1_wt.turn = 1;
+    t1_wt.tracks_mut(Faction::Britain).bonus_war_tiles_assigned = 3;
+    let t1_delta = raw_strategic_score(&t1_wt, Faction::Britain, &data)
+        - raw_strategic_score(&base, Faction::Britain, &data);
+
+    let mut t2_base = base.clone();
+    t2_base.turn = 2;
+    let mut t2_wt = t2_base.clone();
+    t2_wt.tracks_mut(Faction::Britain).bonus_war_tiles_assigned = 3;
+    let t2_delta = raw_strategic_score(&t2_wt, Faction::Britain, &data)
+        - raw_strategic_score(&t2_base, Faction::Britain, &data);
+
+    assert!(
+        t1_delta > t2_delta,
+        "War readiness should be weighted higher before a War turn ({:.2} vs {:.2})",
+        t1_delta,
+        t2_delta
+    );
+}
+
+#[test]
+fn test_c_abi_compute_ai_move_json() {
+    use crate::{
+        apply_action_json, compute_ai_move_json, compute_ai_move_ms_json, free_game, free_string,
+        init_game,
+    };
+    use std::ffi::{CStr, CString};
+
+    let data_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../data");
+    let c_dir = CString::new(data_dir.to_str().unwrap()).unwrap();
+
+    unsafe {
+        let handle = init_game(c_dir.as_ptr(), 2026);
+        assert!(!handle.is_null());
+
+        // Advance through SetupTurn + 4 Ministry picks using compute_ai_move_ms_json
+        for _ in 0..6 {
+            let act_ptr = compute_ai_move_ms_json(handle, 15);
+            assert!(!act_ptr.is_null());
+            let act_json = CStr::from_ptr(act_ptr).to_str().unwrap().to_string();
+            let parsed: Action = serde_json::from_str(&act_json).expect("Valid Action JSON");
+            assert!(
+                get_legal_actions(&(*handle).state, &(*handle).data).contains(&parsed),
+                "AI returned illegal action via FFI: {:?}",
+                parsed
+            );
+            let res_ptr = apply_action_json(handle, act_ptr);
+            assert!(!res_ptr.is_null());
+            free_string(res_ptr);
+            free_string(act_ptr);
+        }
+
+        // Also test difficulty preset API (0 = Easy ~150ms)
+        let easy_ptr = compute_ai_move_json(handle, 0);
+        assert!(!easy_ptr.is_null());
+        let easy_json = CStr::from_ptr(easy_ptr).to_str().unwrap().to_string();
+        let easy_act: Action = serde_json::from_str(&easy_json).expect("Valid Easy Action JSON");
+        assert!(get_legal_actions(&(*handle).state, &(*handle).data).contains(&easy_act));
+        free_string(easy_ptr);
+
+        free_game(handle);
+    }
+}
+
+#[test]
+fn test_ai_hard_preset_coherence_and_throughput() {
+    use crate::ai::mcts::{run_ismcts_search, Difficulty};
+
+    let data = load_repo_data();
+    let mut state = GameState::new(&data, 555);
+    apply_action(&mut state, &data, &Action::SetupTurn).unwrap();
+    for _ in 0..4 {
+        let legal = get_legal_actions(&state, &data);
+        apply_action(&mut state, &data, &legal[0]).unwrap();
+    }
+    // Draft first tile and skip event so we are in ActionRoundSpendAp with 4+2 AP
+    let tile_act = get_legal_actions(&state, &data)[0].clone();
+    apply_action(&mut state, &data, &tile_act).unwrap();
+    apply_action(&mut state, &data, &Action::SkipEvent).unwrap();
+
+    // Run Hard-preset search (capped to 400ms in debug, full 2000ms in release!)
+    let budget = if cfg!(debug_assertions) {
+        250
+    } else {
+        Difficulty::Hard.time_budget_ms()
+    };
+    let stats = run_ismcts_search(
+        &state,
+        state.active_player,
+        budget,
+        Difficulty::Hard.rollout_plies(),
+        0.0,
+        42,
+        &data,
+    );
+    let chosen = stats.best_action.expect("Hard AI must choose an action");
+    assert_ne!(
+        chosen,
+        Action::EndActionRound,
+        "Hard AI should not end an Action Round with 6 unspent AP!"
+    );
+    println!(
+        "Hard IS-MCTS ({}ms budget): {} iterations, {} tree nodes, est_win={:.3}, chosen={:?}",
+        budget, stats.iterations, stats.tree_nodes, stats.estimated_win_prob, chosen
+    );
+}
+
+#[test]
+fn test_ai_tournament_hard_vs_random_and_hard_vs_easy() {
+    use crate::ai::mcts::run_ismcts_search;
+
+    let data = load_repo_data();
+
+    // Scale per-move budgets cleanly so debug tests stay brisk while --release runs deep search
+    let (games_per_matchup, hard_ms, easy_ms) = if cfg!(debug_assertions) {
+        (4usize, 12u64, 2u64)
+    } else {
+        (16usize, 30u64, 3u64)
+    };
+
+    // --- Tournament A: Hard IS-MCTS vs Random (alternating Britain & France) ---
+    let mut hard_vs_rand_wins = 0usize;
+    let mut hard_vp_margin_sum: i64 = 0;
+
+    for g in 0..games_per_matchup {
+        let ai_faction = if g % 2 == 0 {
+            Faction::Britain
+        } else {
+            Faction::France
+        };
+        let mut state = GameState::new(&data, 10_000 + g as u64);
+        let mut rand_rng = FastRng::new(20_000 + g as u64);
+
+        while state.phase != Phase::GameOver {
+            let legal = get_legal_actions(&state, &data);
+            let act = if legal.len() == 1 {
+                legal[0].clone()
+            } else if state.active_player == ai_faction {
+                run_ismcts_search(&state, ai_faction, hard_ms, 14, 0.0, 0, &data)
+                    .best_action
+                    .unwrap()
+            } else {
+                legal[rand_rng.gen_range(legal.len())].clone()
+            };
+            apply_action(&mut state, &data, &act).unwrap();
+        }
+        assert_state_invariants(&state, &data);
+        if state.winner == Some(ai_faction) {
+            hard_vs_rand_wins += 1;
+        }
+        let signed_margin = match ai_faction {
+            Faction::Britain => state.vp as i64 - 15,
+            Faction::France => 15 - state.vp as i64,
+        };
+        hard_vp_margin_sum += signed_margin;
+    }
+
+    let rand_win_rate = hard_vs_rand_wins as f64 / games_per_matchup as f64;
+    println!(
+        "Tournament A [Hard IS-MCTS ({}ms) vs Random]: {}/{} wins ({:.1}%), avg VP margin={:+.2}",
+        hard_ms,
+        hard_vs_rand_wins,
+        games_per_matchup,
+        rand_win_rate * 100.0,
+        hard_vp_margin_sum as f64 / games_per_matchup as f64
+    );
+    assert!(
+        rand_win_rate >= 0.75,
+        "Hard IS-MCTS should decisively beat Random (got {:.1}%)",
+        rand_win_rate * 100.0
+    );
+
+    // --- Tournament B: Hard IS-MCTS vs Easy IS-MCTS (alternating sides) ---
+    let mut hard_vs_easy_wins = 0usize;
+    let mut he_vp_margin_sum: i64 = 0;
+
+    for g in 0..games_per_matchup {
+        let hard_faction = if g % 2 == 0 {
+            Faction::Britain
+        } else {
+            Faction::France
+        };
+        let mut state = GameState::new(&data, 30_000 + g as u64);
+
+        while state.phase != Phase::GameOver {
+            let legal = get_legal_actions(&state, &data);
+            let act = if legal.len() == 1 {
+                legal[0].clone()
+            } else if state.active_player == hard_faction {
+                run_ismcts_search(&state, hard_faction, hard_ms, 10, 0.0, 0, &data)
+                    .best_action
+                    .unwrap()
+            } else {
+                run_ismcts_search(
+                    &state,
+                    state.active_player,
+                    easy_ms,
+                    2,
+                    0.45,
+                    0,
+                    &data,
+                )
+                .best_action
+                .unwrap()
+            };
+            apply_action(&mut state, &data, &act).unwrap();
+        }
+        assert_state_invariants(&state, &data);
+        if state.winner == Some(hard_faction) {
+            hard_vs_easy_wins += 1;
+        }
+        let signed_margin = match hard_faction {
+            Faction::Britain => state.vp as i64 - 15,
+            Faction::France => 15 - state.vp as i64,
+        };
+        he_vp_margin_sum += signed_margin;
+    }
+
+    let easy_win_rate = hard_vs_easy_wins as f64 / games_per_matchup as f64;
+    println!(
+        "Tournament B [Hard IS-MCTS ({}ms) vs Easy IS-MCTS ({}ms + noise)]: {}/{} wins ({:.1}%), avg VP margin={:+.2}",
+        hard_ms,
+        easy_ms,
+        hard_vs_easy_wins,
+        games_per_matchup,
+        easy_win_rate * 100.0,
+        he_vp_margin_sum as f64 / games_per_matchup as f64
+    );
+    assert!(
+        easy_win_rate >= 0.625,
+        "Hard IS-MCTS should outperform Easy IS-MCTS (got {:.1}%)",
+        easy_win_rate * 100.0
+    );
+}

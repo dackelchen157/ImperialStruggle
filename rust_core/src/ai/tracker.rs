@@ -1,0 +1,163 @@
+use crate::data::{Era, Faction};
+use crate::state::{CardZone, FastRng, GameState};
+use serde::{Deserialize, Serialize};
+
+/// Card & Deck Tracker for Information Set MCTS.
+///
+/// Inspects ONLY publicly visible game state (discard pile, removed cards,
+/// future-era locked cards, opponent hand count, draw deck count, current Era)
+/// plus the AI faction's own hand. Never distinguishes which unseen cards are
+/// currently in the opponent's hand vs. still inside the draw deck.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CardTracker {
+    pub ai_faction: Faction,
+    pub current_era: Era,
+    /// Exact card indices in `ai_faction`'s hand (visible to AI).
+    pub own_hand: Vec<usize>,
+    /// Exact card indices in the public discard pile.
+    pub discard_pile: Vec<usize>,
+    /// Exact card indices permanently removed from the game.
+    pub removed_cards: Vec<usize>,
+    /// Cards belonging to locked future Eras.
+    pub future_era_cards: Vec<usize>,
+    /// Sorted union of (opponent hand ∪ draw deck): completely indistinguishable to AI.
+    pub unseen_pool: Vec<usize>,
+    /// Publicly known count of cards currently held by the opponent.
+    pub opponent_hand_size: usize,
+    /// Publicly known count of cards remaining face-down in the draw deck.
+    pub draw_deck_size: usize,
+}
+
+impl CardTracker {
+    /// Builds a strict information-set view of the 5 card zones from `ai_faction`'s perspective.
+    pub fn from_state(state: &GameState, ai_faction: Faction) -> Self {
+        let own_zone = match ai_faction {
+            Faction::Britain => CardZone::InBritainHand,
+            Faction::France => CardZone::InFranceHand,
+        };
+        let opp_zone = match ai_faction {
+            Faction::Britain => CardZone::InFranceHand,
+            Faction::France => CardZone::InBritainHand,
+        };
+
+        let mut own_hand = Vec::new();
+        let mut discard_pile = Vec::new();
+        let mut removed_cards = Vec::new();
+        let mut future_era_cards = Vec::new();
+        let mut unseen_pool = Vec::new();
+        let mut opponent_hand_size = 0usize;
+        let mut draw_deck_size = 0usize;
+
+        for (idx, &zone) in state.card_zones.iter().enumerate() {
+            match zone {
+                z if z == own_zone => own_hand.push(idx),
+                CardZone::InDiscardPile => discard_pile.push(idx),
+                CardZone::RemovedFromGame => removed_cards.push(idx),
+                CardZone::FutureEraPool => future_era_cards.push(idx),
+                z if z == opp_zone => {
+                    opponent_hand_size += 1;
+                    unseen_pool.push(idx);
+                }
+                CardZone::InDrawDeck => {
+                    draw_deck_size += 1;
+                    unseen_pool.push(idx);
+                }
+                _ => {}
+            }
+        }
+
+        // `unseen_pool` is naturally sorted by card index, ensuring zero ordering leakage!
+        Self {
+            ai_faction,
+            current_era: state.era,
+            own_hand,
+            discard_pile,
+            removed_cards,
+            future_era_cards,
+            unseen_pool,
+            opponent_hand_size,
+            draw_deck_size,
+        }
+    }
+
+    /// Computes the exact probability that each card in `unseen_pool` is currently
+    /// in the draw deck (as opposed to the opponent's hand).
+    pub fn remaining_deck_probabilities(&self) -> Vec<(usize, f64)> {
+        let n = self.unseen_pool.len();
+        if n == 0 {
+            return Vec::new();
+        }
+        let p_in_deck = self.draw_deck_size as f64 / n as f64;
+        self.unseen_pool.iter().map(|&idx| (idx, p_in_deck)).collect()
+    }
+
+    /// Computes the exact probability that each card in `unseen_pool` is currently
+    /// held in the opponent's hand.
+    pub fn opponent_hand_probabilities(&self) -> Vec<(usize, f64)> {
+        let n = self.unseen_pool.len();
+        if n == 0 {
+            return Vec::new();
+        }
+        let p_in_opp = self.opponent_hand_size as f64 / n as f64;
+        self.unseen_pool.iter().map(|&idx| (idx, p_in_opp)).collect()
+    }
+
+    /// Computes the probability of drawing a specific `card_idx` on the very next single draw.
+    pub fn next_draw_probability(&self, card_idx: usize) -> f64 {
+        if self.draw_deck_size > 0 {
+            if self.unseen_pool.binary_search(&card_idx).is_ok() {
+                // P(card is in deck) * (1 / draw_deck_size) = 1 / unseen_pool.len()
+                1.0 / (self.unseen_pool.len() as f64)
+            } else {
+                0.0
+            }
+        } else if !self.discard_pile.is_empty() {
+            // Deck is empty -> discard pile will reshuffle on next draw
+            if self.discard_pile.binary_search(&card_idx).is_ok() {
+                1.0 / (self.discard_pile.len() as f64)
+            } else {
+                0.0
+            }
+        } else {
+            0.0
+        }
+    }
+
+    /// Samples a valid complete-information `GameState` consistent with everything
+    /// visible to `ai_faction`, randomly partitioning `unseen_pool` into a valid
+    /// opponent hand and shuffled draw deck order, and re-seeding the state's RNG
+    /// so future random draws (Global Demand, War Tiles, Investment Tiles) cannot
+    /// peek at the real game's future PRNG stream.
+    pub fn determinize(&self, state: &GameState, rng: &mut FastRng) -> GameState {
+        let mut det = state.clone();
+        let opp_zone = match self.ai_faction {
+            Faction::Britain => CardZone::InFranceHand,
+            Faction::France => CardZone::InBritainHand,
+        };
+
+        let mut pool = self.unseen_pool.clone();
+        rng.shuffle(&mut pool);
+
+        let split = self.opponent_hand_size.min(pool.len());
+        let (opp_cards, deck_cards) = pool.split_at(split);
+
+        for &idx in opp_cards {
+            det.card_zones[idx] = opp_zone;
+        }
+        det.draw_deck_order.clear();
+        det.draw_deck_order.reserve(deck_cards.len());
+        for &idx in deck_cards {
+            det.card_zones[idx] = CardZone::InDrawDeck;
+            det.draw_deck_order.push(idx);
+        }
+
+        // Re-seed determinized world's RNG so simulations never peek at true future shuffles
+        det.rng = FastRng::new(rng.next_u64());
+        det
+    }
+}
+
+/// Convenience top-level function matching the Milestone 3 API specification.
+pub fn determinize(state: &GameState, ai_faction: Faction, rng: &mut FastRng) -> GameState {
+    CardTracker::from_state(state, ai_faction).determinize(state, rng)
+}

@@ -1,0 +1,307 @@
+use crate::data::{
+    Alignment, ApType, Faction, GameData, Region, SpaceCategory, SpaceSubCategory, WarCode,
+};
+use crate::effects::{count_commodity_markets, count_region_flags};
+use crate::rules::{shift_space_cost, Action};
+use crate::state::{GameState, Phase};
+
+/// Evaluates `state` from `faction`'s perspective, returning a calibrated win
+/// probability in `[0.0, 1.0]` (`1.0` = guaranteed win, `0.0` = guaranteed loss).
+pub fn evaluate_state(state: &GameState, faction: Faction, data: &GameData) -> f64 {
+    if state.phase == Phase::GameOver {
+        return match state.winner {
+            Some(w) if w == faction => 1.0,
+            Some(_) => 0.0,
+            None => 0.5,
+        };
+    }
+
+    let score = raw_strategic_score(state, faction, data);
+    // Smooth logistic map calibrated so +/- 25 strategic points ≈ 90% win probability
+    1.0 / (1.0 + (-score / 11.5).exp())
+}
+
+/// Computes an unbounded, symmetric strategic score (`raw(Britain) == -raw(France)`)
+/// combining VP margin & Sudden Death urgency, Region Awards, Global Demand,
+/// War Theater readiness, and Economic Health.
+pub fn raw_strategic_score(state: &GameState, faction: Faction, data: &GameData) -> f64 {
+    let sign = match faction {
+        Faction::Britain => 1.0,
+        Faction::France => -1.0,
+    };
+
+    // 1. Current VP Margin & Sudden Death Proximity (0 = FR auto-win, 30 = BR auto-win)
+    let vp_margin = (state.vp as f64 - 15.0) * sign;
+    let mut score = vp_margin * 2.8;
+
+    // Non-linear Sudden Death urgency bonus when either side gets within 6 VP of 0/30
+    if vp_margin >= 9.0 {
+        let excess = vp_margin - 8.0;
+        score += excess * excess * 0.65;
+    } else if vp_margin <= -9.0 {
+        let excess = (-vp_margin) - 8.0;
+        score -= excess * excess * 0.65;
+    }
+
+    // 2. Projected Region Award Dominance (Europe, North America, Caribbean, India)
+    for region in Region::MAP_REGIONS {
+        let br_flags = count_region_flags(state, region, Faction::Britain, data) as i32;
+        let fr_flags = count_region_flags(state, region, Faction::France, data) as i32;
+        let diff = (br_flags - fr_flags) * (sign as i32);
+
+        // Award value (accounts for M-3 Court of the Sun King & M-18 Samuel Johnson in Europe)
+        let mut award_vp = 2.0;
+        if region == Region::Europe {
+            if state.has_active_ministry(Faction::Britain, "M-18", data) && faction == Faction::Britain {
+                award_vp += 1.0;
+            }
+            if state.has_active_ministry(Faction::France, "M-3", data) && faction == Faction::France {
+                award_vp += 1.0;
+            }
+        }
+
+        // Projected Region Award swing + incremental board presence
+        let award_weight = if state.action_round >= 6 { 2.4 } else { 1.7 };
+        if diff > 0 {
+            score += award_vp * award_weight;
+        } else if diff < 0 {
+            score -= award_vp * award_weight;
+        }
+        // Marginal value per extra flag (diminishing returns beyond +3 margin)
+        score += (diff.clamp(-5, 5) as f64) * 0.55;
+    }
+
+    // 3. Global Demand Commodity Control (3 active commodities this turn)
+    let gd_weight = if state.action_round >= 5 { 2.2 } else { 1.6 };
+    for &comm in &state.global_demand {
+        let (br_m, fr_m) = count_commodity_markets(state, comm, data);
+        let diff = (br_m as i32 - fr_m as i32) * (sign as i32);
+        let (vp_val, tp_val, debt_red) = comm.demand_reward(state.era);
+        let total_reward = vp_val as f64 * 1.0 + tp_val as f64 * 0.45 + debt_red as f64 * 0.45;
+        if diff > 0 {
+            score += total_reward * gd_weight;
+        } else if diff < 0 {
+            score -= total_reward * gd_weight;
+        }
+        score += (diff.clamp(-3, 3) as f64) * 0.35;
+    }
+
+    // 4. Upcoming War Theater Readiness
+    // Weight significantly higher on War turns (Turns 1, 3, 4, 5) than peaceful turns (2, 6).
+    let (next_war, war_urgency) = match WarCode::after_turn(state.turn) {
+        Some(w) => (Some(w), 1.9),
+        None => {
+            // Look ahead to the next scheduled War if before Turn 6
+            let upcoming = (state.turn + 1..=5).find_map(WarCode::after_turn);
+            (upcoming, 0.7)
+        }
+    };
+
+    if let Some(war) = next_war {
+        let tags = war.theater_tags();
+        let mut theater_score = 0.0;
+        for tag in &tags {
+            if let Some(sp_list) = data.spaces_by_war_theater.get(tag) {
+                let mut br_t = 0i32;
+                let mut fr_t = 0i32;
+                for &s_idx in sp_list {
+                    let sd = &data.spaces[s_idx];
+                    let st = &state.spaces[s_idx];
+                    let val = if sd.category == SpaceCategory::Fort && !st.fort_damaged {
+                        2
+                    } else {
+                        1
+                    };
+                    match st.alignment {
+                        Alignment::Britain => br_t += val,
+                        Alignment::France => fr_t += val,
+                        _ => {}
+                    }
+                }
+                let t_diff = (br_t - fr_t) * (sign as i32);
+                if t_diff > 0 {
+                    theater_score += 1.5;
+                } else if t_diff < 0 {
+                    theater_score -= 1.5;
+                }
+                theater_score += (t_diff.clamp(-4, 4) as f64) * 0.45;
+            }
+        }
+        // Bonus War Tiles & Byng marker
+        let own_bt = state.tracks(faction).bonus_war_tiles_assigned as f64;
+        let opp_bt = state.tracks(faction.opponent()).bonus_war_tiles_assigned as f64;
+        theater_score += (own_bt - opp_bt) * 0.85;
+        if let Some(owner) = state.byng_marker_owner {
+            theater_score += if owner == faction { 0.8 } else { -0.8 };
+        }
+        score += theater_score * war_urgency;
+    }
+
+    // Naval Squadron presence (deployed + Navy Box)
+    let own_dep_sq = state.count_deployed_squadrons(faction, None, data) as f64;
+    let opp_dep_sq = state.count_deployed_squadrons(faction.opponent(), None, data) as f64;
+    let own_box_sq = state.tracks(faction).navy_box_squadrons as f64;
+    let opp_box_sq = state.tracks(faction.opponent()).navy_box_squadrons as f64;
+    score += (own_dep_sq - opp_dep_sq) * 1.15 + (own_box_sq - opp_box_sq) * 0.55;
+
+    // 5. Economic Health: Treaty Points, Debt vs Debt Limit, Advantages, Hand Size
+    let own_t = state.tracks(faction);
+    let opp_t = state.tracks(faction.opponent());
+
+    score += (own_t.treaty_points as f64 - opp_t.treaty_points as f64) * 0.75;
+
+    let own_avail_debt = state.available_debt(faction) as f64;
+    let opp_avail_debt = state.available_debt(faction.opponent()) as f64;
+    score += (own_avail_debt - opp_avail_debt) * 0.65;
+
+    // Extra penalty for sitting at/above Debt Limit
+    if own_t.debt >= own_t.debt_limit {
+        score -= 1.5 + (own_t.debt.saturating_sub(own_t.debt_limit) as f64) * 1.8;
+    }
+    if opp_t.debt >= opp_t.debt_limit {
+        score += 1.5 + (opp_t.debt.saturating_sub(opp_t.debt_limit) as f64) * 1.8;
+    }
+
+    // Owned Advantage tiles (unexhausted worth more than exhausted)
+    let mut adv_diff = 0.0;
+    for ast in &state.advantages {
+        if let Some(owner) = ast.owner {
+            let val = if ast.exhausted { 0.35 } else { 0.75 };
+            adv_diff += if owner == faction { val } else { -val };
+        }
+    }
+    score += adv_diff;
+
+    // Unspent AP tempo if currently this player's Action Round
+    if state.phase == Phase::ActionRoundSpendAp {
+        let ap_sum = (state.dip_ap + state.mil_ap + state.econ_ap) as f64;
+        let tempo = ap_sum * 0.35;
+        score += if state.active_player == faction { tempo } else { -tempo };
+    }
+
+    // Event card hand size advantage
+    let own_hand = state.hand_cards(faction).len() as f64;
+    let opp_hand = state.hand_cards(faction.opponent()).len() as f64;
+    score += (own_hand - opp_hand) * 0.45;
+
+    score
+}
+
+/// Fast move-ordering / rollout heuristic score for picking promising actions
+/// during IS-MCTS expansion and heuristic-guided rollouts.
+pub fn score_action_prior(
+    state: &GameState,
+    action: &Action,
+    faction: Faction,
+    data: &GameData,
+) -> f64 {
+    let opp_align = Alignment::from_faction(faction.opponent());
+    match action {
+        Action::SetupTurn | Action::ResolveScoring | Action::ResolveWar => 10.0,
+        Action::SelectMinistry { ministry_idx } => {
+            let m = &data.ministry_cards[*ministry_idx];
+            // Prefer strong economy/VP/keyword ministries
+            let mut s = 2.0 + m.keywords.len() as f64 * 0.6;
+            if matches!(m.id.as_str(), "M-2" | "M-3" | "M-6" | "M-7" | "M-15" | "M-18" | "M-22" | "M-26") {
+                s += 1.5;
+            }
+            s
+        }
+        Action::DraftInvestmentTile { tile_idx } => {
+            let t = &data.investment_tiles[*tile_idx];
+            let mut s = (t.diplomacy_ap + t.military_ap + t.economic_ap) as f64;
+            if t.major_event && !state.hand_cards(faction).is_empty() {
+                s += 2.2;
+            }
+            if t.allows_military_upgrade && WarCode::after_turn(state.turn).is_some() {
+                s += 1.4;
+            }
+            s
+        }
+        Action::PlayEventCard { pay_tp, .. } => {
+            if *pay_tp { 3.0 } else { 5.0 }
+        }
+        Action::SkipEvent => 0.8,
+        Action::ShiftSpace { space_idx, .. } => {
+            let sd = &data.spaces[*space_idx];
+            let st = &state.spaces[*space_idx];
+            let cost = shift_space_cost(state, faction, *space_idx, data) as f64;
+            let mut value = 3.0;
+            // Flipping an enemy flag is high tempo (swings region count by 1 + denies opponent)
+            if st.alignment == opp_align {
+                value += 2.2;
+            }
+            // Global Demand Markets are top priority
+            if let Some(cm) = sd.commodity {
+                if state.global_demand.contains(&cm) {
+                    value += 3.5;
+                }
+            }
+            // Territories cost 1 AP and grant huge region/protection leverage
+            if sd.sub_category == SpaceSubCategory::Territory {
+                value += 2.6;
+            }
+            // Prestige spaces and War Theater spaces
+            if sd.is_prestige {
+                value += 1.4;
+            }
+            if let Some(war) = WarCode::after_turn(state.turn) {
+                let code = war.code_str();
+                if sd.war_theaters.iter().any(|w| w.starts_with(code)) {
+                    value += 2.4;
+                }
+            }
+            // Connected Advantage bonus
+            if sd.connected_advantage.is_some() {
+                value += 1.0;
+            }
+            value / cost.max(1.0)
+        }
+        Action::BuildOrRepairFort { space_idx } => {
+            let sd = &data.spaces[*space_idx];
+            let bonus = if WarCode::after_turn(state.turn).is_some() { 4.2 } else { 2.0 };
+            bonus + if sd.war_theaters.is_empty() { 0.0 } else { 1.5 }
+        }
+        Action::DeploySquadron { .. } => 3.4,
+        Action::ConstructSquadron => 2.2,
+        Action::RemoveConflict { .. } => 1.8,
+        Action::BuyBonusWarTile => {
+            if state.can_mil_upgrade {
+                4.8
+            } else if WarCode::after_turn(state.turn).is_some() {
+                3.2
+            } else {
+                1.2
+            }
+        }
+        Action::ActivateAdvantage { .. } => 4.2,
+        Action::ReduceDebt { .. } => {
+            let t = state.tracks(faction);
+            if t.debt >= t.debt_limit {
+                4.5
+            } else if t.debt >= 4 {
+                2.0
+            } else {
+                0.7
+            }
+        }
+        Action::TakeDebtForAp { ap_type } => {
+            // Only take debt when low on AP and well below Debt Limit
+            let rem = match ap_type {
+                ApType::Diplomacy => state.dip_ap,
+                ApType::Military => state.mil_ap,
+                ApType::Economic => state.econ_ap,
+            };
+            if rem <= 1 && state.available_debt(faction) >= 3 {
+                1.1
+            } else {
+                0.2
+            }
+        }
+        Action::EndActionRound => {
+            // Discourage ending early with lots of unspent AP!
+            let unspent = state.dip_ap + state.mil_ap + state.econ_ap;
+            if unspent == 0 { 5.0 } else { 0.15 }
+        }
+    }
+}

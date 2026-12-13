@@ -1,3 +1,4 @@
+pub mod ai;
 pub mod data;
 pub mod effects;
 pub mod rules;
@@ -6,6 +7,7 @@ pub mod state;
 #[cfg(test)]
 mod tests;
 
+use ai::{choose_action_with_difficulty, choose_best_action, Difficulty};
 use data::GameData;
 use rules::{apply_action, get_legal_actions, Action};
 use serde::Serialize;
@@ -82,6 +84,51 @@ pub unsafe extern "C" fn apply_action_json(
         return std::ptr::null_mut();
     }
     get_ui_state_json(handle)
+}
+
+/// Computes the AI's recommended move as a JSON-encoded `Action` string using
+/// a difficulty preset (`0 = Easy ~150ms`, `1 = Normal ~600ms`, `2 = Hard ~2000ms`).
+/// Caller must free the returned string with `free_string`.
+#[no_mangle]
+pub unsafe extern "C" fn compute_ai_move_json(
+    handle: *const EngineHandle,
+    difficulty_level: u32,
+) -> *mut c_char {
+    if handle.is_null() {
+        return std::ptr::null_mut();
+    }
+    let engine = &*handle;
+    let difficulty = Difficulty::from_level(difficulty_level);
+    let faction = engine.state.active_player;
+    let Some(action) = choose_action_with_difficulty(&engine.state, faction, difficulty, &engine.data) else {
+        return std::ptr::null_mut();
+    };
+    match serde_json::to_string(&action) {
+        Ok(json) => CString::new(json).map_or(std::ptr::null_mut(), CString::into_raw),
+        Err(_) => std::ptr::null_mut(),
+    }
+}
+
+/// Computes the AI's recommended move as a JSON-encoded `Action` string using
+/// an explicit millisecond time budget.
+/// Caller must free the returned string with `free_string`.
+#[no_mangle]
+pub unsafe extern "C" fn compute_ai_move_ms_json(
+    handle: *const EngineHandle,
+    time_budget_ms: u64,
+) -> *mut c_char {
+    if handle.is_null() {
+        return std::ptr::null_mut();
+    }
+    let engine = &*handle;
+    let faction = engine.state.active_player;
+    let Some(action) = choose_best_action(&engine.state, faction, time_budget_ms, &engine.data) else {
+        return std::ptr::null_mut();
+    };
+    match serde_json::to_string(&action) {
+        Ok(json) => CString::new(json).map_or(std::ptr::null_mut(), CString::into_raw),
+        Err(_) => std::ptr::null_mut(),
+    }
 }
 
 #[no_mangle]
