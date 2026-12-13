@@ -1,0 +1,206 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="clr-namespace:ImperialStruggle.UI.ViewModels"
+             mc:Ignorable="d"
+             d:DesignWidth="350" d:DesignHeight="800"
+             x:Class="ImperialStruggle.UI.Views.SidebarTrayView">
+
+    <UserControl.Styles>
+        <Style Selector="Border.SectionCard">
+            <Setter Property="Background" Value="#1D202A" />
+            <Setter Property="BorderBrush" Value="#3A3F52" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="10" />
+        </Style>
+        <Style Selector="TextBlock.SectionHeader">
+            <Setter Property="Foreground" Value="#D8BC7E" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Margin" Value="0,0,0,6" />
+        </Style>
+        <Style Selector="Button.TileBtn">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Background" Value="#272B38" />
+            <Setter Property="BorderBrush" Value="#5C533F" />
+            <Setter Property="BorderThickness" Value="1.5" />
+            <Setter Property="Padding" Value="8,6" />
+            <Setter Property="CornerRadius" Value="5" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="Button.TileBtn.available">
+            <Setter Property="BorderBrush" Value="#FFD700" />
+            <Setter Property="Background" Value="#2D2B22" />
+        </Style>
+        <Style Selector="Button.TileBtn:pointerover /template/ ContentPresenter">
+            <Setter Property="BorderBrush" Value="#FFD700" />
+            <Setter Property="Background" Value="#3A3628" />
+        </Style>
+    </UserControl.Styles>
+
+    <Border Background="#151821" BorderBrush="#2D3140" BorderThickness="0,0,1,0">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Spacing="10" Margin="10">
+
+                <!-- 1. Action Points & Quick Actions -->
+                <Border Classes="SectionCard">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="ACTION POINTS &amp; RESERVES" Classes="SectionHeader" />
+                        <UniformGrid Columns="3">
+                            <Border Background="#1B2A44" BorderBrush="#4C86E8" BorderThickness="1" CornerRadius="5" Padding="6" Margin="0,0,4,0">
+                                <StackPanel HorizontalAlignment="Center">
+                                    <TextBlock Text="DIPLOMACY" FontSize="10" Foreground="#9CC2FF" HorizontalAlignment="Center" />
+                                    <TextBlock Text="{Binding DipAp}" FontSize="22" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" />
+                                </StackPanel>
+                            </Border>
+                            <Border Background="#382E18" BorderBrush="#E6B84C" BorderThickness="1" CornerRadius="5" Padding="6" Margin="2,0">
+                                <StackPanel HorizontalAlignment="Center">
+                                    <TextBlock Text="ECONOMIC" FontSize="10" Foreground="#FFE199" HorizontalAlignment="Center" />
+                                    <TextBlock Text="{Binding EconAp}" FontSize="22" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" />
+                                </StackPanel>
+                            </Border>
+                            <Border Background="#3B1D22" BorderBrush="#E65360" BorderThickness="1" CornerRadius="5" Padding="6" Margin="4,0,0,0">
+                                <StackPanel HorizontalAlignment="Center">
+                                    <TextBlock Text="MILITARY" FontSize="10" Foreground="#FFA6AE" HorizontalAlignment="Center" />
+                                    <TextBlock Text="{Binding MilAp}" FontSize="22" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" />
+                                </StackPanel>
+                            </Border>
+                        </UniformGrid>
+
+                        <UniformGrid Columns="2">
+                            <Button Content="Reduce Debt (-2 AP)" Command="{Binding ReduceDebtCommand}" FontSize="11" Margin="0,0,3,3" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                            <Button Content="Take Debt (+1 AP)" Command="{Binding TakeDebtCommand}" FontSize="11" Margin="3,0,0,3" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                            <Button Content="Build Squadron" Command="{Binding ConstructSquadronCommand}" FontSize="11" Margin="0,3,3,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                            <Button Content="+1 Bonus War Tile" Command="{Binding BuyBonusWarTileCommand}" FontSize="11" Margin="3,3,0,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                        </UniformGrid>
+                    </StackPanel>
+                </Border>
+
+                <!-- 2. Card Maintenance (Draw Deck, Discard, Removed, Last Played Event) -->
+                <Border Classes="SectionCard">
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="CARD MAINTENANCE" Classes="SectionHeader" />
+                        <UniformGrid Columns="3">
+                            <Border Background="#252936" CornerRadius="4" Padding="6" Margin="0,0,4,0">
+                                <StackPanel HorizontalAlignment="Center">
+                                    <TextBlock Text="DECK" FontSize="10" Foreground="#A5AEBF" HorizontalAlignment="Center" />
+                                    <TextBlock Text="{Binding DrawDeckCount}" FontSize="16" FontWeight="Bold" Foreground="#F5F0E6" HorizontalAlignment="Center" />
+                                </StackPanel>
+                            </Border>
+                            <Button Command="{Binding OpenDiscardPileCommand}" Margin="2,0" Padding="4" HorizontalAlignment="Stretch" Cursor="Hand">
+                                <StackPanel HorizontalAlignment="Center">
+                                    <TextBlock Text="DISCARD" FontSize="10" Foreground="#FFD98E" HorizontalAlignment="Center" />
+                                    <TextBlock Text="{Binding DiscardPileCount}" FontSize="16" FontWeight="Bold" HorizontalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <Button Command="{Binding OpenRemovedPileCommand}" Margin="4,0,0,0" Padding="4" HorizontalAlignment="Stretch" Cursor="Hand">
+                                <StackPanel HorizontalAlignment="Center">
+                                    <TextBlock Text="REMOVED" FontSize="10" Foreground="#FF9B9B" HorizontalAlignment="Center" />
+                                    <TextBlock Text="{Binding RemovedPileCount}" FontSize="16" FontWeight="Bold" HorizontalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                        </UniformGrid>
+
+                        <Border Background="#161922" BorderBrush="#33384A" BorderThickness="1" CornerRadius="4" Padding="7">
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="LAST PLAYED EVENT" FontSize="10" FontWeight="SemiBold" Foreground="#9AA4B8" />
+                                <TextBlock Text="{Binding LastPlayedEventSummary}" TextWrapping="Wrap" FontSize="11" Foreground="#E4DED2" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Border>
+
+                <!-- 3. Ministry Cards (Selection Prompt + Active Ministries) -->
+                <Border Classes="SectionCard">
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="MINISTRY CARDS" Classes="SectionHeader" />
+
+                        <!-- Shown when human must pick 2 Ministry cards -->
+                        <StackPanel IsVisible="{Binding IsMinistrySelectionPhase}" Spacing="5">
+                            <TextBlock Text="Choose 2 Ministries for this Turn:" FontSize="11" Foreground="#FFD700" FontWeight="SemiBold" />
+                            <ItemsControl ItemsSource="{Binding SelectableMinistries}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:CardViewModel">
+                                        <Button Command="{Binding PlayCommand}" Classes="TileBtn available" Margin="0,0,0,5">
+                                            <StackPanel Spacing="2">
+                                                <DockPanel>
+                                                    <TextBlock Text="{Binding Title}" FontWeight="Bold" FontSize="12" Foreground="#FFF2D6" />
+                                                    <TextBlock Text="{Binding KeywordsText}" FontSize="10" Foreground="#8CC4FF" HorizontalAlignment="Right" />
+                                                </DockPanel>
+                                                <TextBlock Text="{Binding RulesText}" TextWrapping="Wrap" FontSize="10.5" Foreground="#C8C2B5" />
+                                            </StackPanel>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+
+                        <!-- Active selected Ministries -->
+                        <ItemsControl ItemsSource="{Binding ActiveMinistries}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:CardViewModel">
+                                    <Border Background="#232836" BorderBrush="#6E6248" BorderThickness="1" CornerRadius="5" Padding="7" Margin="0,0,0,5">
+                                        <StackPanel Spacing="2">
+                                            <DockPanel>
+                                                <TextBlock Text="{Binding Title}" FontWeight="Bold" FontSize="12" Foreground="#F6E6C2" />
+                                                <TextBlock Text="{Binding KeywordsText}" FontSize="10" Foreground="#A5D4FF" HorizontalAlignment="Right" />
+                                            </DockPanel>
+                                            <TextBlock Text="{Binding RulesText}" TextWrapping="Wrap" FontSize="10.5" Foreground="#C7C2B6" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+
+                <!-- 4. Investment Tile Display (Available + Used) -->
+                <Border Classes="SectionCard">
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="INVESTMENT TILE DISPLAY" Classes="SectionHeader" />
+                        <ItemsControl ItemsSource="{Binding AvailableTiles}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:TileViewModel">
+                                    <Button Command="{Binding DraftCommand}"
+                                            Classes="TileBtn"
+                                            Classes.available="{Binding IsAvailable}"
+                                            Margin="0,0,0,5">
+                                        <DockPanel>
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding ApSummary}" FontWeight="Bold" FontSize="13" Foreground="#FFF3D6" />
+                                                <TextBlock Text="{Binding IconsSummary}" FontSize="10.5" Foreground="#B9C2D4" />
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding Id}"
+                                                       VerticalAlignment="Center"
+                                                       HorizontalAlignment="Right"
+                                                       FontSize="10"
+                                                       Foreground="#8E96A8" />
+                                        </DockPanel>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <TextBlock Text="USED / ACTIVE THIS TURN" FontSize="10" FontWeight="SemiBold" Foreground="#8892A6" Margin="0,4,0,0" />
+                        <ItemsControl ItemsSource="{Binding UsedTiles}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:TileViewModel">
+                                    <Border Background="#181B23" BorderBrush="#333849" BorderThickness="1" CornerRadius="4" Padding="6,4" Margin="0,0,0,3" Opacity="0.78">
+                                        <DockPanel>
+                                            <TextBlock Text="{Binding ApSummary}" FontSize="11" FontWeight="SemiBold" Foreground="#D4CEBE" />
+                                            <TextBlock Text="{Binding IconsSummary}" FontSize="10" Foreground="#8B94A6" HorizontalAlignment="Right" />
+                                        </DockPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+
+            </StackPanel>
+        </ScrollViewer>
+    </Border>
+</UserControl>

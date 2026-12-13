@@ -1,0 +1,170 @@
+using System;
+using System.Runtime.InteropServices;
+
+namespace ImperialStruggle.UI.Interop;
+
+/// <summary>
+/// Thread-safe P/Invoke bridge to the native Rust rules &amp; IS-MCTS library
+/// (<c>imperial_struggle_core.dll</c>). Every UTF-8 string allocated by Rust is
+/// deterministically marshaled and freed via <c>free_string</c>.
+/// </summary>
+public sealed class RustEngineBridge : IDisposable
+{
+    private const string DllName = "imperial_struggle_core";
+
+    private readonly object _syncLock = new();
+    private IntPtr _handle;
+    private bool _disposed;
+
+    public bool IsInitialized
+    {
+        get
+        {
+            lock (_syncLock)
+            {
+                return !_disposed && _handle != IntPtr.Zero;
+            }
+        }
+    }
+
+    public RustEngineBridge(string dataDirPath, ulong seed)
+    {
+        if (string.IsNullOrWhiteSpace(dataDirPath))
+            throw new ArgumentException("Data directory path cannot be empty.", nameof(dataDirPath));
+
+        _handle = NativeMethods.init_game(dataDirPath, seed);
+        if (_handle == IntPtr.Zero)
+        {
+            throw new InvalidOperationException(
+                $"Rust init_game failed for data directory '{dataDirPath}'. Ensure spaces.json, tiles.json, and cards.json exist.");
+        }
+    }
+
+    /// <summary>
+    /// Returns the full JSON snapshot containing <c>state</c> and <c>legal_actions</c>.
+    /// </summary>
+    public string GetUiStateJson()
+    {
+        lock (_syncLock)
+        {
+            ThrowIfDisposed();
+            IntPtr ptr = NativeMethods.get_ui_state_json(_handle);
+            return MarshalAndFree(ptr, nameof(GetUiStateJson));
+        }
+    }
+
+    /// <summary>
+    /// Applies a JSON-serialized <c>Action</c> and returns the updated UI state snapshot JSON.
+    /// </summary>
+    public string ApplyActionJson(string actionJson)
+    {
+        if (string.IsNullOrWhiteSpace(actionJson))
+            throw new ArgumentException("Action JSON cannot be empty.", nameof(actionJson));
+
+        lock (_syncLock)
+        {
+            ThrowIfDisposed();
+            IntPtr ptr = NativeMethods.apply_action_json(_handle, actionJson);
+            return MarshalAndFree(ptr, $"{nameof(ApplyActionJson)}({actionJson})");
+        }
+    }
+
+    /// <summary>
+    /// Computes the AI's move using a difficulty preset (0 = Easy, 1 = Normal, 2 = Hard).
+    /// Safe to invoke inside <c>Task.Run</c> on a background thread.
+    /// </summary>
+    public string ComputeAiMoveJson(uint difficultyLevel)
+    {
+        lock (_syncLock)
+        {
+            ThrowIfDisposed();
+            IntPtr ptr = NativeMethods.compute_ai_move_json(_handle, difficultyLevel);
+            return MarshalAndFree(ptr, $"{nameof(ComputeAiMoveJson)}(difficulty={difficultyLevel})");
+        }
+    }
+
+    /// <summary>
+    /// Computes the AI's move using an explicit millisecond time budget.
+    /// </summary>
+    public string ComputeAiMoveMsJson(ulong timeBudgetMs)
+    {
+        lock (_syncLock)
+        {
+            ThrowIfDisposed();
+            IntPtr ptr = NativeMethods.compute_ai_move_ms_json(_handle, timeBudgetMs);
+            return MarshalAndFree(ptr, $"{nameof(ComputeAiMoveMsJson)}(ms={timeBudgetMs})");
+        }
+    }
+
+    private static string MarshalAndFree(IntPtr ptr, string operation)
+    {
+        if (ptr == IntPtr.Zero)
+            throw new InvalidOperationException($"Rust engine returned null pointer for {operation}.");
+
+        try
+        {
+            return Marshal.PtrToStringUTF8(ptr)
+                ?? throw new InvalidOperationException($"Failed to decode UTF-8 string for {operation}.");
+        }
+        finally
+        {
+            NativeMethods.free_string(ptr);
+        }
+    }
+
+    private void ThrowIfDisposed()
+    {
+        if (_disposed || _handle == IntPtr.Zero)
+            throw new ObjectDisposedException(nameof(RustEngineBridge));
+    }
+
+    public void Dispose()
+    {
+        lock (_syncLock)
+        {
+            if (_disposed)
+                return;
+
+            if (_handle != IntPtr.Zero)
+            {
+                NativeMethods.free_game(_handle);
+                _handle = IntPtr.Zero;
+            }
+            _disposed = true;
+        }
+        GC.SuppressFinalize(this);
+    }
+
+    ~RustEngineBridge()
+    {
+        Dispose();
+    }
+
+    private static class NativeMethods
+    {
+        [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern IntPtr init_game(
+            [MarshalAs(UnmanagedType.LPUTF8Str)] string dataDirPath,
+            ulong seed);
+
+        [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern IntPtr get_ui_state_json(IntPtr handle);
+
+        [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern IntPtr apply_action_json(
+            IntPtr handle,
+            [MarshalAs(UnmanagedType.LPUTF8Str)] string actionJson);
+
+        [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern IntPtr compute_ai_move_json(IntPtr handle, uint difficultyLevel);
+
+        [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern IntPtr compute_ai_move_ms_json(IntPtr handle, ulong timeBudgetMs);
+
+        [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern void free_game(IntPtr handle);
+
+        [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern void free_string(IntPtr ptr);
+    }
+}

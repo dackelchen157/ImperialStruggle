@@ -1,0 +1,156 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:views="clr-namespace:ImperialStruggle.UI.Views"
+        xmlns:vm="clr-namespace:ImperialStruggle.UI.ViewModels"
+        mc:Ignorable="d"
+        d:DesignWidth="1480" d:DesignHeight="920"
+        Width="1480" Height="920"
+        MinWidth="1120" MinHeight="720"
+        Title="Imperial Struggle — Avalonia Tabletop"
+        Background="#12141B"
+        x:Class="ImperialStruggle.UI.Views.MainWindow">
+
+    <Grid RowDefinitions="Auto,*,230">
+
+        <!-- Top Tabletop Setup & Status Header -->
+        <Border Grid.Row="0"
+                Background="#1A1D27"
+                BorderBrush="#363B4E"
+                BorderThickness="0,0,0,1"
+                Padding="12,7">
+            <DockPanel>
+                <!-- Left: Game Setup Controls -->
+                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <TextBlock Text="IMPERIAL STRUGGLE"
+                               FontSize="15"
+                               FontWeight="Bold"
+                               Foreground="#E6C97F"
+                               VerticalAlignment="Center"
+                               Margin="0,0,8,0" />
+                    <TextBlock Text="Play:" VerticalAlignment="Center" FontSize="12" Foreground="#AAB3C6" />
+                    <ComboBox ItemsSource="{Binding FactionOptions}"
+                              SelectedItem="{Binding SelectedHumanFaction}"
+                              Width="96" />
+                    <TextBlock Text="AI:" VerticalAlignment="Center" FontSize="12" Foreground="#AAB3C6" />
+                    <ComboBox ItemsSource="{Binding DifficultyOptions}"
+                              SelectedItem="{Binding SelectedDifficulty}"
+                              Width="96" />
+                    <Button Content="New Game"
+                            Command="{Binding NewGameCommand}"
+                            Background="#315C9C"
+                            Foreground="#FFFFFF"
+                            FontWeight="SemiBold"
+                            Padding="12,5"
+                            Cursor="Hand" />
+                </StackPanel>
+
+                <!-- Right: VP & Faction Track Summaries + AI Thinking Pill -->
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                    <Border IsVisible="{Binding IsAiThinking}"
+                            Background="#9E6B15"
+                            CornerRadius="12"
+                            Padding="10,4">
+                        <TextBlock Text="AI Thinking..."
+                                   FontWeight="Bold"
+                                   FontSize="12"
+                                   Foreground="#FFF8E0" />
+                    </Border>
+
+                    <Border Background="#2A1D22" BorderBrush="#9C3842" BorderThickness="1" CornerRadius="4" Padding="8,4">
+                        <TextBlock Text="{Binding BritainSummary}" FontSize="11.5" FontWeight="SemiBold" Foreground="#FFC7CD" />
+                    </Border>
+
+                    <Border Background="#242736" BorderBrush="#D8BC7E" BorderThickness="1" CornerRadius="4" Padding="10,4">
+                        <TextBlock Text="{Binding VpSummary}" FontSize="12" FontWeight="Bold" Foreground="#FFE8A3" />
+                    </Border>
+
+                    <Border Background="#1B253A" BorderBrush="#3E74C9" BorderThickness="1" CornerRadius="4" Padding="8,4">
+                        <TextBlock Text="{Binding FranceSummary}" FontSize="11.5" FontWeight="SemiBold" Foreground="#BDD8FF" />
+                    </Border>
+                </StackPanel>
+
+                <!-- Center: Live Status Prompt -->
+                <TextBlock Text="{Binding StatusBanner}"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center"
+                           FontSize="12"
+                           Foreground="#E8E1D3"
+                           TextTrimming="CharacterEllipsis"
+                           Margin="16,0" />
+            </DockPanel>
+        </Border>
+
+        <!-- Main 3-Pane Tabletop Body: Left Sidebar + Center Zoomable Board -->
+        <Grid Grid.Row="1" ColumnDefinitions="350,*">
+            <views:SidebarTrayView Grid.Column="0" />
+            <views:GameBoardView Grid.Column="1" />
+        </Grid>
+
+        <!-- Bottom Pane: Player Hand & Turn Controls -->
+        <views:PlayerHandView Grid.Row="2" />
+
+        <!-- Modal Overlay: Discard / Removed Event Card Pile Viewer -->
+        <Border Grid.RowSpan="3"
+                IsVisible="{Binding IsPileModalOpen}"
+                Background="#B80C0E14"
+                ZIndex="500">
+            <Border Width="760"
+                    MaxHeight="560"
+                    Background="#1D202B"
+                    BorderBrush="#C8A96B"
+                    BorderThickness="2"
+                    CornerRadius="8"
+                    Padding="16"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                        <TextBlock Text="{Binding PileModalTitle}"
+                                   FontSize="16"
+                                   FontWeight="Bold"
+                                   Foreground="#F3D998"
+                                   VerticalAlignment="Center" />
+                        <Button Content="Close"
+                                Command="{Binding ClosePileModalCommand}"
+                                HorizontalAlignment="Right"
+                                Padding="14,5"
+                                Cursor="Hand" />
+                    </DockPanel>
+
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <ItemsControl ItemsSource="{Binding PileModalCards}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel Orientation="Horizontal" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:CardViewModel">
+                                    <Border Width="225"
+                                            Background="#26241E"
+                                            BorderBrush="#7A6845"
+                                            BorderThickness="1"
+                                            CornerRadius="6"
+                                            Padding="9"
+                                            Margin="0,0,10,10">
+                                        <StackPanel Spacing="3">
+                                            <DockPanel>
+                                                <TextBlock Text="{Binding Id}" FontSize="10" Foreground="#B5A178" />
+                                                <TextBlock Text="{Binding Era}" FontSize="10" Foreground="#98B5E8" HorizontalAlignment="Right" />
+                                            </DockPanel>
+                                            <TextBlock Text="{Binding Title}" FontWeight="Bold" FontSize="12.5" Foreground="#FFF2D6" />
+                                            <TextBlock Text="{Binding RulesText}" TextWrapping="Wrap" FontSize="10.5" Foreground="#DDD7CA" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+        </Border>
+
+    </Grid>
+</Window>

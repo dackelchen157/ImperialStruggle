@@ -1,0 +1,398 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace ImperialStruggle.UI.Models;
+
+// ---------------------------------------------------------------------------
+// Live Runtime State DTOs (from Rust get_ui_state_json / apply_action_json)
+// ---------------------------------------------------------------------------
+
+public sealed class UiStateSnapshotDto
+{
+    [JsonPropertyName("state")]
+    public GameStateDto State { get; set; } = new();
+
+    [JsonPropertyName("legal_actions")]
+    public List<ActionDto> LegalActions { get; set; } = new();
+}
+
+public sealed class GameStateDto
+{
+    [JsonPropertyName("vp")]
+    public int Vp { get; set; } = 15;
+
+    [JsonPropertyName("turn")]
+    public int Turn { get; set; } = 1;
+
+    [JsonPropertyName("era")]
+    public string Era { get; set; } = "Succession";
+
+    [JsonPropertyName("phase")]
+    public string Phase { get; set; } = "TurnSetup";
+
+    [JsonPropertyName("winner")]
+    public string? Winner { get; set; }
+
+    [JsonPropertyName("initiative")]
+    public string Initiative { get; set; } = "France";
+
+    [JsonPropertyName("active_player")]
+    public string ActivePlayer { get; set; } = "France";
+
+    [JsonPropertyName("action_round")]
+    public int ActionRound { get; set; }
+
+    [JsonPropertyName("factions")]
+    public List<FactionTracksDto> Factions { get; set; } = new();
+
+    [JsonPropertyName("spaces")]
+    public List<SpaceStateDto> Spaces { get; set; } = new();
+
+    [JsonPropertyName("advantages")]
+    public List<AdvantageStateDto> Advantages { get; set; } = new();
+
+    [JsonPropertyName("global_demand")]
+    public List<string> GlobalDemand { get; set; } = new();
+
+    [JsonPropertyName("available_tiles")]
+    public List<int> AvailableTiles { get; set; } = new();
+
+    [JsonPropertyName("discarded_tiles")]
+    public List<int> DiscardedTiles { get; set; } = new();
+
+    [JsonPropertyName("selected_tile")]
+    public int? SelectedTile { get; set; }
+
+    [JsonPropertyName("dip_ap")]
+    public int DipAp { get; set; }
+
+    [JsonPropertyName("mil_ap")]
+    public int MilAp { get; set; }
+
+    [JsonPropertyName("econ_ap")]
+    public int EconAp { get; set; }
+
+    [JsonPropertyName("active_major_action")]
+    public string? ActiveMajorAction { get; set; }
+
+    [JsonPropertyName("can_play_event")]
+    public bool CanPlayEvent { get; set; }
+
+    [JsonPropertyName("can_mil_upgrade")]
+    public bool CanMilUpgrade { get; set; }
+
+    [JsonPropertyName("card_zones")]
+    public List<string> CardZones { get; set; } = new();
+
+    [JsonPropertyName("draw_deck_order")]
+    public List<int> DrawDeckOrder { get; set; } = new();
+
+    [JsonPropertyName("pending_war")]
+    public string? PendingWar { get; set; }
+
+    [JsonPropertyName("last_war_vp_swing")]
+    public int LastWarVpSwing { get; set; }
+}
+
+public sealed class FactionTracksDto
+{
+    [JsonPropertyName("treaty_points")]
+    public int TreatyPoints { get; set; }
+
+    [JsonPropertyName("debt")]
+    public int Debt { get; set; }
+
+    [JsonPropertyName("debt_limit")]
+    public int DebtLimit { get; set; }
+
+    [JsonPropertyName("navy_box_squadrons")]
+    public int NavyBoxSquadrons { get; set; }
+
+    [JsonPropertyName("unbuilt_squadrons")]
+    public int UnbuiltSquadrons { get; set; }
+
+    [JsonPropertyName("bonus_war_tiles_assigned")]
+    public int BonusWarTilesAssigned { get; set; }
+
+    [JsonPropertyName("active_ministries")]
+    public List<int?> ActiveMinistries { get; set; } = new();
+}
+
+public sealed class SpaceStateDto
+{
+    [JsonPropertyName("alignment")]
+    public string Alignment { get; set; } = "Neutral";
+
+    [JsonPropertyName("exhausted")]
+    public bool Exhausted { get; set; }
+
+    [JsonPropertyName("fort_damaged")]
+    public bool FortDamaged { get; set; }
+
+    [JsonPropertyName("conflict_markers")]
+    public int ConflictMarkers { get; set; }
+
+    [JsonPropertyName("squadron")]
+    public string? Squadron { get; set; }
+
+    [JsonPropertyName("huguenot_marker")]
+    public bool HuguenotMarker { get; set; }
+}
+
+public sealed class AdvantageStateDto
+{
+    [JsonPropertyName("owner")]
+    public string? Owner { get; set; }
+
+    [JsonPropertyName("exhausted")]
+    public bool Exhausted { get; set; }
+}
+
+public sealed class ActionDto
+{
+    [JsonPropertyName("type")]
+    public string Type { get; set; } = string.Empty;
+
+    [JsonPropertyName("ministry_idx")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? MinistryIdx { get; set; }
+
+    [JsonPropertyName("tile_idx")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? TileIdx { get; set; }
+
+    [JsonPropertyName("card_idx")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? CardIdx { get; set; }
+
+    [JsonPropertyName("pay_tp")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? PayTp { get; set; }
+
+    [JsonPropertyName("space_idx")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? SpaceIdx { get; set; }
+
+    [JsonPropertyName("ap_type")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ApType { get; set; }
+
+    [JsonPropertyName("advantage_idx")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? AdvantageIdx { get; set; }
+}
+
+// ---------------------------------------------------------------------------
+// Static Game Data Catalog DTOs (from data/spaces.json, tiles.json, cards.json)
+// ---------------------------------------------------------------------------
+
+public sealed class PointDto
+{
+    [JsonPropertyName("x")]
+    public double X { get; set; }
+
+    [JsonPropertyName("y")]
+    public double Y { get; set; }
+}
+
+public sealed class BoundsDto
+{
+    [JsonPropertyName("left")]
+    public double Left { get; set; }
+
+    [JsonPropertyName("top")]
+    public double Top { get; set; }
+
+    [JsonPropertyName("width")]
+    public double Width { get; set; }
+
+    [JsonPropertyName("height")]
+    public double Height { get; set; }
+}
+
+public sealed class SpacesCatalogFile
+{
+    [JsonPropertyName("spaces")]
+    public List<SpaceMetaDto> Spaces { get; set; } = new();
+
+    [JsonPropertyName("missing_vassal_spaces")]
+    public List<MissingVassalSpaceDto> MissingVassalSpaces { get; set; } = new();
+}
+
+public sealed class SpaceMetaDto
+{
+    [JsonPropertyName("id")]
+    public string Id { get; set; } = string.Empty;
+
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = string.Empty;
+
+    [JsonPropertyName("region")]
+    public string Region { get; set; } = string.Empty;
+
+    [JsonPropertyName("category")]
+    public string Category { get; set; } = string.Empty;
+
+    [JsonPropertyName("sub_category")]
+    public string SubCategory { get; set; } = string.Empty;
+
+    [JsonPropertyName("shape")]
+    public string Shape { get; set; } = "Square";
+
+    [JsonPropertyName("control_cost")]
+    public int? ControlCost { get; set; }
+
+    [JsonPropertyName("commodity")]
+    public string? Commodity { get; set; }
+
+    [JsonPropertyName("center")]
+    public PointDto Center { get; set; } = new();
+
+    [JsonPropertyName("bounds")]
+    public BoundsDto Bounds { get; set; } = new();
+
+    [JsonPropertyName("polygon_points_local")]
+    public List<List<double>>? PolygonPointsLocal { get; set; }
+}
+
+public sealed class MissingVassalSpaceDto
+{
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = string.Empty;
+
+    [JsonPropertyName("type")]
+    public string Type { get; set; } = string.Empty;
+
+    [JsonPropertyName("region")]
+    public string Region { get; set; } = string.Empty;
+
+    [JsonPropertyName("center")]
+    public PointDto Center { get; set; } = new();
+
+    [JsonPropertyName("bounds")]
+    public BoundsDto? Bounds { get; set; }
+}
+
+public sealed class TilesCatalogFile
+{
+    [JsonPropertyName("investment_tiles")]
+    public List<InvestmentTileMetaDto> InvestmentTiles { get; set; } = new();
+}
+
+public sealed class InvestmentTileMetaDto
+{
+    [JsonPropertyName("id")]
+    public string Id { get; set; } = string.Empty;
+
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = string.Empty;
+
+    [JsonPropertyName("major_action_type")]
+    public string MajorActionType { get; set; } = string.Empty;
+
+    [JsonPropertyName("minor_action_type")]
+    public string MinorActionType { get; set; } = string.Empty;
+
+    [JsonPropertyName("diplomacy_ap")]
+    public int DiplomacyAp { get; set; }
+
+    [JsonPropertyName("military_ap")]
+    public int MilitaryAp { get; set; }
+
+    [JsonPropertyName("economic_ap")]
+    public int EconomicAp { get; set; }
+
+    [JsonPropertyName("major_event")]
+    public bool MajorEvent { get; set; }
+
+    [JsonPropertyName("allows_military_upgrade")]
+    public bool AllowsMilitaryUpgrade { get; set; }
+}
+
+public sealed class CardsCatalogFile
+{
+    [JsonPropertyName("event_cards")]
+    public List<EventCardMetaDto> EventCards { get; set; } = new();
+
+    [JsonPropertyName("ministry_cards")]
+    public List<MinistryCardMetaDto> MinistryCards { get; set; } = new();
+}
+
+public sealed class EventCardMetaDto
+{
+    [JsonPropertyName("id")]
+    public string Id { get; set; } = string.Empty;
+
+    [JsonPropertyName("card_number")]
+    public int CardNumber { get; set; }
+
+    [JsonPropertyName("title")]
+    public string Title { get; set; } = string.Empty;
+
+    [JsonPropertyName("era")]
+    public string Era { get; set; } = string.Empty;
+
+    [JsonPropertyName("faction")]
+    public string Faction { get; set; } = string.Empty;
+
+    [JsonPropertyName("tile_match_icon")]
+    public string? TileMatchIcon { get; set; }
+
+    [JsonPropertyName("bonus_condition")]
+    public string? BonusCondition { get; set; }
+
+    [JsonPropertyName("rules_text")]
+    public string RulesText { get; set; } = string.Empty;
+}
+
+public sealed class MinistryCardMetaDto
+{
+    [JsonPropertyName("id")]
+    public string Id { get; set; } = string.Empty;
+
+    [JsonPropertyName("title")]
+    public string Title { get; set; } = string.Empty;
+
+    [JsonPropertyName("era")]
+    public string Era { get; set; } = string.Empty;
+
+    [JsonPropertyName("available_eras")]
+    public List<string> AvailableEras { get; set; } = new();
+
+    [JsonPropertyName("faction")]
+    public string Faction { get; set; } = string.Empty;
+
+    [JsonPropertyName("keywords")]
+    public List<string> Keywords { get; set; } = new();
+
+    [JsonPropertyName("rules_text")]
+    public string RulesText { get; set; } = string.Empty;
+}
+
+public sealed class StaticGameCatalog
+{
+    public SpacesCatalogFile Spaces { get; }
+    public TilesCatalogFile Tiles { get; }
+    public CardsCatalogFile Cards { get; }
+
+    private StaticGameCatalog(SpacesCatalogFile spaces, TilesCatalogFile tiles, CardsCatalogFile cards)
+    {
+        Spaces = spaces;
+        Tiles = tiles;
+        Cards = cards;
+    }
+
+    public static StaticGameCatalog Load(string dataDir)
+    {
+        var opts = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+        var spaces = JsonSerializer.Deserialize<SpacesCatalogFile>(File.ReadAllText(Path.Combine(dataDir, "spaces.json")), opts)
+            ?? new SpacesCatalogFile();
+        var tiles = JsonSerializer.Deserialize<TilesCatalogFile>(File.ReadAllText(Path.Combine(dataDir, "tiles.json")), opts)
+            ?? new TilesCatalogFile();
+        var cards = JsonSerializer.Deserialize<CardsCatalogFile>(File.ReadAllText(Path.Combine(dataDir, "cards.json")), opts)
+            ?? new CardsCatalogFile();
+        return new StaticGameCatalog(spaces, tiles, cards);
+    }
+}
