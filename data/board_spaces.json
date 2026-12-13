@@ -1,0 +1,3991 @@
+{
+  "board": {
+    "name": "Imperial Struggle",
+    "width": 5100,
+    "height": 3300,
+    "total_spaces": 172,
+    "counts_by_region": {
+      "North_America": 30,
+      "Europe": 30,
+      "Caribbean": 30,
+      "India": 22,
+      "Track_General_Records": 31,
+      "Track_Turn": 11,
+      "Track_Global_Demand": 18
+    }
+  },
+  "regions": {
+    "North_America": [
+      {
+        "id": "Space_001",
+        "region": "North_America",
+        "shape": "Square",
+        "center": {
+          "x": 738.0,
+          "y": 218.0
+        },
+        "bounds": {
+          "left": 666.0,
+          "top": 146.0,
+          "width": 144.0,
+          "height": 144.0
+        },
+        "confidence": 0.529
+      },
+      {
+        "id": "Space_002",
+        "region": "North_America",
+        "shape": "Diamond",
+        "center": {
+          "x": 328.0,
+          "y": 366.0
+        },
+        "bounds": {
+          "left": 236.0,
+          "top": 274.0,
+          "width": 184.0,
+          "height": 184.0
+        },
+        "confidence": 0.723,
+        "polygon_points_local": [
+          [
+            92.0,
+            0.0
+          ],
+          [
+            184.0,
+            92.0
+          ],
+          [
+            92.0,
+            184.0
+          ],
+          [
+            0.0,
+            92.0
+          ]
+        ]
+      },
+      {
+        "id": "Space_003",
+        "region": "North_America",
+        "shape": "Circle",
+        "center": {
+          "x": 588.0,
+          "y": 388.0
+        },
+        "bounds": {
+          "left": 514.0,
+          "top": 314.0,
+          "width": 148.0,
+          "height": 148.0
+        },
+        "confidence": 0.784
+      },
+      {
+        "id": "Space_004",
+        "region": "North_America",
+        "shape": "Square",
+        "center": {
+          "x": 934.0,
+          "y": 290.0
+        },
+        "bounds": {
+          "left": 862.0,
+          "top": 218.0,
+          "width": 144.0,
+          "height": 144.0
+        },
+        "confidence": 0.753
+      },
+      {
+        "id": "Space_005",
+        "region": "North_America",
+        "shape": "Circle",
+        "center": {
+          "x": 1980.0,
+          "y": 392.0
+        },
+        "bounds": {
+          "left": 1906.0,
+          "top": 318.0,
+          "width": 148.0,
+          "height": 148.0
+        },
+        "confidence": 0.793
+      },
+      {
+        "id": "Space_006",
+        "region": "North_America",
+        "shape": "Circle",
+        "center": {
+          "x": 956.0,
+          "y": 498.0
+        },
+        "bounds": {
+          "left": 882.0,
+          "top": 424.0,
+          "width": 148.0,
+          "height": 148.0
+        },
+        "confidence": 0.777
+      },
+      {
+        "id": "Space_007",
+        "region": "North_America",
+        "shape": "Circle",
+        "center": {
+          "x": 502.0,
+          "y": 598.0
+        },
+        "bounds": {
+          "left": 432.0,
+          "top": 528.0,
+          "width": 140.0,
+          "height": 140.0
+        },
+        "confidence": 0.825
+      },
+      {
+        "id": "Space_008",
+        "region": "North_America",
+        "shape": "Hexagon",
+        "center": {
+          "x": 762.0,
+          "y": 620.0
+        },
+        "bounds": {
+          "left": 678.0,
+          "top": 547.2,
+          "width": 168.0,
+          "height": 145.5
+        },
+        "confidence": 0.62,
+        "polygon_points_local": [
+          [
+            168.0,
+            72.7
+          ],
+          [
+            126.0,
+            145.5
+          ],
+          [
+            42.0,
+            145.5
+          ],
+          [
+            0.0,
+            72.7
+          ],
+          [
+            42.0,
+            0.0
+          ],
+          [
+            126.0,
+            0.0
+          ]
+        ]
+      },
+      {
+        "id": "Space_009",
+        "region": "North_America",
+        "shape": "Hexagon",
+        "center": {
+          "x": 1940.0,
+          "y": 588.0
+        },
+        "bounds": {
+          "left": 1856.0,
+          "top": 515.2,
+          "width": 168.0,
+          "height": 145.5
+        },
+        "confidence": 0.626,
+        "polygon_points_local": [
+          [
+            168.0,
+            72.7
+          ],
+          [
+            126.0,
+            145.5
+          ],
+          [
+            42.0,
+            145.5
+          ],
+          [
+            0.0,
+            72.7
+          ],
+          [
+            42.0,
+            0.0
+          ],
+          [
+            126.0,
+            0.0
+          ]
+        ]
+      },
+      {
+        "id": "Space_010",
+        "region": "North_America",
+        "shape": "Hexagon",
+        "center": {
+          "x": 1680.0,
+          "y": 728.0
+        },
+        "bounds": {
+          "left": 1596.0,
+          "top": 655.2,
+          "width": 168.0,
+          "height": 145.5
+        },
+        "confidence": 0.643,
+        "polygon_points_local": [
+          [
+            168.0,
+            72.7
+          ],
+          [
+            126.0,
+            145.5
+          ],
+          [
+            42.0,
+            145.5
+          ],
+          [
+            0.0,
+            72.7
+          ],
+          [
+            42.0,
+            0.0
+          ],
+          [
+            126.0,
+            0.0
+          ]
+        ]
+      },
+      {
+        "id": "Space_011",
+        "region": "North_America",
+        "shape": "Hexagon",
+        "center": {
+          "x": 2162.0,
+          "y": 800.0
+        },
+        "bounds": {
+          "left": 2078.0,
+          "top": 727.2,
+          "width": 168.0,
+          "height": 145.5
+        },
+        "confidence": 0.573,
+        "polygon_points_local": [
+          [
+            168.0,
+            72.7
+          ],
+          [
+            126.0,
+            145.5
+          ],
+          [
+            42.0,
+            145.5
+          ],
+          [
+            0.0,
+            72.7
+          ],
+          [
+            42.0,
+            0.0
+          ],
+          [
+            126.0,
+            0.0
+          ]
+        ]
+      },
+      {
+        "id": "Space_012",
+        "region": "North_America",
+        "shape": "Circle",
+        "center": {
+          "x": 514.0,
+          "y": 840.0
+        },
+        "bounds": {
+          "left": 442.0,
+          "top": 768.0,
+          "width": 144.0,
+          "height": 144.0
+        },
+        "confidence": 0.721
+      },
+      {
+        "id": "Space_013",
+        "region": "North_America",
+        "shape": "Circle",
+        "center": {
+          "x": 704.0,
+          "y": 866.0
+        },
+        "bounds": {
+          "left": 630.0,
+          "top": 792.0,
+          "width": 148.0,
+          "height": 148.0
+        },
+        "confidence": 0.782
+      },
+      {
+        "id": "Space_014",
+        "region": "North_America",
+        "shape": "Circle",
+        "center": {
+          "x": 1018.0,
+          "y": 872.0
+        },
+        "bounds": {
+          "left": 948.0,
+          "top": 802.0,
+          "width": 140.0,
+          "height": 140.0
+        },
+        "confidence": 0.797
+      },
+      {
+        "id": "Space_015",
+        "region": "North_America",
+        "shape": "Hexagon",
+        "center": {
+          "x": 1304.0,
+          "y": 934.0
+        },
+        "bounds": {
+          "left": 1220.0,
+          "top": 861.2,
+          "width": 168.0,
+          "height": 145.5
+        },
+        "confidence": 0.64,
+        "polygon_points_local": [
+          [
+            168.0,
+            72.7
+          ],
+          [
+            126.0,
+            145.5
+          ],
+          [
+            42.0,
+            145.5
+          ],
+          [
+            0.0,
+            72.7
+          ],
+          [
+            42.0,
+            0.0
+          ],
+          [
+            126.0,
+            0.0
+          ]
+        ]
+      },
+      {
+        "id": "Space_016",
+        "region": "North_America",
+        "shape": "Circle",
+        "center": {
+          "x": 1714.0,
+          "y": 952.0
+        },
+        "bounds": {
+          "left": 1640.0,
+          "top": 878.0,
+          "width": 148.0,
+          "height": 148.0
+        },
+        "confidence": 0.766
+      },
+      {
+        "id": "Space_017",
+        "region": "North_America",
+        "shape": "Square",
+        "center": {
+          "x": 1920.0,
+          "y": 846.0
+        },
+        "bounds": {
+          "left": 1848.0,
+          "top": 774.0,
+          "width": 144.0,
+          "height": 144.0
+        },
+        "confidence": 0.769
+      },
+      {
+        "id": "Space_018",
+        "region": "North_America",
+        "shape": "Circle",
+        "center": {
+          "x": 238.0,
+          "y": 980.0
+        },
+        "bounds": {
+          "left": 164.0,
+          "top": 906.0,
+          "width": 148.0,
+          "height": 148.0
+        },
+        "confidence": 0.783
+      },
+      {
+        "id": "Space_019",
+        "region": "North_America",
+        "shape": "Circle",
+        "center": {
+          "x": 608.0,
+          "y": 1068.0
+        },
+        "bounds": {
+          "left": 536.0,
+          "top": 996.0,
+          "width": 144.0,
+          "height": 144.0
+        },
+        "confidence": 0.806
+      },
+      {
+        "id": "Space_020",
+        "region": "North_America",
+        "shape": "Circle",
+        "center": {
+          "x": 1540.0,
+          "y": 1090.0
+        },
+        "bounds": {
+          "left": 1466.0,
+          "top": 1016.0,
+          "width": 148.0,
+          "height": 148.0
+        },
+        "confidence": 0.826
+      },
+      {
+        "id": "Space_021",
+        "region": "North_America",
+        "shape": "Circle",
+        "center": {
+          "x": 324.0,
+          "y": 1138.0
+        },
+        "bounds": {
+          "left": 250.0,
+          "top": 1064.0,
+          "width": 148.0,
+          "height": 148.0
+        },
+        "confidence": 0.807
+      },
+      {
+        "id": "Space_022",
+        "region": "North_America",
+        "shape": "Hexagon",
+        "center": {
+          "x": 1324.0,
+          "y": 1256.0
+        },
+        "bounds": {
+          "left": 1240.0,
+          "top": 1183.2,
+          "width": 168.0,
+          "height": 145.5
+        },
+        "confidence": 0.656,
+        "polygon_points_local": [
+          [
+            168.0,
+            72.7
+          ],
+          [
+            126.0,
+            145.5
+          ],
+          [
+            42.0,
+            145.5
+          ],
+          [
+            0.0,
+            72.7
+          ],
+          [
+            42.0,
+            0.0
+          ],
+          [
+            126.0,
+            0.0
+          ]
+        ]
+      },
+      {
+        "id": "Space_023",
+        "region": "North_America",
+        "shape": "Hexagon",
+        "center": {
+          "x": 140.0,
+          "y": 1298.0
+        },
+        "bounds": {
+          "left": 56.0,
+          "top": 1225.2,
+          "width": 168.0,
+          "height": 145.5
+        },
+        "confidence": 0.611,
+        "polygon_points_local": [
+          [
+            168.0,
+            72.7
+          ],
+          [
+            126.0,
+            145.5
+          ],
+          [
+            42.0,
+            145.5
+          ],
+          [
+            0.0,
+            72.7
+          ],
+          [
+            42.0,
+            0.0
+          ],
+          [
+            126.0,
+            0.0
+          ]
+        ]
+      },
+      {
+        "id": "Space_024",
+        "region": "North_America",
+        "shape": "Diamond",
+        "center": {
+          "x": 1080.0,
+          "y": 1332.0
+        },
+        "bounds": {
+          "left": 988.0,
+          "top": 1240.0,
+          "width": 184.0,
+          "height": 184.0
+        },
+        "confidence": 0.626,
+        "polygon_points_local": [
+          [
+            92.0,
+            0.0
+          ],
+          [
+            184.0,
+            92.0
+          ],
+          [
+            92.0,
+            184.0
+          ],
+          [
+            0.0,
+            92.0
+          ]
+        ]
+      },
+      {
+        "id": "Space_025",
+        "region": "North_America",
+        "shape": "Diamond",
+        "center": {
+          "x": 2070.0,
+          "y": 1268.0
+        },
+        "bounds": {
+          "left": 1978.0,
+          "top": 1176.0,
+          "width": 184.0,
+          "height": 184.0
+        },
+        "confidence": 0.931,
+        "polygon_points_local": [
+          [
+            92.0,
+            0.0
+          ],
+          [
+            184.0,
+            92.0
+          ],
+          [
+            92.0,
+            184.0
+          ],
+          [
+            0.0,
+            92.0
+          ]
+        ]
+      },
+      {
+        "id": "Space_026",
+        "region": "North_America",
+        "shape": "Diamond",
+        "center": {
+          "x": 2256.0,
+          "y": 1268.0
+        },
+        "bounds": {
+          "left": 2164.0,
+          "top": 1176.0,
+          "width": 184.0,
+          "height": 184.0
+        },
+        "confidence": 0.93,
+        "polygon_points_local": [
+          [
+            92.0,
+            0.0
+          ],
+          [
+            184.0,
+            92.0
+          ],
+          [
+            92.0,
+            184.0
+          ],
+          [
+            0.0,
+            92.0
+          ]
+        ]
+      },
+      {
+        "id": "Space_027",
+        "region": "North_America",
+        "shape": "Circle",
+        "center": {
+          "x": 260.0,
+          "y": 1494.0
+        },
+        "bounds": {
+          "left": 186.0,
+          "top": 1420.0,
+          "width": 148.0,
+          "height": 148.0
+        },
+        "confidence": 0.79
+      },
+      {
+        "id": "Space_028",
+        "region": "North_America",
+        "shape": "Square",
+        "center": {
+          "x": 596.0,
+          "y": 1400.0
+        },
+        "bounds": {
+          "left": 524.0,
+          "top": 1328.0,
+          "width": 144.0,
+          "height": 144.0
+        },
+        "confidence": 0.726
+      },
+      {
+        "id": "Space_029",
+        "region": "North_America",
+        "shape": "Circle",
+        "center": {
+          "x": 522.0,
+          "y": 1620.0
+        },
+        "bounds": {
+          "left": 448.0,
+          "top": 1546.0,
+          "width": 148.0,
+          "height": 148.0
+        },
+        "confidence": 0.895
+      },
+      {
+        "id": "Space_030",
+        "region": "North_America",
+        "shape": "Diamond",
+        "center": {
+          "x": 228.0,
+          "y": 1884.0
+        },
+        "bounds": {
+          "left": 136.0,
+          "top": 1792.0,
+          "width": 184.0,
+          "height": 184.0
+        },
+        "confidence": 0.632,
+        "polygon_points_local": [
+          [
+            92.0,
+            0.0
+          ],
+          [
+            184.0,
+            92.0
+          ],
+          [
+            92.0,
+            184.0
+          ],
+          [
+            0.0,
+            92.0
+          ]
+        ]
+      }
+    ],
+    "Europe": [
+      {
+        "id": "Space_031",
+        "region": "Europe",
+        "shape": "Diamond",
+        "center": {
+          "x": 4112.0,
+          "y": 178.0
+        },
+        "bounds": {
+          "left": 4020.0,
+          "top": 86.0,
+          "width": 184.0,
+          "height": 184.0
+        },
+        "confidence": 0.552,
+        "polygon_points_local": [
+          [
+            92.0,
+            0.0
+          ],
+          [
+            184.0,
+            92.0
+          ],
+          [
+            92.0,
+            184.0
+          ],
+          [
+            0.0,
+            92.0
+          ]
+        ]
+      },
+      {
+        "id": "Space_032",
+        "region": "Europe",
+        "shape": "Diamond",
+        "center": {
+          "x": 3452.0,
+          "y": 316.0
+        },
+        "bounds": {
+          "left": 3360.0,
+          "top": 224.0,
+          "width": 184.0,
+          "height": 184.0
+        },
+        "confidence": 0.668,
+        "polygon_points_local": [
+          [
+            92.0,
+            0.0
+          ],
+          [
+            184.0,
+            92.0
+          ],
+          [
+            92.0,
+            184.0
+          ],
+          [
+            0.0,
+            92.0
+          ]
+        ]
+      },
+      {
+        "id": "Space_033",
+        "region": "Europe",
+        "shape": "Diamond",
+        "center": {
+          "x": 3638.0,
+          "y": 318.0
+        },
+        "bounds": {
+          "left": 3546.0,
+          "top": 226.0,
+          "width": 184.0,
+          "height": 184.0
+        },
+        "confidence": 0.934,
+        "polygon_points_local": [
+          [
+            92.0,
+            0.0
+          ],
+          [
+            184.0,
+            92.0
+          ],
+          [
+            92.0,
+            184.0
+          ],
+          [
+            0.0,
+            92.0
+          ]
+        ]
+      },
+      {
+        "id": "Space_034",
+        "region": "Europe",
+        "shape": "Diamond",
+        "center": {
+          "x": 4698.0,
+          "y": 364.0
+        },
+        "bounds": {
+          "left": 4606.0,
+          "top": 272.0,
+          "width": 184.0,
+          "height": 184.0
+        },
+        "confidence": 0.739,
+        "polygon_points_local": [
+          [
+            92.0,
+            0.0
+          ],
+          [
+            184.0,
+            92.0
+          ],
+          [
+            92.0,
+            184.0
+          ],
+          [
+            0.0,
+            92.0
+          ]
+        ]
+      },
+      {
+        "id": "Space_035",
+        "region": "Europe",
+        "shape": "Diamond",
+        "center": {
+          "x": 3048.0,
+          "y": 550.0
+        },
+        "bounds": {
+          "left": 2956.0,
+          "top": 458.0,
+          "width": 184.0,
+          "height": 184.0
+        },
+        "confidence": 0.912,
+        "polygon_points_local": [
+          [
+            92.0,
+            0.0
+          ],
+          [
+            184.0,
+            92.0
+          ],
+          [
+            92.0,
+            184.0
+          ],
+          [
+            0.0,
+            92.0
+          ]
+        ]
+      },
+      {
+        "id": "Space_036",
+        "region": "Europe",
+        "shape": "Diamond",
+        "center": {
+          "x": 3232.0,
+          "y": 550.0
+        },
+        "bounds": {
+          "left": 3140.0,
+          "top": 458.0,
+          "width": 184.0,
+          "height": 184.0
+        },
+        "confidence": 0.94,
+        "polygon_points_local": [
+          [
+            92.0,
+            0.0
+          ],
+          [
+            184.0,
+            92.0
+          ],
+          [
+            92.0,
+            184.0
+          ],
+          [
+            0.0,
+            92.0
+          ]
+        ]
+      },
+      {
+        "id": "Space_037",
+        "region": "Europe",
+        "shape": "Diamond",
+        "center": {
+          "x": 4200.0,
+          "y": 454.0
+        },
+        "bounds": {
+          "left": 4108.0,
+          "top": 362.0,
+          "width": 184.0,
+          "height": 184.0
+        },
+        "confidence": 0.652,
+        "polygon_points_local": [
+          [
+            92.0,
+            0.0
+          ],
+          [
+            184.0,
+            92.0
+          ],
+          [
+            92.0,
+            184.0
+          ],
+          [
+            0.0,
+            92.0
+          ]
+        ]
+      },
+      {
+        "id": "Space_038",
+        "region": "Europe",
+        "shape": "Diamond",
+        "center": {
+          "x": 4386.0,
+          "y": 450.0
+        },
+        "bounds": {
+          "left": 4294.0,
+          "top": 358.0,
+          "width": 184.0,
+          "height": 184.0
+        },
+        "confidence": 0.927,
+        "polygon_points_local": [
+          [
+            92.0,
+            0.0
+          ],
+          [
+            184.0,
+            92.0
+          ],
+          [
+            92.0,
+            184.0
+          ],
+          [
+            0.0,
+            92.0
+          ]
+        ]
+      },
+      {
+        "id": "Space_039",
+        "region": "Europe",
+        "shape": "Diamond",
+        "center": {
+          "x": 3756.0,
+          "y": 658.0
+        },
+        "bounds": {
+          "left": 3664.0,
+          "top": 566.0,
+          "width": 184.0,
+          "height": 184.0
+        },
+        "confidence": 0.669,
+        "polygon_points_local": [
+          [
+            92.0,
+            0.0
+          ],
+          [
+            184.0,
+            92.0
+          ],
+          [
+            92.0,
+            184.0
+          ],
+          [
+            0.0,
+            92.0
+          ]
+        ]
+      },
+      {
+        "id": "Space_040",
+        "region": "Europe",
+        "shape": "Diamond",
+        "center": {
+          "x": 3940.0,
+          "y": 654.0
+        },
+        "bounds": {
+          "left": 3848.0,
+          "top": 562.0,
+          "width": 184.0,
+          "height": 184.0
+        },
+        "confidence": 0.936,
+        "polygon_points_local": [
+          [
+            92.0,
+            0.0
+          ],
+          [
+            184.0,
+            92.0
+          ],
+          [
+            92.0,
+            184.0
+          ],
+          [
+            0.0,
+            92.0
+          ]
+        ]
+      },
+      {
+        "id": "Space_041",
+        "region": "Europe",
+        "shape": "Diamond",
+        "center": {
+          "x": 4200.0,
+          "y": 666.0
+        },
+        "bounds": {
+          "left": 4108.0,
+          "top": 574.0,
+          "width": 184.0,
+          "height": 184.0
+        },
+        "confidence": 0.662,
+        "polygon_points_local": [
+          [
+            92.0,
+            0.0
+          ],
+          [
+            184.0,
+            92.0
+          ],
+          [
+            92.0,
+            184.0
+          ],
+          [
+            0.0,
+            92.0
+          ]
+        ]
+      },
+      {
+        "id": "Space_042",
+        "region": "Europe",
+        "shape": "Diamond",
+        "center": {
+          "x": 4386.0,
+          "y": 668.0
+        },
+        "bounds": {
+          "left": 4294.0,
+          "top": 576.0,
+          "width": 184.0,
+          "height": 184.0
+        },
+        "confidence": 0.885,
+        "polygon_points_local": [
+          [
+            92.0,
+            0.0
+          ],
+          [
+            184.0,
+            92.0
+          ],
+          [
+            92.0,
+            184.0
+          ],
+          [
+            0.0,
+            92.0
+          ]
+        ]
+      },
+      {
+        "id": "Space_043",
+        "region": "Europe",
+        "shape": "Diamond",
+        "center": {
+          "x": 4882.0,
+          "y": 594.0
+        },
+        "bounds": {
+          "left": 4790.0,
+          "top": 502.0,
+          "width": 184.0,
+          "height": 184.0
+        },
+        "confidence": 0.692,
+        "polygon_points_local": [
+          [
+            92.0,
+            0.0
+          ],
+          [
+            184.0,
+            92.0
+          ],
+          [
+            92.0,
+            184.0
+          ],
+          [
+            0.0,
+            92.0
+          ]
+        ]
+      },
+      {
+        "id": "Space_044",
+        "region": "Europe",
+        "shape": "Hexagon",
+        "center": {
+          "x": 2688.0,
+          "y": 872.0
+        },
+        "bounds": {
+          "left": 2604.0,
+          "top": 799.2,
+          "width": 168.0,
+          "height": 145.5
+        },
+        "confidence": 0.736,
+        "polygon_points_local": [
+          [
+            168.0,
+            72.7
+          ],
+          [
+            126.0,
+            145.5
+          ],
+          [
+            42.0,
+            145.5
+          ],
+          [
+            0.0,
+            72.7
+          ],
+          [
+            42.0,
+            0.0
+          ],
+          [
+            126.0,
+            0.0
+          ]
+        ]
+      },
+      {
+        "id": "Space_045",
+        "region": "Europe",
+        "shape": "Hexagon",
+        "center": {
+          "x": 2872.0,
+          "y": 868.0
+        },
+        "bounds": {
+          "left": 2788.0,
+          "top": 795.2,
+          "width": 168.0,
+          "height": 145.5
+        },
+        "confidence": 0.724,
+        "polygon_points_local": [
+          [
+            168.0,
+            72.7
+          ],
+          [
+            126.0,
+            145.5
+          ],
+          [
+            42.0,
+            145.5
+          ],
+          [
+            0.0,
+            72.7
+          ],
+          [
+            42.0,
+            0.0
+          ],
+          [
+            126.0,
+            0.0
+          ]
+        ]
+      },
+      {
+        "id": "Space_046",
+        "region": "Europe",
+        "shape": "Diamond",
+        "center": {
+          "x": 4076.0,
+          "y": 998.0
+        },
+        "bounds": {
+          "left": 3984.0,
+          "top": 906.0,
+          "width": 184.0,
+          "height": 184.0
+        },
+        "confidence": 0.643,
+        "polygon_points_local": [
+          [
+            92.0,
+            0.0
+          ],
+          [
+            184.0,
+            92.0
+          ],
+          [
+            92.0,
+            184.0
+          ],
+          [
+            0.0,
+            92.0
+          ]
+        ]
+      },
+      {
+        "id": "Space_047",
+        "region": "Europe",
+        "shape": "Diamond",
+        "center": {
+          "x": 4266.0,
+          "y": 1000.0
+        },
+        "bounds": {
+          "left": 4174.0,
+          "top": 908.0,
+          "width": 184.0,
+          "height": 184.0
+        },
+        "confidence": 0.761,
+        "polygon_points_local": [
+          [
+            92.0,
+            0.0
+          ],
+          [
+            184.0,
+            92.0
+          ],
+          [
+            92.0,
+            184.0
+          ],
+          [
+            0.0,
+            92.0
+          ]
+        ]
+      },
+      {
+        "id": "Space_048",
+        "region": "Europe",
+        "shape": "Diamond",
+        "center": {
+          "x": 4502.0,
+          "y": 996.0
+        },
+        "bounds": {
+          "left": 4410.0,
+          "top": 904.0,
+          "width": 184.0,
+          "height": 184.0
+        },
+        "confidence": 0.74,
+        "polygon_points_local": [
+          [
+            92.0,
+            0.0
+          ],
+          [
+            184.0,
+            92.0
+          ],
+          [
+            92.0,
+            184.0
+          ],
+          [
+            0.0,
+            92.0
+          ]
+        ]
+      },
+      {
+        "id": "Space_049",
+        "region": "Europe",
+        "shape": "Diamond",
+        "center": {
+          "x": 4732.0,
+          "y": 1056.0
+        },
+        "bounds": {
+          "left": 4640.0,
+          "top": 964.0,
+          "width": 184.0,
+          "height": 184.0
+        },
+        "confidence": 0.856,
+        "polygon_points_local": [
+          [
+            92.0,
+            0.0
+          ],
+          [
+            184.0,
+            92.0
+          ],
+          [
+            92.0,
+            184.0
+          ],
+          [
+            0.0,
+            92.0
+          ]
+        ]
+      },
+      {
+        "id": "Space_050",
+        "region": "Europe",
+        "shape": "Diamond",
+        "center": {
+          "x": 4916.0,
+          "y": 1056.0
+        },
+        "bounds": {
+          "left": 4824.0,
+          "top": 964.0,
+          "width": 184.0,
+          "height": 184.0
+        },
+        "confidence": 0.926,
+        "polygon_points_local": [
+          [
+            92.0,
+            0.0
+          ],
+          [
+            184.0,
+            92.0
+          ],
+          [
+            92.0,
+            184.0
+          ],
+          [
+            0.0,
+            92.0
+          ]
+        ]
+      },
+      {
+        "id": "Space_051",
+        "region": "Europe",
+        "shape": "Diamond",
+        "center": {
+          "x": 3108.0,
+          "y": 1220.0
+        },
+        "bounds": {
+          "left": 3016.0,
+          "top": 1128.0,
+          "width": 184.0,
+          "height": 184.0
+        },
+        "confidence": 0.869,
+        "polygon_points_local": [
+          [
+            92.0,
+            0.0
+          ],
+          [
+            184.0,
+            92.0
+          ],
+          [
+            92.0,
+            184.0
+          ],
+          [
+            0.0,
+            92.0
+          ]
+        ]
+      },
+      {
+        "id": "Space_052",
+        "region": "Europe",
+        "shape": "Diamond",
+        "center": {
+          "x": 3292.0,
+          "y": 1220.0
+        },
+        "bounds": {
+          "left": 3200.0,
+          "top": 1128.0,
+          "width": 184.0,
+          "height": 184.0
+        },
+        "confidence": 0.939,
+        "polygon_points_local": [
+          [
+            92.0,
+            0.0
+          ],
+          [
+            184.0,
+            92.0
+          ],
+          [
+            92.0,
+            184.0
+          ],
+          [
+            0.0,
+            92.0
+          ]
+        ]
+      },
+      {
+        "id": "Space_053",
+        "region": "Europe",
+        "shape": "Diamond",
+        "center": {
+          "x": 4730.0,
+          "y": 1236.0
+        },
+        "bounds": {
+          "left": 4638.0,
+          "top": 1144.0,
+          "width": 184.0,
+          "height": 184.0
+        },
+        "confidence": 0.677,
+        "polygon_points_local": [
+          [
+            92.0,
+            0.0
+          ],
+          [
+            184.0,
+            92.0
+          ],
+          [
+            92.0,
+            184.0
+          ],
+          [
+            0.0,
+            92.0
+          ]
+        ]
+      },
+      {
+        "id": "Space_054",
+        "region": "Europe",
+        "shape": "Diamond",
+        "center": {
+          "x": 4916.0,
+          "y": 1238.0
+        },
+        "bounds": {
+          "left": 4824.0,
+          "top": 1146.0,
+          "width": 184.0,
+          "height": 184.0
+        },
+        "confidence": 0.943,
+        "polygon_points_local": [
+          [
+            92.0,
+            0.0
+          ],
+          [
+            184.0,
+            92.0
+          ],
+          [
+            92.0,
+            184.0
+          ],
+          [
+            0.0,
+            92.0
+          ]
+        ]
+      },
+      {
+        "id": "Space_055",
+        "region": "Europe",
+        "shape": "Diamond",
+        "center": {
+          "x": 4042.0,
+          "y": 1288.0
+        },
+        "bounds": {
+          "left": 3950.0,
+          "top": 1196.0,
+          "width": 184.0,
+          "height": 184.0
+        },
+        "confidence": 0.587,
+        "polygon_points_local": [
+          [
+            92.0,
+            0.0
+          ],
+          [
+            184.0,
+            92.0
+          ],
+          [
+            92.0,
+            184.0
+          ],
+          [
+            0.0,
+            92.0
+          ]
+        ]
+      },
+      {
+        "id": "Space_056",
+        "region": "Europe",
+        "shape": "Square",
+        "center": {
+          "x": 2686.0,
+          "y": 1420.0
+        },
+        "bounds": {
+          "left": 2614.0,
+          "top": 1348.0,
+          "width": 144.0,
+          "height": 144.0
+        },
+        "confidence": 0.744
+      },
+      {
+        "id": "Space_057",
+        "region": "Europe",
+        "shape": "Diamond",
+        "center": {
+          "x": 3108.0,
+          "y": 1404.0
+        },
+        "bounds": {
+          "left": 3016.0,
+          "top": 1312.0,
+          "width": 184.0,
+          "height": 184.0
+        },
+        "confidence": 0.748,
+        "polygon_points_local": [
+          [
+            92.0,
+            0.0
+          ],
+          [
+            184.0,
+            92.0
+          ],
+          [
+            92.0,
+            184.0
+          ],
+          [
+            0.0,
+            92.0
+          ]
+        ]
+      },
+      {
+        "id": "Space_058",
+        "region": "Europe",
+        "shape": "Diamond",
+        "center": {
+          "x": 3292.0,
+          "y": 1404.0
+        },
+        "bounds": {
+          "left": 3200.0,
+          "top": 1312.0,
+          "width": 184.0,
+          "height": 184.0
+        },
+        "confidence": 0.927,
+        "polygon_points_local": [
+          [
+            92.0,
+            0.0
+          ],
+          [
+            184.0,
+            92.0
+          ],
+          [
+            92.0,
+            184.0
+          ],
+          [
+            0.0,
+            92.0
+          ]
+        ]
+      },
+      {
+        "id": "Space_059",
+        "region": "Europe",
+        "shape": "Square",
+        "center": {
+          "x": 2686.0,
+          "y": 1632.0
+        },
+        "bounds": {
+          "left": 2614.0,
+          "top": 1560.0,
+          "width": 144.0,
+          "height": 144.0
+        },
+        "confidence": 0.723
+      },
+      {
+        "id": "Space_060",
+        "region": "Europe",
+        "shape": "Diamond",
+        "center": {
+          "x": 4442.0,
+          "y": 1672.0
+        },
+        "bounds": {
+          "left": 4350.0,
+          "top": 1580.0,
+          "width": 184.0,
+          "height": 184.0
+        },
+        "confidence": 0.635,
+        "polygon_points_local": [
+          [
+            92.0,
+            0.0
+          ],
+          [
+            184.0,
+            92.0
+          ],
+          [
+            92.0,
+            184.0
+          ],
+          [
+            0.0,
+            92.0
+          ]
+        ]
+      }
+    ],
+    "Caribbean": [
+      {
+        "id": "Space_061",
+        "region": "Caribbean",
+        "shape": "Circle",
+        "center": {
+          "x": 1264.0,
+          "y": 1522.0
+        },
+        "bounds": {
+          "left": 1194.0,
+          "top": 1452.0,
+          "width": 140.0,
+          "height": 140.0
+        },
+        "confidence": 0.855
+      },
+      {
+        "id": "Space_062",
+        "region": "Caribbean",
+        "shape": "Square",
+        "center": {
+          "x": 1476.0,
+          "y": 1460.0
+        },
+        "bounds": {
+          "left": 1404.0,
+          "top": 1388.0,
+          "width": 144.0,
+          "height": 144.0
+        },
+        "confidence": 0.717
+      },
+      {
+        "id": "Space_063",
+        "region": "Caribbean",
+        "shape": "Square",
+        "center": {
+          "x": 1640.0,
+          "y": 1642.0
+        },
+        "bounds": {
+          "left": 1568.0,
+          "top": 1570.0,
+          "width": 144.0,
+          "height": 144.0
+        },
+        "confidence": 0.707
+      },
+      {
+        "id": "Space_064",
+        "region": "Caribbean",
+        "shape": "Square",
+        "center": {
+          "x": 726.0,
+          "y": 1774.0
+        },
+        "bounds": {
+          "left": 654.0,
+          "top": 1702.0,
+          "width": 144.0,
+          "height": 144.0
+        },
+        "confidence": 0.745
+      },
+      {
+        "id": "Space_065",
+        "region": "Caribbean",
+        "shape": "Square",
+        "center": {
+          "x": 1212.0,
+          "y": 1728.0
+        },
+        "bounds": {
+          "left": 1140.0,
+          "top": 1656.0,
+          "width": 144.0,
+          "height": 144.0
+        },
+        "confidence": 0.712
+      },
+      {
+        "id": "Space_066",
+        "region": "Caribbean",
+        "shape": "Circle",
+        "center": {
+          "x": 616.0,
+          "y": 1958.0
+        },
+        "bounds": {
+          "left": 542.0,
+          "top": 1884.0,
+          "width": 148.0,
+          "height": 148.0
+        },
+        "confidence": 0.797
+      },
+      {
+        "id": "Space_067",
+        "region": "Caribbean",
+        "shape": "Circle",
+        "center": {
+          "x": 974.0,
+          "y": 1888.0
+        },
+        "bounds": {
+          "left": 900.0,
+          "top": 1814.0,
+          "width": 148.0,
+          "height": 148.0
+        },
+        "confidence": 0.787
+      },
+      {
+        "id": "Space_068",
+        "region": "Caribbean",
+        "shape": "Circle",
+        "center": {
+          "x": 1500.0,
+          "y": 1912.0
+        },
+        "bounds": {
+          "left": 1424.0,
+          "top": 1836.0,
+          "width": 152.0,
+          "height": 152.0
+        },
+        "confidence": 0.796
+      },
+      {
+        "id": "Space_069",
+        "region": "Caribbean",
+        "shape": "Circle",
+        "center": {
+          "x": 1130.0,
+          "y": 2212.0
+        },
+        "bounds": {
+          "left": 1056.0,
+          "top": 2138.0,
+          "width": 148.0,
+          "height": 148.0
+        },
+        "confidence": 0.854
+      },
+      {
+        "id": "Space_070",
+        "region": "Caribbean",
+        "shape": "Hexagon",
+        "center": {
+          "x": 1358.0,
+          "y": 2166.0
+        },
+        "bounds": {
+          "left": 1274.0,
+          "top": 2093.2,
+          "width": 168.0,
+          "height": 145.5
+        },
+        "confidence": 0.684,
+        "polygon_points_local": [
+          [
+            168.0,
+            72.7
+          ],
+          [
+            126.0,
+            145.5
+          ],
+          [
+            42.0,
+            145.5
+          ],
+          [
+            0.0,
+            72.7
+          ],
+          [
+            42.0,
+            0.0
+          ],
+          [
+            126.0,
+            0.0
+          ]
+        ]
+      },
+      {
+        "id": "Space_071",
+        "region": "Caribbean",
+        "shape": "Hexagon",
+        "center": {
+          "x": 750.0,
+          "y": 2328.0
+        },
+        "bounds": {
+          "left": 666.0,
+          "top": 2255.2,
+          "width": 168.0,
+          "height": 145.5
+        },
+        "confidence": 0.656,
+        "polygon_points_local": [
+          [
+            168.0,
+            72.7
+          ],
+          [
+            126.0,
+            145.5
+          ],
+          [
+            42.0,
+            145.5
+          ],
+          [
+            0.0,
+            72.7
+          ],
+          [
+            42.0,
+            0.0
+          ],
+          [
+            126.0,
+            0.0
+          ]
+        ]
+      },
+      {
+        "id": "Space_072",
+        "region": "Caribbean",
+        "shape": "Circle",
+        "center": {
+          "x": 948.0,
+          "y": 2296.0
+        },
+        "bounds": {
+          "left": 874.0,
+          "top": 2222.0,
+          "width": 148.0,
+          "height": 148.0
+        },
+        "confidence": 0.812
+      },
+      {
+        "id": "Space_073",
+        "region": "Caribbean",
+        "shape": "Circle",
+        "center": {
+          "x": 1434.0,
+          "y": 2370.0
+        },
+        "bounds": {
+          "left": 1360.0,
+          "top": 2296.0,
+          "width": 148.0,
+          "height": 148.0
+        },
+        "confidence": 0.812
+      },
+      {
+        "id": "Space_074",
+        "region": "Caribbean",
+        "shape": "Diamond",
+        "center": {
+          "x": 1938.0,
+          "y": 2344.0
+        },
+        "bounds": {
+          "left": 1846.0,
+          "top": 2252.0,
+          "width": 184.0,
+          "height": 184.0
+        },
+        "confidence": 0.641,
+        "polygon_points_local": [
+          [
+            92.0,
+            0.0
+          ],
+          [
+            184.0,
+            92.0
+          ],
+          [
+            92.0,
+            184.0
+          ],
+          [
+            0.0,
+            92.0
+          ]
+        ]
+      },
+      {
+        "id": "Space_075",
+        "region": "Caribbean",
+        "shape": "Circle",
+        "center": {
+          "x": 876.0,
+          "y": 2508.0
+        },
+        "bounds": {
+          "left": 802.0,
+          "top": 2434.0,
+          "width": 148.0,
+          "height": 148.0
+        },
+        "confidence": 0.841
+      },
+      {
+        "id": "Space_076",
+        "region": "Caribbean",
+        "shape": "Circle",
+        "center": {
+          "x": 1176.0,
+          "y": 2450.0
+        },
+        "bounds": {
+          "left": 1104.0,
+          "top": 2378.0,
+          "width": 144.0,
+          "height": 144.0
+        },
+        "confidence": 0.817
+      },
+      {
+        "id": "Space_077",
+        "region": "Caribbean",
+        "shape": "Hexagon",
+        "center": {
+          "x": 1050.0,
+          "y": 2590.0
+        },
+        "bounds": {
+          "left": 966.0,
+          "top": 2517.2,
+          "width": 168.0,
+          "height": 145.5
+        },
+        "confidence": 0.665,
+        "polygon_points_local": [
+          [
+            168.0,
+            72.7
+          ],
+          [
+            126.0,
+            145.5
+          ],
+          [
+            42.0,
+            145.5
+          ],
+          [
+            0.0,
+            72.7
+          ],
+          [
+            42.0,
+            0.0
+          ],
+          [
+            126.0,
+            0.0
+          ]
+        ]
+      },
+      {
+        "id": "Space_078",
+        "region": "Caribbean",
+        "shape": "Circle",
+        "center": {
+          "x": 1406.0,
+          "y": 2574.0
+        },
+        "bounds": {
+          "left": 1336.0,
+          "top": 2504.0,
+          "width": 140.0,
+          "height": 140.0
+        },
+        "confidence": 0.809
+      },
+      {
+        "id": "Space_079",
+        "region": "Caribbean",
+        "shape": "Square",
+        "center": {
+          "x": 1586.0,
+          "y": 2582.0
+        },
+        "bounds": {
+          "left": 1514.0,
+          "top": 2510.0,
+          "width": 144.0,
+          "height": 144.0
+        },
+        "confidence": 0.751
+      },
+      {
+        "id": "Space_080",
+        "region": "Caribbean",
+        "shape": "Circle",
+        "center": {
+          "x": 1786.0,
+          "y": 2640.0
+        },
+        "bounds": {
+          "left": 1712.0,
+          "top": 2566.0,
+          "width": 148.0,
+          "height": 148.0
+        },
+        "confidence": 0.839
+      },
+      {
+        "id": "Space_081",
+        "region": "Caribbean",
+        "shape": "Circle",
+        "center": {
+          "x": 1192.0,
+          "y": 2706.0
+        },
+        "bounds": {
+          "left": 1118.0,
+          "top": 2632.0,
+          "width": 148.0,
+          "height": 148.0
+        },
+        "confidence": 0.811
+      },
+      {
+        "id": "Space_082",
+        "region": "Caribbean",
+        "shape": "Circle",
+        "center": {
+          "x": 704.0,
+          "y": 2802.0
+        },
+        "bounds": {
+          "left": 630.0,
+          "top": 2728.0,
+          "width": 148.0,
+          "height": 148.0
+        },
+        "confidence": 0.788
+      },
+      {
+        "id": "Space_083",
+        "region": "Caribbean",
+        "shape": "Square",
+        "center": {
+          "x": 978.0,
+          "y": 2924.0
+        },
+        "bounds": {
+          "left": 906.0,
+          "top": 2852.0,
+          "width": 144.0,
+          "height": 144.0
+        },
+        "confidence": 0.77
+      },
+      {
+        "id": "Space_084",
+        "region": "Caribbean",
+        "shape": "Circle",
+        "center": {
+          "x": 1872.0,
+          "y": 2836.0
+        },
+        "bounds": {
+          "left": 1798.0,
+          "top": 2762.0,
+          "width": 148.0,
+          "height": 148.0
+        },
+        "confidence": 0.84
+      },
+      {
+        "id": "Space_085",
+        "region": "Caribbean",
+        "shape": "Square",
+        "center": {
+          "x": 2254.0,
+          "y": 2840.0
+        },
+        "bounds": {
+          "left": 2182.0,
+          "top": 2768.0,
+          "width": 144.0,
+          "height": 144.0
+        },
+        "confidence": 0.738
+      },
+      {
+        "id": "Space_086",
+        "region": "Caribbean",
+        "shape": "Hexagon",
+        "center": {
+          "x": 1796.0,
+          "y": 3058.0
+        },
+        "bounds": {
+          "left": 1712.0,
+          "top": 2985.2,
+          "width": 168.0,
+          "height": 145.5
+        },
+        "confidence": 0.686,
+        "polygon_points_local": [
+          [
+            168.0,
+            72.7
+          ],
+          [
+            126.0,
+            145.5
+          ],
+          [
+            42.0,
+            145.5
+          ],
+          [
+            0.0,
+            72.7
+          ],
+          [
+            42.0,
+            0.0
+          ],
+          [
+            126.0,
+            0.0
+          ]
+        ]
+      },
+      {
+        "id": "Space_087",
+        "region": "Caribbean",
+        "shape": "Circle",
+        "center": {
+          "x": 2048.0,
+          "y": 2974.0
+        },
+        "bounds": {
+          "left": 1978.0,
+          "top": 2904.0,
+          "width": 140.0,
+          "height": 140.0
+        },
+        "confidence": 0.824
+      },
+      {
+        "id": "Space_088",
+        "region": "Caribbean",
+        "shape": "Diamond",
+        "center": {
+          "x": 1116.0,
+          "y": 3160.0
+        },
+        "bounds": {
+          "left": 1024.0,
+          "top": 3068.0,
+          "width": 184.0,
+          "height": 184.0
+        },
+        "confidence": 0.651,
+        "polygon_points_local": [
+          [
+            92.0,
+            0.0
+          ],
+          [
+            184.0,
+            92.0
+          ],
+          [
+            92.0,
+            184.0
+          ],
+          [
+            0.0,
+            92.0
+          ]
+        ]
+      },
+      {
+        "id": "Space_089",
+        "region": "Caribbean",
+        "shape": "Circle",
+        "center": {
+          "x": 1998.0,
+          "y": 3178.0
+        },
+        "bounds": {
+          "left": 1928.0,
+          "top": 3108.0,
+          "width": 140.0,
+          "height": 140.0
+        },
+        "confidence": 0.816
+      },
+      {
+        "id": "Space_090",
+        "region": "Caribbean",
+        "shape": "Square",
+        "center": {
+          "x": 2244.0,
+          "y": 3150.0
+        },
+        "bounds": {
+          "left": 2172.0,
+          "top": 3078.0,
+          "width": 144.0,
+          "height": 144.0
+        },
+        "confidence": 0.716
+      }
+    ],
+    "India": [
+      {
+        "id": "Space_091",
+        "region": "India",
+        "shape": "Diamond",
+        "center": {
+          "x": 3666.0,
+          "y": 1526.0
+        },
+        "bounds": {
+          "left": 3574.0,
+          "top": 1434.0,
+          "width": 184.0,
+          "height": 184.0
+        },
+        "confidence": 0.659,
+        "polygon_points_local": [
+          [
+            92.0,
+            0.0
+          ],
+          [
+            184.0,
+            92.0
+          ],
+          [
+            92.0,
+            184.0
+          ],
+          [
+            0.0,
+            92.0
+          ]
+        ]
+      },
+      {
+        "id": "Space_092",
+        "region": "India",
+        "shape": "Circle",
+        "center": {
+          "x": 3942.0,
+          "y": 1660.0
+        },
+        "bounds": {
+          "left": 3872.0,
+          "top": 1590.0,
+          "width": 140.0,
+          "height": 140.0
+        },
+        "confidence": 0.85
+      },
+      {
+        "id": "Space_093",
+        "region": "India",
+        "shape": "Circle",
+        "center": {
+          "x": 3700.0,
+          "y": 1794.0
+        },
+        "bounds": {
+          "left": 3626.0,
+          "top": 1720.0,
+          "width": 148.0,
+          "height": 148.0
+        },
+        "confidence": 0.791
+      },
+      {
+        "id": "Space_094",
+        "region": "India",
+        "shape": "Square",
+        "center": {
+          "x": 4164.0,
+          "y": 1840.0
+        },
+        "bounds": {
+          "left": 4092.0,
+          "top": 1768.0,
+          "width": 144.0,
+          "height": 144.0
+        },
+        "confidence": 0.745
+      },
+      {
+        "id": "Space_095",
+        "region": "India",
+        "shape": "Hexagon",
+        "center": {
+          "x": 4140.0,
+          "y": 2050.0
+        },
+        "bounds": {
+          "left": 4056.0,
+          "top": 1977.2,
+          "width": 168.0,
+          "height": 145.5
+        },
+        "confidence": 0.656,
+        "polygon_points_local": [
+          [
+            168.0,
+            72.7
+          ],
+          [
+            126.0,
+            145.5
+          ],
+          [
+            42.0,
+            145.5
+          ],
+          [
+            0.0,
+            72.7
+          ],
+          [
+            42.0,
+            0.0
+          ],
+          [
+            126.0,
+            0.0
+          ]
+        ]
+      },
+      {
+        "id": "Space_096",
+        "region": "India",
+        "shape": "Circle",
+        "center": {
+          "x": 2634.0,
+          "y": 2222.0
+        },
+        "bounds": {
+          "left": 2560.0,
+          "top": 2148.0,
+          "width": 148.0,
+          "height": 148.0
+        },
+        "confidence": 0.767
+      },
+      {
+        "id": "Space_097",
+        "region": "India",
+        "shape": "Circle",
+        "center": {
+          "x": 3814.0,
+          "y": 2154.0
+        },
+        "bounds": {
+          "left": 3740.0,
+          "top": 2080.0,
+          "width": 148.0,
+          "height": 148.0
+        },
+        "confidence": 0.782
+      },
+      {
+        "id": "Space_098",
+        "region": "India",
+        "shape": "Circle",
+        "center": {
+          "x": 3190.0,
+          "y": 2244.0
+        },
+        "bounds": {
+          "left": 3118.0,
+          "top": 2172.0,
+          "width": 144.0,
+          "height": 144.0
+        },
+        "confidence": 0.805
+      },
+      {
+        "id": "Space_099",
+        "region": "India",
+        "shape": "Square",
+        "center": {
+          "x": 4224.0,
+          "y": 2292.0
+        },
+        "bounds": {
+          "left": 4152.0,
+          "top": 2220.0,
+          "width": 144.0,
+          "height": 144.0
+        },
+        "confidence": 0.743
+      },
+      {
+        "id": "Space_100",
+        "region": "India",
+        "shape": "Circle",
+        "center": {
+          "x": 4584.0,
+          "y": 2298.0
+        },
+        "bounds": {
+          "left": 4510.0,
+          "top": 2224.0,
+          "width": 148.0,
+          "height": 148.0
+        },
+        "confidence": 0.738
+      },
+      {
+        "id": "Space_101",
+        "region": "India",
+        "shape": "Hexagon",
+        "center": {
+          "x": 2572.0,
+          "y": 2490.0
+        },
+        "bounds": {
+          "left": 2488.0,
+          "top": 2417.2,
+          "width": 168.0,
+          "height": 145.5
+        },
+        "confidence": 0.63,
+        "polygon_points_local": [
+          [
+            168.0,
+            72.7
+          ],
+          [
+            126.0,
+            145.5
+          ],
+          [
+            42.0,
+            145.5
+          ],
+          [
+            0.0,
+            72.7
+          ],
+          [
+            42.0,
+            0.0
+          ],
+          [
+            126.0,
+            0.0
+          ]
+        ]
+      },
+      {
+        "id": "Space_102",
+        "region": "India",
+        "shape": "Diamond",
+        "center": {
+          "x": 2884.0,
+          "y": 2466.0
+        },
+        "bounds": {
+          "left": 2792.0,
+          "top": 2374.0,
+          "width": 184.0,
+          "height": 184.0
+        },
+        "confidence": 0.648,
+        "polygon_points_local": [
+          [
+            92.0,
+            0.0
+          ],
+          [
+            184.0,
+            92.0
+          ],
+          [
+            92.0,
+            184.0
+          ],
+          [
+            0.0,
+            92.0
+          ]
+        ]
+      },
+      {
+        "id": "Space_103",
+        "region": "India",
+        "shape": "Circle",
+        "center": {
+          "x": 3164.0,
+          "y": 2490.0
+        },
+        "bounds": {
+          "left": 3090.0,
+          "top": 2416.0,
+          "width": 148.0,
+          "height": 148.0
+        },
+        "confidence": 0.838
+      },
+      {
+        "id": "Space_104",
+        "region": "India",
+        "shape": "Hexagon",
+        "center": {
+          "x": 3376.0,
+          "y": 2398.0
+        },
+        "bounds": {
+          "left": 3292.0,
+          "top": 2325.2,
+          "width": 168.0,
+          "height": 145.5
+        },
+        "confidence": 0.618,
+        "polygon_points_local": [
+          [
+            168.0,
+            72.7
+          ],
+          [
+            126.0,
+            145.5
+          ],
+          [
+            42.0,
+            145.5
+          ],
+          [
+            0.0,
+            72.7
+          ],
+          [
+            42.0,
+            0.0
+          ],
+          [
+            126.0,
+            0.0
+          ]
+        ]
+      },
+      {
+        "id": "Space_105",
+        "region": "India",
+        "shape": "Circle",
+        "center": {
+          "x": 3622.0,
+          "y": 2636.0
+        },
+        "bounds": {
+          "left": 3552.0,
+          "top": 2566.0,
+          "width": 140.0,
+          "height": 140.0
+        },
+        "confidence": 0.779
+      },
+      {
+        "id": "Space_106",
+        "region": "India",
+        "shape": "Square",
+        "center": {
+          "x": 3996.0,
+          "y": 2524.0
+        },
+        "bounds": {
+          "left": 3924.0,
+          "top": 2452.0,
+          "width": 144.0,
+          "height": 144.0
+        },
+        "confidence": 0.772
+      },
+      {
+        "id": "Space_107",
+        "region": "India",
+        "shape": "Circle",
+        "center": {
+          "x": 2742.0,
+          "y": 2736.0
+        },
+        "bounds": {
+          "left": 2668.0,
+          "top": 2662.0,
+          "width": 148.0,
+          "height": 148.0
+        },
+        "confidence": 0.74
+      },
+      {
+        "id": "Space_108",
+        "region": "India",
+        "shape": "Hexagon",
+        "center": {
+          "x": 3584.0,
+          "y": 2916.0
+        },
+        "bounds": {
+          "left": 3500.0,
+          "top": 2843.2,
+          "width": 168.0,
+          "height": 145.5
+        },
+        "confidence": 0.626,
+        "polygon_points_local": [
+          [
+            168.0,
+            72.7
+          ],
+          [
+            126.0,
+            145.5
+          ],
+          [
+            42.0,
+            145.5
+          ],
+          [
+            0.0,
+            72.7
+          ],
+          [
+            42.0,
+            0.0
+          ],
+          [
+            126.0,
+            0.0
+          ]
+        ]
+      },
+      {
+        "id": "Space_109",
+        "region": "India",
+        "shape": "Square",
+        "center": {
+          "x": 3994.0,
+          "y": 2862.0
+        },
+        "bounds": {
+          "left": 3922.0,
+          "top": 2790.0,
+          "width": 144.0,
+          "height": 144.0
+        },
+        "confidence": 0.763
+      },
+      {
+        "id": "Space_110",
+        "region": "India",
+        "shape": "Diamond",
+        "center": {
+          "x": 2878.0,
+          "y": 3050.0
+        },
+        "bounds": {
+          "left": 2786.0,
+          "top": 2958.0,
+          "width": 184.0,
+          "height": 184.0
+        },
+        "confidence": 0.629,
+        "polygon_points_local": [
+          [
+            92.0,
+            0.0
+          ],
+          [
+            184.0,
+            92.0
+          ],
+          [
+            92.0,
+            184.0
+          ],
+          [
+            0.0,
+            92.0
+          ]
+        ]
+      },
+      {
+        "id": "Space_111",
+        "region": "India",
+        "shape": "Circle",
+        "center": {
+          "x": 3304.0,
+          "y": 3020.0
+        },
+        "bounds": {
+          "left": 3230.0,
+          "top": 2946.0,
+          "width": 148.0,
+          "height": 148.0
+        },
+        "confidence": 0.764
+      },
+      {
+        "id": "Space_112",
+        "region": "India",
+        "shape": "Circle",
+        "center": {
+          "x": 3936.0,
+          "y": 3102.0
+        },
+        "bounds": {
+          "left": 3866.0,
+          "top": 3032.0,
+          "width": 140.0,
+          "height": 140.0
+        },
+        "confidence": 0.847
+      }
+    ],
+    "Track_General_Records": [
+      {
+        "id": "Space_113",
+        "region": "Track_General_Records",
+        "shape": "Square",
+        "center": {
+          "x": 4227.0,
+          "y": 2664.5
+        },
+        "bounds": {
+          "left": 4169.5,
+          "top": 2605.0,
+          "width": 115.0,
+          "height": 119.0
+        },
+        "confidence": 1.0,
+        "hint": "GR_0"
+      },
+      {
+        "id": "Space_114",
+        "region": "Track_General_Records",
+        "shape": "Square",
+        "center": {
+          "x": 4344.5,
+          "y": 2664.5
+        },
+        "bounds": {
+          "left": 4287.0,
+          "top": 2605.0,
+          "width": 115.0,
+          "height": 119.0
+        },
+        "confidence": 1.0,
+        "hint": "GR_1"
+      },
+      {
+        "id": "Space_115",
+        "region": "Track_General_Records",
+        "shape": "Square",
+        "center": {
+          "x": 4462.0,
+          "y": 2664.5
+        },
+        "bounds": {
+          "left": 4404.5,
+          "top": 2605.0,
+          "width": 115.0,
+          "height": 119.0
+        },
+        "confidence": 1.0,
+        "hint": "GR_2"
+      },
+      {
+        "id": "Space_116",
+        "region": "Track_General_Records",
+        "shape": "Square",
+        "center": {
+          "x": 4579.5,
+          "y": 2664.5
+        },
+        "bounds": {
+          "left": 4522.0,
+          "top": 2605.0,
+          "width": 115.0,
+          "height": 119.0
+        },
+        "confidence": 1.0,
+        "hint": "GR_3"
+      },
+      {
+        "id": "Space_117",
+        "region": "Track_General_Records",
+        "shape": "Square",
+        "center": {
+          "x": 4697.0,
+          "y": 2664.5
+        },
+        "bounds": {
+          "left": 4639.5,
+          "top": 2605.0,
+          "width": 115.0,
+          "height": 119.0
+        },
+        "confidence": 1.0,
+        "hint": "GR_4"
+      },
+      {
+        "id": "Space_118",
+        "region": "Track_General_Records",
+        "shape": "Square",
+        "center": {
+          "x": 4814.5,
+          "y": 2664.5
+        },
+        "bounds": {
+          "left": 4757.0,
+          "top": 2605.0,
+          "width": 115.0,
+          "height": 119.0
+        },
+        "confidence": 1.0,
+        "hint": "GR_5"
+      },
+      {
+        "id": "Space_119",
+        "region": "Track_General_Records",
+        "shape": "Square",
+        "center": {
+          "x": 4932.0,
+          "y": 2664.5
+        },
+        "bounds": {
+          "left": 4874.5,
+          "top": 2605.0,
+          "width": 115.0,
+          "height": 119.0
+        },
+        "confidence": 1.0,
+        "hint": "GR_6"
+      },
+      {
+        "id": "Space_120",
+        "region": "Track_General_Records",
+        "shape": "Square",
+        "center": {
+          "x": 4344.5,
+          "y": 2783.8
+        },
+        "bounds": {
+          "left": 4287.0,
+          "top": 2724.3,
+          "width": 115.0,
+          "height": 119.0
+        },
+        "confidence": 1.0,
+        "hint": "GR_7"
+      },
+      {
+        "id": "Space_121",
+        "region": "Track_General_Records",
+        "shape": "Square",
+        "center": {
+          "x": 4462.0,
+          "y": 2783.8
+        },
+        "bounds": {
+          "left": 4404.5,
+          "top": 2724.3,
+          "width": 115.0,
+          "height": 119.0
+        },
+        "confidence": 1.0,
+        "hint": "GR_8"
+      },
+      {
+        "id": "Space_122",
+        "region": "Track_General_Records",
+        "shape": "Square",
+        "center": {
+          "x": 4579.5,
+          "y": 2783.8
+        },
+        "bounds": {
+          "left": 4522.0,
+          "top": 2724.3,
+          "width": 115.0,
+          "height": 119.0
+        },
+        "confidence": 1.0,
+        "hint": "GR_9"
+      },
+      {
+        "id": "Space_123",
+        "region": "Track_General_Records",
+        "shape": "Square",
+        "center": {
+          "x": 4697.0,
+          "y": 2783.8
+        },
+        "bounds": {
+          "left": 4639.5,
+          "top": 2724.3,
+          "width": 115.0,
+          "height": 119.0
+        },
+        "confidence": 1.0,
+        "hint": "GR_10"
+      },
+      {
+        "id": "Space_124",
+        "region": "Track_General_Records",
+        "shape": "Square",
+        "center": {
+          "x": 4814.5,
+          "y": 2783.8
+        },
+        "bounds": {
+          "left": 4757.0,
+          "top": 2724.3,
+          "width": 115.0,
+          "height": 119.0
+        },
+        "confidence": 1.0,
+        "hint": "GR_11"
+      },
+      {
+        "id": "Space_125",
+        "region": "Track_General_Records",
+        "shape": "Square",
+        "center": {
+          "x": 4932.0,
+          "y": 2783.8
+        },
+        "bounds": {
+          "left": 4874.5,
+          "top": 2724.3,
+          "width": 115.0,
+          "height": 119.0
+        },
+        "confidence": 1.0,
+        "hint": "GR_12"
+      },
+      {
+        "id": "Space_126",
+        "region": "Track_General_Records",
+        "shape": "Square",
+        "center": {
+          "x": 4344.5,
+          "y": 2903.0
+        },
+        "bounds": {
+          "left": 4287.0,
+          "top": 2843.5,
+          "width": 115.0,
+          "height": 119.0
+        },
+        "confidence": 1.0,
+        "hint": "GR_13"
+      },
+      {
+        "id": "Space_127",
+        "region": "Track_General_Records",
+        "shape": "Square",
+        "center": {
+          "x": 4462.0,
+          "y": 2903.0
+        },
+        "bounds": {
+          "left": 4404.5,
+          "top": 2843.5,
+          "width": 115.0,
+          "height": 119.0
+        },
+        "confidence": 1.0,
+        "hint": "GR_14"
+      },
+      {
+        "id": "Space_128",
+        "region": "Track_General_Records",
+        "shape": "Square",
+        "center": {
+          "x": 4579.5,
+          "y": 2903.0
+        },
+        "bounds": {
+          "left": 4522.0,
+          "top": 2843.5,
+          "width": 115.0,
+          "height": 119.0
+        },
+        "confidence": 1.0,
+        "hint": "GR_15"
+      },
+      {
+        "id": "Space_129",
+        "region": "Track_General_Records",
+        "shape": "Square",
+        "center": {
+          "x": 4697.0,
+          "y": 2903.0
+        },
+        "bounds": {
+          "left": 4639.5,
+          "top": 2843.5,
+          "width": 115.0,
+          "height": 119.0
+        },
+        "confidence": 1.0,
+        "hint": "GR_16"
+      },
+      {
+        "id": "Space_130",
+        "region": "Track_General_Records",
+        "shape": "Square",
+        "center": {
+          "x": 4814.5,
+          "y": 2903.0
+        },
+        "bounds": {
+          "left": 4757.0,
+          "top": 2843.5,
+          "width": 115.0,
+          "height": 119.0
+        },
+        "confidence": 1.0,
+        "hint": "GR_17"
+      },
+      {
+        "id": "Space_131",
+        "region": "Track_General_Records",
+        "shape": "Square",
+        "center": {
+          "x": 4932.0,
+          "y": 2903.0
+        },
+        "bounds": {
+          "left": 4874.5,
+          "top": 2843.5,
+          "width": 115.0,
+          "height": 119.0
+        },
+        "confidence": 1.0,
+        "hint": "GR_18"
+      },
+      {
+        "id": "Space_132",
+        "region": "Track_General_Records",
+        "shape": "Square",
+        "center": {
+          "x": 4344.5,
+          "y": 3022.2
+        },
+        "bounds": {
+          "left": 4287.0,
+          "top": 2962.7,
+          "width": 115.0,
+          "height": 119.0
+        },
+        "confidence": 1.0,
+        "hint": "GR_19"
+      },
+      {
+        "id": "Space_133",
+        "region": "Track_General_Records",
+        "shape": "Square",
+        "center": {
+          "x": 4462.0,
+          "y": 3022.2
+        },
+        "bounds": {
+          "left": 4404.5,
+          "top": 2962.7,
+          "width": 115.0,
+          "height": 119.0
+        },
+        "confidence": 1.0,
+        "hint": "GR_20"
+      },
+      {
+        "id": "Space_134",
+        "region": "Track_General_Records",
+        "shape": "Square",
+        "center": {
+          "x": 4579.5,
+          "y": 3022.2
+        },
+        "bounds": {
+          "left": 4522.0,
+          "top": 2962.7,
+          "width": 115.0,
+          "height": 119.0
+        },
+        "confidence": 1.0,
+        "hint": "GR_21"
+      },
+      {
+        "id": "Space_135",
+        "region": "Track_General_Records",
+        "shape": "Square",
+        "center": {
+          "x": 4697.0,
+          "y": 3022.2
+        },
+        "bounds": {
+          "left": 4639.5,
+          "top": 2962.7,
+          "width": 115.0,
+          "height": 119.0
+        },
+        "confidence": 1.0,
+        "hint": "GR_22"
+      },
+      {
+        "id": "Space_136",
+        "region": "Track_General_Records",
+        "shape": "Square",
+        "center": {
+          "x": 4814.5,
+          "y": 3022.2
+        },
+        "bounds": {
+          "left": 4757.0,
+          "top": 2962.7,
+          "width": 115.0,
+          "height": 119.0
+        },
+        "confidence": 1.0,
+        "hint": "GR_23"
+      },
+      {
+        "id": "Space_137",
+        "region": "Track_General_Records",
+        "shape": "Square",
+        "center": {
+          "x": 4932.0,
+          "y": 3022.2
+        },
+        "bounds": {
+          "left": 4874.5,
+          "top": 2962.7,
+          "width": 115.0,
+          "height": 119.0
+        },
+        "confidence": 1.0,
+        "hint": "GR_24"
+      },
+      {
+        "id": "Space_138",
+        "region": "Track_General_Records",
+        "shape": "Square",
+        "center": {
+          "x": 4344.5,
+          "y": 3141.5
+        },
+        "bounds": {
+          "left": 4287.0,
+          "top": 3082.0,
+          "width": 115.0,
+          "height": 119.0
+        },
+        "confidence": 1.0,
+        "hint": "GR_25"
+      },
+      {
+        "id": "Space_139",
+        "region": "Track_General_Records",
+        "shape": "Square",
+        "center": {
+          "x": 4462.0,
+          "y": 3141.5
+        },
+        "bounds": {
+          "left": 4404.5,
+          "top": 3082.0,
+          "width": 115.0,
+          "height": 119.0
+        },
+        "confidence": 1.0,
+        "hint": "GR_26"
+      },
+      {
+        "id": "Space_140",
+        "region": "Track_General_Records",
+        "shape": "Square",
+        "center": {
+          "x": 4579.5,
+          "y": 3141.5
+        },
+        "bounds": {
+          "left": 4522.0,
+          "top": 3082.0,
+          "width": 115.0,
+          "height": 119.0
+        },
+        "confidence": 1.0,
+        "hint": "GR_27"
+      },
+      {
+        "id": "Space_141",
+        "region": "Track_General_Records",
+        "shape": "Square",
+        "center": {
+          "x": 4697.0,
+          "y": 3141.5
+        },
+        "bounds": {
+          "left": 4639.5,
+          "top": 3082.0,
+          "width": 115.0,
+          "height": 119.0
+        },
+        "confidence": 1.0,
+        "hint": "GR_28"
+      },
+      {
+        "id": "Space_142",
+        "region": "Track_General_Records",
+        "shape": "Square",
+        "center": {
+          "x": 4814.5,
+          "y": 3141.5
+        },
+        "bounds": {
+          "left": 4757.0,
+          "top": 3082.0,
+          "width": 115.0,
+          "height": 119.0
+        },
+        "confidence": 1.0,
+        "hint": "GR_29"
+      },
+      {
+        "id": "Space_143",
+        "region": "Track_General_Records",
+        "shape": "Square",
+        "center": {
+          "x": 4932.0,
+          "y": 3141.5
+        },
+        "bounds": {
+          "left": 4874.5,
+          "top": 3082.0,
+          "width": 115.0,
+          "height": 119.0
+        },
+        "confidence": 1.0,
+        "hint": "GR_30"
+      }
+    ],
+    "Track_Turn": [
+      {
+        "id": "Space_144",
+        "region": "Track_Turn",
+        "shape": "Square",
+        "center": {
+          "x": 308.5,
+          "y": 3150.0
+        },
+        "bounds": {
+          "left": 246.0,
+          "top": 3098.0,
+          "width": 125.0,
+          "height": 104.0
+        },
+        "confidence": 1.0,
+        "hint": "Peace_1"
+      },
+      {
+        "id": "Space_145",
+        "region": "Track_Turn",
+        "shape": "Square",
+        "center": {
+          "x": 308.5,
+          "y": 3031.0
+        },
+        "bounds": {
+          "left": 246.0,
+          "top": 2980.0,
+          "width": 125.0,
+          "height": 102.0
+        },
+        "confidence": 1.0,
+        "hint": "Peace_2"
+      },
+      {
+        "id": "Space_146",
+        "region": "Track_Turn",
+        "shape": "Square",
+        "center": {
+          "x": 308.5,
+          "y": 2866.0
+        },
+        "bounds": {
+          "left": 246.0,
+          "top": 2766.0,
+          "width": 125.0,
+          "height": 200.0
+        },
+        "confidence": 1.0,
+        "hint": "Peace_3"
+      },
+      {
+        "id": "Space_147",
+        "region": "Track_Turn",
+        "shape": "Square",
+        "center": {
+          "x": 308.5,
+          "y": 2667.0
+        },
+        "bounds": {
+          "left": 246.0,
+          "top": 2568.0,
+          "width": 125.0,
+          "height": 198.0
+        },
+        "confidence": 1.0,
+        "hint": "Peace_4"
+      },
+      {
+        "id": "Space_148",
+        "region": "Track_Turn",
+        "shape": "Square",
+        "center": {
+          "x": 308.5,
+          "y": 2466.0
+        },
+        "bounds": {
+          "left": 246.0,
+          "top": 2376.0,
+          "width": 125.0,
+          "height": 180.0
+        },
+        "confidence": 1.0,
+        "hint": "Peace_5"
+      },
+      {
+        "id": "Space_149",
+        "region": "Track_Turn",
+        "shape": "Square",
+        "center": {
+          "x": 308.5,
+          "y": 2260.0
+        },
+        "bounds": {
+          "left": 246.0,
+          "top": 2164.0,
+          "width": 125.0,
+          "height": 192.0
+        },
+        "confidence": 1.0,
+        "hint": "Peace_6"
+      },
+      {
+        "id": "Space_150",
+        "region": "Track_Turn",
+        "shape": "Triangle",
+        "center": {
+          "x": 170.0,
+          "y": 3091.0
+        },
+        "bounds": {
+          "left": 100.0,
+          "top": 3000.0,
+          "width": 140.0,
+          "height": 182.0
+        },
+        "confidence": 1.0,
+        "hint": "War_1",
+        "polygon_points_local": [
+          [
+            0.0,
+            0.0
+          ],
+          [
+            132.0,
+            90.0
+          ],
+          [
+            0.0,
+            180.0
+          ]
+        ]
+      },
+      {
+        "id": "Space_151",
+        "region": "Track_Turn",
+        "shape": "Triangle",
+        "center": {
+          "x": 171.0,
+          "y": 2770.0
+        },
+        "bounds": {
+          "left": 100.0,
+          "top": 2682.0,
+          "width": 142.0,
+          "height": 176.0
+        },
+        "confidence": 1.0,
+        "hint": "War_2",
+        "polygon_points_local": [
+          [
+            0.0,
+            0.0
+          ],
+          [
+            136.0,
+            84.0
+          ],
+          [
+            8.0,
+            174.0
+          ]
+        ]
+      },
+      {
+        "id": "Space_152",
+        "region": "Track_Turn",
+        "shape": "Triangle",
+        "center": {
+          "x": 172.0,
+          "y": 2569.0
+        },
+        "bounds": {
+          "left": 100.0,
+          "top": 2480.0,
+          "width": 144.0,
+          "height": 178.0
+        },
+        "confidence": 1.0,
+        "hint": "War_3",
+        "polygon_points_local": [
+          [
+            6.0,
+            0.0
+          ],
+          [
+            138.0,
+            86.0
+          ],
+          [
+            0.0,
+            176.0
+          ]
+        ]
+      },
+      {
+        "id": "Space_153",
+        "region": "Track_Turn",
+        "shape": "Triangle",
+        "center": {
+          "x": 171.0,
+          "y": 2367.0
+        },
+        "bounds": {
+          "left": 100.0,
+          "top": 2276.0,
+          "width": 142.0,
+          "height": 182.0
+        },
+        "confidence": 1.0,
+        "hint": "War_4",
+        "polygon_points_local": [
+          [
+            6.0,
+            0.0
+          ],
+          [
+            136.0,
+            88.0
+          ],
+          [
+            0.0,
+            180.0
+          ]
+        ]
+      },
+      {
+        "id": "Space_154",
+        "region": "Track_Turn",
+        "shape": "Square",
+        "center": {
+          "x": 546.0,
+          "y": 3082.0
+        },
+        "bounds": {
+          "left": 442.0,
+          "top": 2976.0,
+          "width": 208.0,
+          "height": 212.0
+        },
+        "confidence": 1.0,
+        "hint": "Initiative"
+      }
+    ],
+    "Track_Global_Demand": [
+      {
+        "id": "Space_155",
+        "region": "Track_Global_Demand",
+        "shape": "Square",
+        "center": {
+          "x": 2437.0,
+          "y": 397.7
+        },
+        "bounds": {
+          "left": 2360.0,
+          "top": 379.6,
+          "width": 154.0,
+          "height": 36.2
+        },
+        "confidence": 1.0,
+        "hint": "GD_Fur_Succession"
+      },
+      {
+        "id": "Space_156",
+        "region": "Track_Global_Demand",
+        "shape": "Square",
+        "center": {
+          "x": 2610.0,
+          "y": 397.7
+        },
+        "bounds": {
+          "left": 2532.0,
+          "top": 379.6,
+          "width": 156.0,
+          "height": 36.2
+        },
+        "confidence": 1.0,
+        "hint": "GD_Fur_Empire"
+      },
+      {
+        "id": "Space_157",
+        "region": "Track_Global_Demand",
+        "shape": "Square",
+        "center": {
+          "x": 2783.0,
+          "y": 397.7
+        },
+        "bounds": {
+          "left": 2706.0,
+          "top": 379.6,
+          "width": 154.0,
+          "height": 36.2
+        },
+        "confidence": 1.0,
+        "hint": "GD_Fur_Revolution"
+      },
+      {
+        "id": "Space_158",
+        "region": "Track_Global_Demand",
+        "shape": "Square",
+        "center": {
+          "x": 2437.0,
+          "y": 437.0
+        },
+        "bounds": {
+          "left": 2360.0,
+          "top": 418.9,
+          "width": 154.0,
+          "height": 36.2
+        },
+        "confidence": 1.0,
+        "hint": "GD_Spice_Succession"
+      },
+      {
+        "id": "Space_159",
+        "region": "Track_Global_Demand",
+        "shape": "Square",
+        "center": {
+          "x": 2610.0,
+          "y": 437.0
+        },
+        "bounds": {
+          "left": 2532.0,
+          "top": 418.9,
+          "width": 156.0,
+          "height": 36.2
+        },
+        "confidence": 1.0,
+        "hint": "GD_Spice_Empire"
+      },
+      {
+        "id": "Space_160",
+        "region": "Track_Global_Demand",
+        "shape": "Square",
+        "center": {
+          "x": 2783.0,
+          "y": 437.0
+        },
+        "bounds": {
+          "left": 2706.0,
+          "top": 418.9,
+          "width": 154.0,
+          "height": 36.2
+        },
+        "confidence": 1.0,
+        "hint": "GD_Spice_Revolution"
+      },
+      {
+        "id": "Space_161",
+        "region": "Track_Global_Demand",
+        "shape": "Square",
+        "center": {
+          "x": 2437.0,
+          "y": 476.3
+        },
+        "bounds": {
+          "left": 2360.0,
+          "top": 458.2,
+          "width": 154.0,
+          "height": 36.2
+        },
+        "confidence": 1.0,
+        "hint": "GD_Fish_Succession"
+      },
+      {
+        "id": "Space_162",
+        "region": "Track_Global_Demand",
+        "shape": "Square",
+        "center": {
+          "x": 2610.0,
+          "y": 476.3
+        },
+        "bounds": {
+          "left": 2532.0,
+          "top": 458.2,
+          "width": 156.0,
+          "height": 36.2
+        },
+        "confidence": 1.0,
+        "hint": "GD_Fish_Empire"
+      },
+      {
+        "id": "Space_163",
+        "region": "Track_Global_Demand",
+        "shape": "Square",
+        "center": {
+          "x": 2783.0,
+          "y": 476.3
+        },
+        "bounds": {
+          "left": 2706.0,
+          "top": 458.2,
+          "width": 154.0,
+          "height": 36.2
+        },
+        "confidence": 1.0,
+        "hint": "GD_Fish_Revolution"
+      },
+      {
+        "id": "Space_164",
+        "region": "Track_Global_Demand",
+        "shape": "Square",
+        "center": {
+          "x": 2437.0,
+          "y": 515.7
+        },
+        "bounds": {
+          "left": 2360.0,
+          "top": 497.6,
+          "width": 154.0,
+          "height": 36.2
+        },
+        "confidence": 1.0,
+        "hint": "GD_Tobacco_Succession"
+      },
+      {
+        "id": "Space_165",
+        "region": "Track_Global_Demand",
+        "shape": "Square",
+        "center": {
+          "x": 2610.0,
+          "y": 515.7
+        },
+        "bounds": {
+          "left": 2532.0,
+          "top": 497.6,
+          "width": 156.0,
+          "height": 36.2
+        },
+        "confidence": 1.0,
+        "hint": "GD_Tobacco_Empire"
+      },
+      {
+        "id": "Space_166",
+        "region": "Track_Global_Demand",
+        "shape": "Square",
+        "center": {
+          "x": 2783.0,
+          "y": 515.7
+        },
+        "bounds": {
+          "left": 2706.0,
+          "top": 497.6,
+          "width": 154.0,
+          "height": 36.2
+        },
+        "confidence": 1.0,
+        "hint": "GD_Tobacco_Revolution"
+      },
+      {
+        "id": "Space_167",
+        "region": "Track_Global_Demand",
+        "shape": "Square",
+        "center": {
+          "x": 2437.0,
+          "y": 555.0
+        },
+        "bounds": {
+          "left": 2360.0,
+          "top": 536.9,
+          "width": 154.0,
+          "height": 36.2
+        },
+        "confidence": 1.0,
+        "hint": "GD_Sugar_Succession"
+      },
+      {
+        "id": "Space_168",
+        "region": "Track_Global_Demand",
+        "shape": "Square",
+        "center": {
+          "x": 2610.0,
+          "y": 555.0
+        },
+        "bounds": {
+          "left": 2532.0,
+          "top": 536.9,
+          "width": 156.0,
+          "height": 36.2
+        },
+        "confidence": 1.0,
+        "hint": "GD_Sugar_Empire"
+      },
+      {
+        "id": "Space_169",
+        "region": "Track_Global_Demand",
+        "shape": "Square",
+        "center": {
+          "x": 2783.0,
+          "y": 555.0
+        },
+        "bounds": {
+          "left": 2706.0,
+          "top": 536.9,
+          "width": 154.0,
+          "height": 36.2
+        },
+        "confidence": 1.0,
+        "hint": "GD_Sugar_Revolution"
+      },
+      {
+        "id": "Space_170",
+        "region": "Track_Global_Demand",
+        "shape": "Square",
+        "center": {
+          "x": 2437.0,
+          "y": 594.3
+        },
+        "bounds": {
+          "left": 2360.0,
+          "top": 576.2,
+          "width": 154.0,
+          "height": 36.2
+        },
+        "confidence": 1.0,
+        "hint": "GD_Cotton_Succession"
+      },
+      {
+        "id": "Space_171",
+        "region": "Track_Global_Demand",
+        "shape": "Square",
+        "center": {
+          "x": 2610.0,
+          "y": 594.3
+        },
+        "bounds": {
+          "left": 2532.0,
+          "top": 576.2,
+          "width": 156.0,
+          "height": 36.2
+        },
+        "confidence": 1.0,
+        "hint": "GD_Cotton_Empire"
+      },
+      {
+        "id": "Space_172",
+        "region": "Track_Global_Demand",
+        "shape": "Square",
+        "center": {
+          "x": 2783.0,
+          "y": 594.3
+        },
+        "bounds": {
+          "left": 2706.0,
+          "top": 576.2,
+          "width": 154.0,
+          "height": 36.2
+        },
+        "confidence": 1.0,
+        "hint": "GD_Cotton_Revolution"
+      }
+    ]
+  }
+}

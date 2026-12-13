@@ -1,0 +1,224 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d"
+             d:DesignWidth="5100" d:DesignHeight="3300"
+             x:Class="YourAppNamespace.Views.GameBoardView">
+
+    <UserControl.Styles>
+        <!-- Base interactive hitbox style for all board spaces and track cells -->
+        <!-- Note: :is(Shape) matches Ellipse, Polygon, and Rectangle subclasses in Avalonia -->
+        <Style Selector=":is(Shape).BoardSpace">
+            <Setter Property="Fill" Value="Transparent" />
+            <Setter Property="Stroke" Value="Transparent" />
+            <Setter Property="StrokeThickness" Value="6" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <!-- Gold hover highlight on pointer over -->
+        <Style Selector=":is(Shape).BoardSpace:pointerover">
+            <Setter Property="Stroke" Value="#FFD700" />
+            <Setter Property="Fill" Value="#22FFD700" />
+        </Style>
+        <!-- Compact stroke for smaller track boxes -->
+        <Style Selector=":is(Shape).TrackBox">
+            <Setter Property="StrokeThickness" Value="4" />
+        </Style>
+    </UserControl.Styles>
+
+    <!-- Wrap in Viewbox or ScrollViewer in parent view for pan/zoom -->
+    <Canvas x:Name="BoardCanvas" Width="5100" Height="3300">
+        <!-- Base high-resolution board map layer -->
+        <Image Source="avares://YourAppNamespace/Assets/board_map.png"
+               Width="5100"
+               Height="3300"
+               IsHitTestVisible="False" />
+
+        <!-- ==================== North_America (30 spaces) ==================== -->
+        <Rectangle x:Name="Space_001" Tag="Space_001" Classes="BoardSpace" Canvas.Left="666.0" Canvas.Top="146.0" Width="144.0" Height="144.0" />
+        <Polygon x:Name="Space_002" Tag="Space_002" Classes="BoardSpace" Canvas.Left="236.0" Canvas.Top="274.0" Points="92.0,0.0 184.0,92.0 92.0,184.0 0.0,92.0" />
+        <Ellipse x:Name="Space_003" Tag="Space_003" Classes="BoardSpace" Canvas.Left="514.0" Canvas.Top="314.0" Width="148.0" Height="148.0" />
+        <Rectangle x:Name="Space_004" Tag="Space_004" Classes="BoardSpace" Canvas.Left="862.0" Canvas.Top="218.0" Width="144.0" Height="144.0" />
+        <Ellipse x:Name="Space_005" Tag="Space_005" Classes="BoardSpace" Canvas.Left="1906.0" Canvas.Top="318.0" Width="148.0" Height="148.0" />
+        <Ellipse x:Name="Space_006" Tag="Space_006" Classes="BoardSpace" Canvas.Left="882.0" Canvas.Top="424.0" Width="148.0" Height="148.0" />
+        <Ellipse x:Name="Space_007" Tag="Space_007" Classes="BoardSpace" Canvas.Left="432.0" Canvas.Top="528.0" Width="140.0" Height="140.0" />
+        <Polygon x:Name="Space_008" Tag="Space_008" Classes="BoardSpace" Canvas.Left="678.0" Canvas.Top="547.3" Points="168.0,72.7 126.0,145.5 42.0,145.5 0.0,72.7 42.0,0.0 126.0,0.0" />
+        <Polygon x:Name="Space_009" Tag="Space_009" Classes="BoardSpace" Canvas.Left="1856.0" Canvas.Top="515.3" Points="168.0,72.7 126.0,145.5 42.0,145.5 0.0,72.7 42.0,0.0 126.0,0.0" />
+        <Polygon x:Name="Space_010" Tag="Space_010" Classes="BoardSpace" Canvas.Left="1596.0" Canvas.Top="655.3" Points="168.0,72.7 126.0,145.5 42.0,145.5 0.0,72.7 42.0,0.0 126.0,0.0" />
+        <Polygon x:Name="Space_011" Tag="Space_011" Classes="BoardSpace" Canvas.Left="2078.0" Canvas.Top="727.3" Points="168.0,72.7 126.0,145.5 42.0,145.5 0.0,72.7 42.0,0.0 126.0,0.0" />
+        <Ellipse x:Name="Space_012" Tag="Space_012" Classes="BoardSpace" Canvas.Left="442.0" Canvas.Top="768.0" Width="144.0" Height="144.0" />
+        <Ellipse x:Name="Space_013" Tag="Space_013" Classes="BoardSpace" Canvas.Left="630.0" Canvas.Top="792.0" Width="148.0" Height="148.0" />
+        <Ellipse x:Name="Space_014" Tag="Space_014" Classes="BoardSpace" Canvas.Left="948.0" Canvas.Top="802.0" Width="140.0" Height="140.0" />
+        <Polygon x:Name="Space_015" Tag="Space_015" Classes="BoardSpace" Canvas.Left="1220.0" Canvas.Top="861.3" Points="168.0,72.7 126.0,145.5 42.0,145.5 0.0,72.7 42.0,0.0 126.0,0.0" />
+        <Ellipse x:Name="Space_016" Tag="Space_016" Classes="BoardSpace" Canvas.Left="1640.0" Canvas.Top="878.0" Width="148.0" Height="148.0" />
+        <Rectangle x:Name="Space_017" Tag="Space_017" Classes="BoardSpace" Canvas.Left="1848.0" Canvas.Top="774.0" Width="144.0" Height="144.0" />
+        <Ellipse x:Name="Space_018" Tag="Space_018" Classes="BoardSpace" Canvas.Left="164.0" Canvas.Top="906.0" Width="148.0" Height="148.0" />
+        <Ellipse x:Name="Space_019" Tag="Space_019" Classes="BoardSpace" Canvas.Left="536.0" Canvas.Top="996.0" Width="144.0" Height="144.0" />
+        <Ellipse x:Name="Space_020" Tag="Space_020" Classes="BoardSpace" Canvas.Left="1466.0" Canvas.Top="1016.0" Width="148.0" Height="148.0" />
+        <Ellipse x:Name="Space_021" Tag="Space_021" Classes="BoardSpace" Canvas.Left="250.0" Canvas.Top="1064.0" Width="148.0" Height="148.0" />
+        <Polygon x:Name="Space_022" Tag="Space_022" Classes="BoardSpace" Canvas.Left="1240.0" Canvas.Top="1183.3" Points="168.0,72.7 126.0,145.5 42.0,145.5 0.0,72.7 42.0,0.0 126.0,0.0" />
+        <Polygon x:Name="Space_023" Tag="Space_023" Classes="BoardSpace" Canvas.Left="56.0" Canvas.Top="1225.3" Points="168.0,72.7 126.0,145.5 42.0,145.5 0.0,72.7 42.0,0.0 126.0,0.0" />
+        <Polygon x:Name="Space_024" Tag="Space_024" Classes="BoardSpace" Canvas.Left="988.0" Canvas.Top="1240.0" Points="92.0,0.0 184.0,92.0 92.0,184.0 0.0,92.0" />
+        <Polygon x:Name="Space_025" Tag="Space_025" Classes="BoardSpace" Canvas.Left="1978.0" Canvas.Top="1176.0" Points="92.0,0.0 184.0,92.0 92.0,184.0 0.0,92.0" />
+        <Polygon x:Name="Space_026" Tag="Space_026" Classes="BoardSpace" Canvas.Left="2164.0" Canvas.Top="1176.0" Points="92.0,0.0 184.0,92.0 92.0,184.0 0.0,92.0" />
+        <Ellipse x:Name="Space_027" Tag="Space_027" Classes="BoardSpace" Canvas.Left="186.0" Canvas.Top="1420.0" Width="148.0" Height="148.0" />
+        <Rectangle x:Name="Space_028" Tag="Space_028" Classes="BoardSpace" Canvas.Left="524.0" Canvas.Top="1328.0" Width="144.0" Height="144.0" />
+        <Ellipse x:Name="Space_029" Tag="Space_029" Classes="BoardSpace" Canvas.Left="448.0" Canvas.Top="1546.0" Width="148.0" Height="148.0" />
+        <Polygon x:Name="Space_030" Tag="Space_030" Classes="BoardSpace" Canvas.Left="136.0" Canvas.Top="1792.0" Points="92.0,0.0 184.0,92.0 92.0,184.0 0.0,92.0" />
+
+        <!-- ==================== Europe (30 spaces) ==================== -->
+        <Polygon x:Name="Space_031" Tag="Space_031" Classes="BoardSpace" Canvas.Left="4020.0" Canvas.Top="86.0" Points="92.0,0.0 184.0,92.0 92.0,184.0 0.0,92.0" />
+        <Polygon x:Name="Space_032" Tag="Space_032" Classes="BoardSpace" Canvas.Left="3360.0" Canvas.Top="224.0" Points="92.0,0.0 184.0,92.0 92.0,184.0 0.0,92.0" />
+        <Polygon x:Name="Space_033" Tag="Space_033" Classes="BoardSpace" Canvas.Left="3546.0" Canvas.Top="226.0" Points="92.0,0.0 184.0,92.0 92.0,184.0 0.0,92.0" />
+        <Polygon x:Name="Space_034" Tag="Space_034" Classes="BoardSpace" Canvas.Left="4606.0" Canvas.Top="272.0" Points="92.0,0.0 184.0,92.0 92.0,184.0 0.0,92.0" />
+        <Polygon x:Name="Space_035" Tag="Space_035" Classes="BoardSpace" Canvas.Left="2956.0" Canvas.Top="458.0" Points="92.0,0.0 184.0,92.0 92.0,184.0 0.0,92.0" />
+        <Polygon x:Name="Space_036" Tag="Space_036" Classes="BoardSpace" Canvas.Left="3140.0" Canvas.Top="458.0" Points="92.0,0.0 184.0,92.0 92.0,184.0 0.0,92.0" />
+        <Polygon x:Name="Space_037" Tag="Space_037" Classes="BoardSpace" Canvas.Left="4108.0" Canvas.Top="362.0" Points="92.0,0.0 184.0,92.0 92.0,184.0 0.0,92.0" />
+        <Polygon x:Name="Space_038" Tag="Space_038" Classes="BoardSpace" Canvas.Left="4294.0" Canvas.Top="358.0" Points="92.0,0.0 184.0,92.0 92.0,184.0 0.0,92.0" />
+        <Polygon x:Name="Space_039" Tag="Space_039" Classes="BoardSpace" Canvas.Left="3664.0" Canvas.Top="566.0" Points="92.0,0.0 184.0,92.0 92.0,184.0 0.0,92.0" />
+        <Polygon x:Name="Space_040" Tag="Space_040" Classes="BoardSpace" Canvas.Left="3848.0" Canvas.Top="562.0" Points="92.0,0.0 184.0,92.0 92.0,184.0 0.0,92.0" />
+        <Polygon x:Name="Space_041" Tag="Space_041" Classes="BoardSpace" Canvas.Left="4108.0" Canvas.Top="574.0" Points="92.0,0.0 184.0,92.0 92.0,184.0 0.0,92.0" />
+        <Polygon x:Name="Space_042" Tag="Space_042" Classes="BoardSpace" Canvas.Left="4294.0" Canvas.Top="576.0" Points="92.0,0.0 184.0,92.0 92.0,184.0 0.0,92.0" />
+        <Polygon x:Name="Space_043" Tag="Space_043" Classes="BoardSpace" Canvas.Left="4790.0" Canvas.Top="502.0" Points="92.0,0.0 184.0,92.0 92.0,184.0 0.0,92.0" />
+        <Polygon x:Name="Space_044" Tag="Space_044" Classes="BoardSpace" Canvas.Left="2604.0" Canvas.Top="799.3" Points="168.0,72.7 126.0,145.5 42.0,145.5 0.0,72.7 42.0,0.0 126.0,0.0" />
+        <Polygon x:Name="Space_045" Tag="Space_045" Classes="BoardSpace" Canvas.Left="2788.0" Canvas.Top="795.3" Points="168.0,72.7 126.0,145.5 42.0,145.5 0.0,72.7 42.0,0.0 126.0,0.0" />
+        <Polygon x:Name="Space_046" Tag="Space_046" Classes="BoardSpace" Canvas.Left="3984.0" Canvas.Top="906.0" Points="92.0,0.0 184.0,92.0 92.0,184.0 0.0,92.0" />
+        <Polygon x:Name="Space_047" Tag="Space_047" Classes="BoardSpace" Canvas.Left="4174.0" Canvas.Top="908.0" Points="92.0,0.0 184.0,92.0 92.0,184.0 0.0,92.0" />
+        <Polygon x:Name="Space_048" Tag="Space_048" Classes="BoardSpace" Canvas.Left="4410.0" Canvas.Top="904.0" Points="92.0,0.0 184.0,92.0 92.0,184.0 0.0,92.0" />
+        <Polygon x:Name="Space_049" Tag="Space_049" Classes="BoardSpace" Canvas.Left="4640.0" Canvas.Top="964.0" Points="92.0,0.0 184.0,92.0 92.0,184.0 0.0,92.0" />
+        <Polygon x:Name="Space_050" Tag="Space_050" Classes="BoardSpace" Canvas.Left="4824.0" Canvas.Top="964.0" Points="92.0,0.0 184.0,92.0 92.0,184.0 0.0,92.0" />
+        <Polygon x:Name="Space_051" Tag="Space_051" Classes="BoardSpace" Canvas.Left="3016.0" Canvas.Top="1128.0" Points="92.0,0.0 184.0,92.0 92.0,184.0 0.0,92.0" />
+        <Polygon x:Name="Space_052" Tag="Space_052" Classes="BoardSpace" Canvas.Left="3200.0" Canvas.Top="1128.0" Points="92.0,0.0 184.0,92.0 92.0,184.0 0.0,92.0" />
+        <Polygon x:Name="Space_053" Tag="Space_053" Classes="BoardSpace" Canvas.Left="4638.0" Canvas.Top="1144.0" Points="92.0,0.0 184.0,92.0 92.0,184.0 0.0,92.0" />
+        <Polygon x:Name="Space_054" Tag="Space_054" Classes="BoardSpace" Canvas.Left="4824.0" Canvas.Top="1146.0" Points="92.0,0.0 184.0,92.0 92.0,184.0 0.0,92.0" />
+        <Polygon x:Name="Space_055" Tag="Space_055" Classes="BoardSpace" Canvas.Left="3950.0" Canvas.Top="1196.0" Points="92.0,0.0 184.0,92.0 92.0,184.0 0.0,92.0" />
+        <Rectangle x:Name="Space_056" Tag="Space_056" Classes="BoardSpace" Canvas.Left="2614.0" Canvas.Top="1348.0" Width="144.0" Height="144.0" />
+        <Polygon x:Name="Space_057" Tag="Space_057" Classes="BoardSpace" Canvas.Left="3016.0" Canvas.Top="1312.0" Points="92.0,0.0 184.0,92.0 92.0,184.0 0.0,92.0" />
+        <Polygon x:Name="Space_058" Tag="Space_058" Classes="BoardSpace" Canvas.Left="3200.0" Canvas.Top="1312.0" Points="92.0,0.0 184.0,92.0 92.0,184.0 0.0,92.0" />
+        <Rectangle x:Name="Space_059" Tag="Space_059" Classes="BoardSpace" Canvas.Left="2614.0" Canvas.Top="1560.0" Width="144.0" Height="144.0" />
+        <Polygon x:Name="Space_060" Tag="Space_060" Classes="BoardSpace" Canvas.Left="4350.0" Canvas.Top="1580.0" Points="92.0,0.0 184.0,92.0 92.0,184.0 0.0,92.0" />
+
+        <!-- ==================== Caribbean (30 spaces) ==================== -->
+        <Ellipse x:Name="Space_061" Tag="Space_061" Classes="BoardSpace" Canvas.Left="1194.0" Canvas.Top="1452.0" Width="140.0" Height="140.0" />
+        <Rectangle x:Name="Space_062" Tag="Space_062" Classes="BoardSpace" Canvas.Left="1404.0" Canvas.Top="1388.0" Width="144.0" Height="144.0" />
+        <Rectangle x:Name="Space_063" Tag="Space_063" Classes="BoardSpace" Canvas.Left="1568.0" Canvas.Top="1570.0" Width="144.0" Height="144.0" />
+        <Rectangle x:Name="Space_064" Tag="Space_064" Classes="BoardSpace" Canvas.Left="654.0" Canvas.Top="1702.0" Width="144.0" Height="144.0" />
+        <Rectangle x:Name="Space_065" Tag="Space_065" Classes="BoardSpace" Canvas.Left="1140.0" Canvas.Top="1656.0" Width="144.0" Height="144.0" />
+        <Ellipse x:Name="Space_066" Tag="Space_066" Classes="BoardSpace" Canvas.Left="542.0" Canvas.Top="1884.0" Width="148.0" Height="148.0" />
+        <Ellipse x:Name="Space_067" Tag="Space_067" Classes="BoardSpace" Canvas.Left="900.0" Canvas.Top="1814.0" Width="148.0" Height="148.0" />
+        <Ellipse x:Name="Space_068" Tag="Space_068" Classes="BoardSpace" Canvas.Left="1424.0" Canvas.Top="1836.0" Width="152.0" Height="152.0" />
+        <Ellipse x:Name="Space_069" Tag="Space_069" Classes="BoardSpace" Canvas.Left="1056.0" Canvas.Top="2138.0" Width="148.0" Height="148.0" />
+        <Polygon x:Name="Space_070" Tag="Space_070" Classes="BoardSpace" Canvas.Left="1274.0" Canvas.Top="2093.3" Points="168.0,72.7 126.0,145.5 42.0,145.5 0.0,72.7 42.0,0.0 126.0,0.0" />
+        <Polygon x:Name="Space_071" Tag="Space_071" Classes="BoardSpace" Canvas.Left="666.0" Canvas.Top="2255.3" Points="168.0,72.7 126.0,145.5 42.0,145.5 0.0,72.7 42.0,0.0 126.0,0.0" />
+        <Ellipse x:Name="Space_072" Tag="Space_072" Classes="BoardSpace" Canvas.Left="874.0" Canvas.Top="2222.0" Width="148.0" Height="148.0" />
+        <Ellipse x:Name="Space_073" Tag="Space_073" Classes="BoardSpace" Canvas.Left="1360.0" Canvas.Top="2296.0" Width="148.0" Height="148.0" />
+        <Polygon x:Name="Space_074" Tag="Space_074" Classes="BoardSpace" Canvas.Left="1846.0" Canvas.Top="2252.0" Points="92.0,0.0 184.0,92.0 92.0,184.0 0.0,92.0" />
+        <Ellipse x:Name="Space_075" Tag="Space_075" Classes="BoardSpace" Canvas.Left="802.0" Canvas.Top="2434.0" Width="148.0" Height="148.0" />
+        <Ellipse x:Name="Space_076" Tag="Space_076" Classes="BoardSpace" Canvas.Left="1104.0" Canvas.Top="2378.0" Width="144.0" Height="144.0" />
+        <Polygon x:Name="Space_077" Tag="Space_077" Classes="BoardSpace" Canvas.Left="966.0" Canvas.Top="2517.3" Points="168.0,72.7 126.0,145.5 42.0,145.5 0.0,72.7 42.0,0.0 126.0,0.0" />
+        <Ellipse x:Name="Space_078" Tag="Space_078" Classes="BoardSpace" Canvas.Left="1336.0" Canvas.Top="2504.0" Width="140.0" Height="140.0" />
+        <Rectangle x:Name="Space_079" Tag="Space_079" Classes="BoardSpace" Canvas.Left="1514.0" Canvas.Top="2510.0" Width="144.0" Height="144.0" />
+        <Ellipse x:Name="Space_080" Tag="Space_080" Classes="BoardSpace" Canvas.Left="1712.0" Canvas.Top="2566.0" Width="148.0" Height="148.0" />
+        <Ellipse x:Name="Space_081" Tag="Space_081" Classes="BoardSpace" Canvas.Left="1118.0" Canvas.Top="2632.0" Width="148.0" Height="148.0" />
+        <Ellipse x:Name="Space_082" Tag="Space_082" Classes="BoardSpace" Canvas.Left="630.0" Canvas.Top="2728.0" Width="148.0" Height="148.0" />
+        <Rectangle x:Name="Space_083" Tag="Space_083" Classes="BoardSpace" Canvas.Left="906.0" Canvas.Top="2852.0" Width="144.0" Height="144.0" />
+        <Ellipse x:Name="Space_084" Tag="Space_084" Classes="BoardSpace" Canvas.Left="1798.0" Canvas.Top="2762.0" Width="148.0" Height="148.0" />
+        <Rectangle x:Name="Space_085" Tag="Space_085" Classes="BoardSpace" Canvas.Left="2182.0" Canvas.Top="2768.0" Width="144.0" Height="144.0" />
+        <Polygon x:Name="Space_086" Tag="Space_086" Classes="BoardSpace" Canvas.Left="1712.0" Canvas.Top="2985.3" Points="168.0,72.7 126.0,145.5 42.0,145.5 0.0,72.7 42.0,0.0 126.0,0.0" />
+        <Ellipse x:Name="Space_087" Tag="Space_087" Classes="BoardSpace" Canvas.Left="1978.0" Canvas.Top="2904.0" Width="140.0" Height="140.0" />
+        <Polygon x:Name="Space_088" Tag="Space_088" Classes="BoardSpace" Canvas.Left="1024.0" Canvas.Top="3068.0" Points="92.0,0.0 184.0,92.0 92.0,184.0 0.0,92.0" />
+        <Ellipse x:Name="Space_089" Tag="Space_089" Classes="BoardSpace" Canvas.Left="1928.0" Canvas.Top="3108.0" Width="140.0" Height="140.0" />
+        <Rectangle x:Name="Space_090" Tag="Space_090" Classes="BoardSpace" Canvas.Left="2172.0" Canvas.Top="3078.0" Width="144.0" Height="144.0" />
+
+        <!-- ==================== India (22 spaces) ==================== -->
+        <Polygon x:Name="Space_091" Tag="Space_091" Classes="BoardSpace" Canvas.Left="3574.0" Canvas.Top="1434.0" Points="92.0,0.0 184.0,92.0 92.0,184.0 0.0,92.0" />
+        <Ellipse x:Name="Space_092" Tag="Space_092" Classes="BoardSpace" Canvas.Left="3872.0" Canvas.Top="1590.0" Width="140.0" Height="140.0" />
+        <Ellipse x:Name="Space_093" Tag="Space_093" Classes="BoardSpace" Canvas.Left="3626.0" Canvas.Top="1720.0" Width="148.0" Height="148.0" />
+        <Rectangle x:Name="Space_094" Tag="Space_094" Classes="BoardSpace" Canvas.Left="4092.0" Canvas.Top="1768.0" Width="144.0" Height="144.0" />
+        <Polygon x:Name="Space_095" Tag="Space_095" Classes="BoardSpace" Canvas.Left="4056.0" Canvas.Top="1977.3" Points="168.0,72.7 126.0,145.5 42.0,145.5 0.0,72.7 42.0,0.0 126.0,0.0" />
+        <Ellipse x:Name="Space_096" Tag="Space_096" Classes="BoardSpace" Canvas.Left="2560.0" Canvas.Top="2148.0" Width="148.0" Height="148.0" />
+        <Ellipse x:Name="Space_097" Tag="Space_097" Classes="BoardSpace" Canvas.Left="3740.0" Canvas.Top="2080.0" Width="148.0" Height="148.0" />
+        <Ellipse x:Name="Space_098" Tag="Space_098" Classes="BoardSpace" Canvas.Left="3118.0" Canvas.Top="2172.0" Width="144.0" Height="144.0" />
+        <Rectangle x:Name="Space_099" Tag="Space_099" Classes="BoardSpace" Canvas.Left="4152.0" Canvas.Top="2220.0" Width="144.0" Height="144.0" />
+        <Ellipse x:Name="Space_100" Tag="Space_100" Classes="BoardSpace" Canvas.Left="4510.0" Canvas.Top="2224.0" Width="148.0" Height="148.0" />
+        <Polygon x:Name="Space_101" Tag="Space_101" Classes="BoardSpace" Canvas.Left="2488.0" Canvas.Top="2417.3" Points="168.0,72.7 126.0,145.5 42.0,145.5 0.0,72.7 42.0,0.0 126.0,0.0" />
+        <Polygon x:Name="Space_102" Tag="Space_102" Classes="BoardSpace" Canvas.Left="2792.0" Canvas.Top="2374.0" Points="92.0,0.0 184.0,92.0 92.0,184.0 0.0,92.0" />
+        <Ellipse x:Name="Space_103" Tag="Space_103" Classes="BoardSpace" Canvas.Left="3090.0" Canvas.Top="2416.0" Width="148.0" Height="148.0" />
+        <Polygon x:Name="Space_104" Tag="Space_104" Classes="BoardSpace" Canvas.Left="3292.0" Canvas.Top="2325.3" Points="168.0,72.7 126.0,145.5 42.0,145.5 0.0,72.7 42.0,0.0 126.0,0.0" />
+        <Ellipse x:Name="Space_105" Tag="Space_105" Classes="BoardSpace" Canvas.Left="3552.0" Canvas.Top="2566.0" Width="140.0" Height="140.0" />
+        <Rectangle x:Name="Space_106" Tag="Space_106" Classes="BoardSpace" Canvas.Left="3924.0" Canvas.Top="2452.0" Width="144.0" Height="144.0" />
+        <Ellipse x:Name="Space_107" Tag="Space_107" Classes="BoardSpace" Canvas.Left="2668.0" Canvas.Top="2662.0" Width="148.0" Height="148.0" />
+        <Polygon x:Name="Space_108" Tag="Space_108" Classes="BoardSpace" Canvas.Left="3500.0" Canvas.Top="2843.3" Points="168.0,72.7 126.0,145.5 42.0,145.5 0.0,72.7 42.0,0.0 126.0,0.0" />
+        <Rectangle x:Name="Space_109" Tag="Space_109" Classes="BoardSpace" Canvas.Left="3922.0" Canvas.Top="2790.0" Width="144.0" Height="144.0" />
+        <Polygon x:Name="Space_110" Tag="Space_110" Classes="BoardSpace" Canvas.Left="2786.0" Canvas.Top="2958.0" Points="92.0,0.0 184.0,92.0 92.0,184.0 0.0,92.0" />
+        <Ellipse x:Name="Space_111" Tag="Space_111" Classes="BoardSpace" Canvas.Left="3230.0" Canvas.Top="2946.0" Width="148.0" Height="148.0" />
+        <Ellipse x:Name="Space_112" Tag="Space_112" Classes="BoardSpace" Canvas.Left="3866.0" Canvas.Top="3032.0" Width="140.0" Height="140.0" />
+
+        <!-- ==================== Track_General_Records (31 spaces) ==================== -->
+        <Rectangle x:Name="Space_113" Tag="Space_113" Classes="BoardSpace TrackBox" Canvas.Left="4169.5" Canvas.Top="2605.0" Width="115.0" Height="119.0" /> <!-- GR_0 -->
+        <Rectangle x:Name="Space_114" Tag="Space_114" Classes="BoardSpace TrackBox" Canvas.Left="4287.0" Canvas.Top="2605.0" Width="115.0" Height="119.0" /> <!-- GR_1 -->
+        <Rectangle x:Name="Space_115" Tag="Space_115" Classes="BoardSpace TrackBox" Canvas.Left="4404.5" Canvas.Top="2605.0" Width="115.0" Height="119.0" /> <!-- GR_2 -->
+        <Rectangle x:Name="Space_116" Tag="Space_116" Classes="BoardSpace TrackBox" Canvas.Left="4522.0" Canvas.Top="2605.0" Width="115.0" Height="119.0" /> <!-- GR_3 -->
+        <Rectangle x:Name="Space_117" Tag="Space_117" Classes="BoardSpace TrackBox" Canvas.Left="4639.5" Canvas.Top="2605.0" Width="115.0" Height="119.0" /> <!-- GR_4 -->
+        <Rectangle x:Name="Space_118" Tag="Space_118" Classes="BoardSpace TrackBox" Canvas.Left="4757.0" Canvas.Top="2605.0" Width="115.0" Height="119.0" /> <!-- GR_5 -->
+        <Rectangle x:Name="Space_119" Tag="Space_119" Classes="BoardSpace TrackBox" Canvas.Left="4874.5" Canvas.Top="2605.0" Width="115.0" Height="119.0" /> <!-- GR_6 -->
+        <Rectangle x:Name="Space_120" Tag="Space_120" Classes="BoardSpace TrackBox" Canvas.Left="4287.0" Canvas.Top="2724.2" Width="115.0" Height="119.0" /> <!-- GR_7 -->
+        <Rectangle x:Name="Space_121" Tag="Space_121" Classes="BoardSpace TrackBox" Canvas.Left="4404.5" Canvas.Top="2724.2" Width="115.0" Height="119.0" /> <!-- GR_8 -->
+        <Rectangle x:Name="Space_122" Tag="Space_122" Classes="BoardSpace TrackBox" Canvas.Left="4522.0" Canvas.Top="2724.2" Width="115.0" Height="119.0" /> <!-- GR_9 -->
+        <Rectangle x:Name="Space_123" Tag="Space_123" Classes="BoardSpace TrackBox" Canvas.Left="4639.5" Canvas.Top="2724.2" Width="115.0" Height="119.0" /> <!-- GR_10 -->
+        <Rectangle x:Name="Space_124" Tag="Space_124" Classes="BoardSpace TrackBox" Canvas.Left="4757.0" Canvas.Top="2724.2" Width="115.0" Height="119.0" /> <!-- GR_11 -->
+        <Rectangle x:Name="Space_125" Tag="Space_125" Classes="BoardSpace TrackBox" Canvas.Left="4874.5" Canvas.Top="2724.2" Width="115.0" Height="119.0" /> <!-- GR_12 -->
+        <Rectangle x:Name="Space_126" Tag="Space_126" Classes="BoardSpace TrackBox" Canvas.Left="4287.0" Canvas.Top="2843.5" Width="115.0" Height="119.0" /> <!-- GR_13 -->
+        <Rectangle x:Name="Space_127" Tag="Space_127" Classes="BoardSpace TrackBox" Canvas.Left="4404.5" Canvas.Top="2843.5" Width="115.0" Height="119.0" /> <!-- GR_14 -->
+        <Rectangle x:Name="Space_128" Tag="Space_128" Classes="BoardSpace TrackBox" Canvas.Left="4522.0" Canvas.Top="2843.5" Width="115.0" Height="119.0" /> <!-- GR_15 -->
+        <Rectangle x:Name="Space_129" Tag="Space_129" Classes="BoardSpace TrackBox" Canvas.Left="4639.5" Canvas.Top="2843.5" Width="115.0" Height="119.0" /> <!-- GR_16 -->
+        <Rectangle x:Name="Space_130" Tag="Space_130" Classes="BoardSpace TrackBox" Canvas.Left="4757.0" Canvas.Top="2843.5" Width="115.0" Height="119.0" /> <!-- GR_17 -->
+        <Rectangle x:Name="Space_131" Tag="Space_131" Classes="BoardSpace TrackBox" Canvas.Left="4874.5" Canvas.Top="2843.5" Width="115.0" Height="119.0" /> <!-- GR_18 -->
+        <Rectangle x:Name="Space_132" Tag="Space_132" Classes="BoardSpace TrackBox" Canvas.Left="4287.0" Canvas.Top="2962.8" Width="115.0" Height="119.0" /> <!-- GR_19 -->
+        <Rectangle x:Name="Space_133" Tag="Space_133" Classes="BoardSpace TrackBox" Canvas.Left="4404.5" Canvas.Top="2962.8" Width="115.0" Height="119.0" /> <!-- GR_20 -->
+        <Rectangle x:Name="Space_134" Tag="Space_134" Classes="BoardSpace TrackBox" Canvas.Left="4522.0" Canvas.Top="2962.8" Width="115.0" Height="119.0" /> <!-- GR_21 -->
+        <Rectangle x:Name="Space_135" Tag="Space_135" Classes="BoardSpace TrackBox" Canvas.Left="4639.5" Canvas.Top="2962.8" Width="115.0" Height="119.0" /> <!-- GR_22 -->
+        <Rectangle x:Name="Space_136" Tag="Space_136" Classes="BoardSpace TrackBox" Canvas.Left="4757.0" Canvas.Top="2962.8" Width="115.0" Height="119.0" /> <!-- GR_23 -->
+        <Rectangle x:Name="Space_137" Tag="Space_137" Classes="BoardSpace TrackBox" Canvas.Left="4874.5" Canvas.Top="2962.8" Width="115.0" Height="119.0" /> <!-- GR_24 -->
+        <Rectangle x:Name="Space_138" Tag="Space_138" Classes="BoardSpace TrackBox" Canvas.Left="4287.0" Canvas.Top="3082.0" Width="115.0" Height="119.0" /> <!-- GR_25 -->
+        <Rectangle x:Name="Space_139" Tag="Space_139" Classes="BoardSpace TrackBox" Canvas.Left="4404.5" Canvas.Top="3082.0" Width="115.0" Height="119.0" /> <!-- GR_26 -->
+        <Rectangle x:Name="Space_140" Tag="Space_140" Classes="BoardSpace TrackBox" Canvas.Left="4522.0" Canvas.Top="3082.0" Width="115.0" Height="119.0" /> <!-- GR_27 -->
+        <Rectangle x:Name="Space_141" Tag="Space_141" Classes="BoardSpace TrackBox" Canvas.Left="4639.5" Canvas.Top="3082.0" Width="115.0" Height="119.0" /> <!-- GR_28 -->
+        <Rectangle x:Name="Space_142" Tag="Space_142" Classes="BoardSpace TrackBox" Canvas.Left="4757.0" Canvas.Top="3082.0" Width="115.0" Height="119.0" /> <!-- GR_29 -->
+        <Rectangle x:Name="Space_143" Tag="Space_143" Classes="BoardSpace TrackBox" Canvas.Left="4874.5" Canvas.Top="3082.0" Width="115.0" Height="119.0" /> <!-- GR_30 -->
+
+        <!-- ==================== Track_Turn (11 spaces) ==================== -->
+        <Rectangle x:Name="Space_144" Tag="Space_144" Classes="BoardSpace TrackBox" Canvas.Left="246.0" Canvas.Top="3098.0" Width="125.0" Height="104.0" /> <!-- Peace_1 -->
+        <Rectangle x:Name="Space_145" Tag="Space_145" Classes="BoardSpace TrackBox" Canvas.Left="246.0" Canvas.Top="2980.0" Width="125.0" Height="102.0" /> <!-- Peace_2 -->
+        <Rectangle x:Name="Space_146" Tag="Space_146" Classes="BoardSpace TrackBox" Canvas.Left="246.0" Canvas.Top="2766.0" Width="125.0" Height="200.0" /> <!-- Peace_3 -->
+        <Rectangle x:Name="Space_147" Tag="Space_147" Classes="BoardSpace TrackBox" Canvas.Left="246.0" Canvas.Top="2568.0" Width="125.0" Height="198.0" /> <!-- Peace_4 -->
+        <Rectangle x:Name="Space_148" Tag="Space_148" Classes="BoardSpace TrackBox" Canvas.Left="246.0" Canvas.Top="2376.0" Width="125.0" Height="180.0" /> <!-- Peace_5 -->
+        <Rectangle x:Name="Space_149" Tag="Space_149" Classes="BoardSpace TrackBox" Canvas.Left="246.0" Canvas.Top="2164.0" Width="125.0" Height="192.0" /> <!-- Peace_6 -->
+        <Polygon x:Name="Space_150" Tag="Space_150" Classes="BoardSpace TrackBox" Canvas.Left="106.0" Canvas.Top="3000.0" Points="0.0,0.0 132.0,90.0 0.0,180.0" /> <!-- War_1 -->
+        <Polygon x:Name="Space_151" Tag="Space_151" Classes="BoardSpace TrackBox" Canvas.Left="104.0" Canvas.Top="2682.0" Points="0.0,0.0 136.0,84.0 8.0,174.0" /> <!-- War_2 -->
+        <Polygon x:Name="Space_152" Tag="Space_152" Classes="BoardSpace TrackBox" Canvas.Left="104.0" Canvas.Top="2480.0" Points="6.0,0.0 138.0,86.0 0.0,176.0" /> <!-- War_3 -->
+        <Polygon x:Name="Space_153" Tag="Space_153" Classes="BoardSpace TrackBox" Canvas.Left="104.0" Canvas.Top="2276.0" Points="6.0,0.0 136.0,88.0 0.0,180.0" /> <!-- War_4 -->
+        <Rectangle x:Name="Space_154" Tag="Space_154" Classes="BoardSpace TrackBox" Canvas.Left="442.0" Canvas.Top="2976.0" Width="208.0" Height="212.0" /> <!-- Initiative -->
+
+        <!-- ==================== Track_Global_Demand (18 spaces) ==================== -->
+        <Rectangle x:Name="Space_155" Tag="Space_155" Classes="BoardSpace TrackBox" Canvas.Left="2360.0" Canvas.Top="379.6" Width="154.0" Height="36.2" /> <!-- GD_Fur_Succession -->
+        <Rectangle x:Name="Space_156" Tag="Space_156" Classes="BoardSpace TrackBox" Canvas.Left="2532.0" Canvas.Top="379.6" Width="156.0" Height="36.2" /> <!-- GD_Fur_Empire -->
+        <Rectangle x:Name="Space_157" Tag="Space_157" Classes="BoardSpace TrackBox" Canvas.Left="2706.0" Canvas.Top="379.6" Width="154.0" Height="36.2" /> <!-- GD_Fur_Revolution -->
+        <Rectangle x:Name="Space_158" Tag="Space_158" Classes="BoardSpace TrackBox" Canvas.Left="2360.0" Canvas.Top="418.9" Width="154.0" Height="36.2" /> <!-- GD_Spice_Succession -->
+        <Rectangle x:Name="Space_159" Tag="Space_159" Classes="BoardSpace TrackBox" Canvas.Left="2532.0" Canvas.Top="418.9" Width="156.0" Height="36.2" /> <!-- GD_Spice_Empire -->
+        <Rectangle x:Name="Space_160" Tag="Space_160" Classes="BoardSpace TrackBox" Canvas.Left="2706.0" Canvas.Top="418.9" Width="154.0" Height="36.2" /> <!-- GD_Spice_Revolution -->
+        <Rectangle x:Name="Space_161" Tag="Space_161" Classes="BoardSpace TrackBox" Canvas.Left="2360.0" Canvas.Top="458.3" Width="154.0" Height="36.2" /> <!-- GD_Fish_Succession -->
+        <Rectangle x:Name="Space_162" Tag="Space_162" Classes="BoardSpace TrackBox" Canvas.Left="2532.0" Canvas.Top="458.3" Width="156.0" Height="36.2" /> <!-- GD_Fish_Empire -->
+        <Rectangle x:Name="Space_163" Tag="Space_163" Classes="BoardSpace TrackBox" Canvas.Left="2706.0" Canvas.Top="458.3" Width="154.0" Height="36.2" /> <!-- GD_Fish_Revolution -->
+        <Rectangle x:Name="Space_164" Tag="Space_164" Classes="BoardSpace TrackBox" Canvas.Left="2360.0" Canvas.Top="497.6" Width="154.0" Height="36.2" /> <!-- GD_Tobacco_Succession -->
+        <Rectangle x:Name="Space_165" Tag="Space_165" Classes="BoardSpace TrackBox" Canvas.Left="2532.0" Canvas.Top="497.6" Width="156.0" Height="36.2" /> <!-- GD_Tobacco_Empire -->
+        <Rectangle x:Name="Space_166" Tag="Space_166" Classes="BoardSpace TrackBox" Canvas.Left="2706.0" Canvas.Top="497.6" Width="154.0" Height="36.2" /> <!-- GD_Tobacco_Revolution -->
+        <Rectangle x:Name="Space_167" Tag="Space_167" Classes="BoardSpace TrackBox" Canvas.Left="2360.0" Canvas.Top="536.9" Width="154.0" Height="36.2" /> <!-- GD_Sugar_Succession -->
+        <Rectangle x:Name="Space_168" Tag="Space_168" Classes="BoardSpace TrackBox" Canvas.Left="2532.0" Canvas.Top="536.9" Width="156.0" Height="36.2" /> <!-- GD_Sugar_Empire -->
+        <Rectangle x:Name="Space_169" Tag="Space_169" Classes="BoardSpace TrackBox" Canvas.Left="2706.0" Canvas.Top="536.9" Width="154.0" Height="36.2" /> <!-- GD_Sugar_Revolution -->
+        <Rectangle x:Name="Space_170" Tag="Space_170" Classes="BoardSpace TrackBox" Canvas.Left="2360.0" Canvas.Top="576.2" Width="154.0" Height="36.2" /> <!-- GD_Cotton_Succession -->
+        <Rectangle x:Name="Space_171" Tag="Space_171" Classes="BoardSpace TrackBox" Canvas.Left="2532.0" Canvas.Top="576.2" Width="156.0" Height="36.2" /> <!-- GD_Cotton_Empire -->
+        <Rectangle x:Name="Space_172" Tag="Space_172" Classes="BoardSpace TrackBox" Canvas.Left="2706.0" Canvas.Top="576.2" Width="154.0" Height="36.2" /> <!-- GD_Cotton_Revolution -->
+
+    </Canvas>
+</UserControl>

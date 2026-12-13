@@ -1,0 +1,1026 @@
+{
+  "summary": {
+    "total_cards": 67,
+    "event_cards": 41,
+    "event_cards_by_era": {
+      "Succession": 15,
+      "Empire": 15,
+      "Revolution": 11
+    },
+    "ministry_cards": 26,
+    "ministry_cards_by_faction": {
+      "Britain": 13,
+      "France": 13
+    }
+  },
+  "event_cards": [
+    {
+      "id": "EV_01",
+      "card_number": 1,
+      "title": "Carnatic War",
+      "card_type": "Event",
+      "era": "Succession",
+      "faction": "Neutral",
+      "tile_match_icon": null,
+      "bonus_condition": "Mercantilism",
+      "rules_text": "Place 1 Conflict marker in India for each Local Alliance you control there. Bonus: Damage an enemy Fort or shift a Cotton market in India.",
+      "remove_after_play": true,
+      "image": "Card-01 Carnatic War.png"
+    },
+    {
+      "id": "EV_02",
+      "card_number": 2,
+      "title": "Acts of Union",
+      "card_type": "Event",
+      "era": "Succession",
+      "faction": "Both",
+      "tile_match_icon": null,
+      "bonus_condition": "More Prestige spaces in Scotland and Ireland",
+      "rules_text": "Britain — Unified Parliament reduces Scottish intrigue in Europe: 1 Diplomacy AP (unflagging in Europe only). Bonus: Score 2 VP. | France — Hapsburgs isolated: 2 Diplomacy AP. Bonus: Unflag a Political space in Europe (not in Spain or Austria).",
+      "remove_after_play": true,
+      "image": "Card-02 Acts of Union.png",
+      "britain_effect": "Unified Parliament reduces Scottish intrigue in Europe: 1 Diplomacy AP (unflagging in Europe only). Bonus: Score 2 VP.",
+      "france_effect": "Hapsburgs isolated: 2 Diplomacy AP. Bonus: Unflag a Political space in Europe (not in Spain or Austria)."
+    },
+    {
+      "id": "EV_03",
+      "card_number": 3,
+      "title": "Tropical Diseases",
+      "card_type": "Event",
+      "era": "Succession",
+      "faction": "Neutral",
+      "tile_match_icon": null,
+      "bonus_condition": "Scholarship",
+      "rules_text": "Remove 1 enemy flag, then 1 friendly flag, from Markets in the Caribbean. Bonus: Remove an additional enemy flag from a Market in the Caribbean.",
+      "remove_after_play": true,
+      "image": "Card-03 Tropical Diseases.png"
+    },
+    {
+      "id": "EV_04",
+      "card_number": 4,
+      "title": "South Sea Speculation",
+      "card_type": "Event",
+      "era": "Succession",
+      "faction": "Neutral",
+      "tile_match_icon": null,
+      "bonus_condition": "Finance",
+      "rules_text": "Unflag a Market whose removal does not Isolate any other Markets. Bonus: -2 Military AP to construct a new Squadron this AR. (This can result in the Construct Squadron action costing 0 Military AP.)",
+      "remove_after_play": true,
+      "image": "Card-04 South Sea Speculation.png"
+    },
+    {
+      "id": "EV_05",
+      "card_number": 5,
+      "title": "War of Jenkins' Ear",
+      "card_type": "Event",
+      "era": "Succession",
+      "faction": "Both",
+      "tile_match_icon": "Military",
+      "bonus_condition": "Mercantilism",
+      "rules_text": "Britain — Anson returns with Spanish gold: Reduce your Debt by 2. Bonus: Add 1 FR Debt. | France — Cartagena disaster: Place a Conflict marker in a BR-flagged Market in the Caribbean. Bonus: 1 Diplomacy AP.",
+      "remove_after_play": true,
+      "image": "Card-05 War of Jenkin's Ear.png",
+      "britain_effect": "Anson returns with Spanish gold: Reduce your Debt by 2. Bonus: Add 1 FR Debt.",
+      "france_effect": "Cartagena disaster: Place a Conflict marker in a BR-flagged Market in the Caribbean. Bonus: 1 Diplomacy AP."
+    },
+    {
+      "id": "EV_06",
+      "card_number": 6,
+      "title": "Native American Alliances",
+      "card_type": "Event",
+      "era": "Succession",
+      "faction": "Both",
+      "tile_match_icon": "Diplomacy",
+      "bonus_condition": "Mercantilism",
+      "rules_text": "Britain — Four Mohawk Kings: Shift a Local Alliance in North America. Bonus: Immediately activate an Advantage you control in North America (ignoring Exhaustion). | France — Alliance with natives: 2 Economic AP (North America only). Bonus: Unflag a Local Alliance in North America.",
+      "remove_after_play": true,
+      "image": "Card-06 Nativce American Alliances.png",
+      "britain_effect": "Four Mohawk Kings: Shift a Local Alliance in North America. Bonus: Immediately activate an Advantage you control in North America (ignoring Exhaustion).",
+      "france_effect": "Alliance with natives: 2 Economic AP (North America only). Bonus: Unflag a Local Alliance in North America."
+    },
+    {
+      "id": "EV_07",
+      "card_number": 7,
+      "title": "Austro-Spanish Rivalry",
+      "card_type": "Event",
+      "era": "Succession",
+      "faction": "Both",
+      "tile_match_icon": null,
+      "bonus_condition": "Governance",
+      "rules_text": "Britain — Farnese clashes with France: Place 1 Conflict marker in Spain. Bonus: Remove a FR Bonus War tile from the next War (returning it to their pool). | France — Charles VI invests in the Netherlands: Unflag a space in the Dutch Republic. Bonus: 2 Diplomacy AP or 2 Economic AP in India.",
+      "remove_after_play": true,
+      "image": "Card-07 Austor-Spanish Rivalry.png",
+      "britain_effect": "Farnese clashes with France: Place 1 Conflict marker in Spain. Bonus: Remove a FR Bonus War tile from the next War (returning it to their pool).",
+      "france_effect": "Charles VI invests in the Netherlands: Unflag a space in the Dutch Republic. Bonus: 2 Diplomacy AP or 2 Economic AP in India."
+    },
+    {
+      "id": "EV_08",
+      "card_number": 8,
+      "title": "Tax Reform",
+      "card_type": "Event",
+      "era": "Succession",
+      "faction": "Neutral",
+      "tile_match_icon": "Economic",
+      "bonus_condition": "Finance",
+      "rules_text": "Reduce your Debt by 2. Bonus: Reduce your Debt by an additional 1. If you are unable to reduce Debt, you may take 1 Economic AP for each Debt reduction not taken.",
+      "remove_after_play": true,
+      "image": "Card-08 Tax Reform.png"
+    },
+    {
+      "id": "EV_09",
+      "card_number": 9,
+      "title": "Great Northern War",
+      "card_type": "Event",
+      "era": "Succession",
+      "faction": "Both",
+      "tile_match_icon": "Military",
+      "bonus_condition": "Style",
+      "rules_text": "Britain — Hanover prestige enhanced: Shift a Political space in the German States. If both are now BR-flagged, score 2 VP. Bonus: 1 Diplomacy AP. | France — France brokers treaty: Shift Russia. If it's already FR-flagged, score 2 VP instead. Bonus: 1 Diplomacy AP.",
+      "remove_after_play": true,
+      "image": "Card-09 Great Northern War.png",
+      "britain_effect": "Hanover prestige enhanced: Shift a Political space in the German States. If both are now BR-flagged, score 2 VP. Bonus: 1 Diplomacy AP.",
+      "france_effect": "France brokers treaty: Shift Russia. If it's already FR-flagged, score 2 VP instead. Bonus: 1 Diplomacy AP."
+    },
+    {
+      "id": "EV_10",
+      "card_number": 10,
+      "title": "Vatican Politics",
+      "card_type": "Event",
+      "era": "Succession",
+      "faction": "Both",
+      "tile_match_icon": null,
+      "bonus_condition": "Style",
+      "rules_text": "Britain — Protestant states wary: 2 Diplomacy AP (must be spent in the German States, Prussia, or the Dutch Republic). Bonus: 1 Diplomacy AP (Europe). | France — Catholic unity: Shift any Spain or Austria space. Bonus: If there are no BR flags in Spain and Austria, score 2 VP.",
+      "remove_after_play": true,
+      "image": "Card-10 Vatican Politics.png",
+      "britain_effect": "Protestant states wary: 2 Diplomacy AP (must be spent in the German States, Prussia, or the Dutch Republic). Bonus: 1 Diplomacy AP (Europe).",
+      "france_effect": "Catholic unity: Shift any Spain or Austria space. Bonus: If there are no BR flags in Spain and Austria, score 2 VP."
+    },
+    {
+      "id": "EV_11",
+      "card_number": 11,
+      "title": "Calico Acts",
+      "card_type": "Event",
+      "era": "Succession",
+      "faction": "Both",
+      "tile_match_icon": "Economic",
+      "bonus_condition": "Mercantilism",
+      "rules_text": "Britain — Calico Act stimulates industry: 2 Economic AP; must be used to unflag Market(s). Bonus: You may score Cotton (as if in Global Demand). | France — Calico Act enriches smugglers: Unflag a Cotton Market. Bonus: Move a BR Squadron from the map to the Navy Box.",
+      "remove_after_play": true,
+      "image": "Card-11 Calico Acts.png",
+      "britain_effect": "Calico Act stimulates industry: 2 Economic AP; must be used to unflag Market(s). Bonus: You may score Cotton (as if in Global Demand).",
+      "france_effect": "Calico Act enriches smugglers: Unflag a Cotton Market. Bonus: Move a BR Squadron from the map to the Navy Box."
+    },
+    {
+      "id": "EV_12",
+      "card_number": 12,
+      "title": "Military Spending Overruns",
+      "card_type": "Event",
+      "era": "Succession",
+      "faction": "Neutral",
+      "tile_match_icon": "Military",
+      "bonus_condition": "You have more Available Debt than your opponent",
+      "rules_text": "Your opponent must damage a Fort, remove a Squadron (to Navy Box), or remove a Bonus War Tile from the next War (returning it to their pool). Bonus: Your opponent must do so again (does not have to be the same choice).",
+      "remove_after_play": true,
+      "image": "Card-12 Military Spending Overruns.png"
+    },
+    {
+      "id": "EV_13",
+      "card_number": 13,
+      "title": "Alberoni's Ambition",
+      "card_type": "Event",
+      "era": "Succession",
+      "faction": "Both",
+      "tile_match_icon": null,
+      "bonus_condition": "Governance",
+      "rules_text": "Britain — \"Not One Englishman\": 2 Economic AP. Must be spent to flag Market(s) next to a BR-flagged Market. Bonus: 1 Economic AP, similarly restricted. | France — Fleury's masterpiece: Shift an Alliance space in Austria, the Dutch Republic, or Spain. Bonus: If both Savoy and Sardinia are FR-flagged, score 3 VP.",
+      "remove_after_play": true,
+      "image": "Card-13 Alberoni's Ambition.png",
+      "britain_effect": "\"Not One Englishman\": 2 Economic AP. Must be spent to flag Market(s) next to a BR-flagged Market. Bonus: 1 Economic AP, similarly restricted.",
+      "france_effect": "Fleury's masterpiece: Shift an Alliance space in Austria, the Dutch Republic, or Spain. Bonus: If both Savoy and Sardinia are FR-flagged, score 3 VP."
+    },
+    {
+      "id": "EV_14",
+      "card_number": 14,
+      "title": "Famine in Ireland",
+      "card_type": "Event",
+      "era": "Succession",
+      "faction": "Both",
+      "tile_match_icon": "Economic",
+      "bonus_condition": null,
+      "rules_text": "Britain — Famine weakens Jacobites: Unflag a FR space in Ireland or Scotland. | France — Grain shipments from America: Draw one Bonus War Tile for each space you control in Ireland, and add them to the Jacobite Rebellion theater in the next War.",
+      "remove_after_play": true,
+      "image": "Card-14 Famine in Ireland.png",
+      "britain_effect": "Famine weakens Jacobites: Unflag a FR space in Ireland or Scotland.",
+      "france_effect": "Grain shipments from America: Draw one Bonus War Tile for each space you control in Ireland, and add them to the Jacobite Rebellion theater in the next War."
+    },
+    {
+      "id": "EV_15",
+      "card_number": 15,
+      "title": "Interest Payments",
+      "card_type": "Event",
+      "era": "Succession",
+      "faction": "Neutral",
+      "tile_match_icon": null,
+      "bonus_condition": "You have more Available Debt than your opponent",
+      "rules_text": "Reduce your opponent's Debt Limit by one. If your opponent was at Debt Limit, reduce their Debt by one as well, then score 1 VP. Bonus: Reduce your own Debt by 2.",
+      "remove_after_play": true,
+      "image": "Card-15 Interest Payments.png"
+    },
+    {
+      "id": "EV_16",
+      "card_number": 16,
+      "title": "Caribbean Slave Unrest",
+      "card_type": "Event",
+      "era": "Empire",
+      "faction": "Neutral",
+      "tile_match_icon": null,
+      "bonus_condition": "More total Bonus War Tiles in next War",
+      "rules_text": "Slaves desert plantations: Place 1 Conflict marker in a Market in the Caribbean. Bonus: Place 1 additional Conflict marker as above.",
+      "remove_after_play": true,
+      "image": "Card-16 Caribbean Slave Unrest.png"
+    },
+    {
+      "id": "EV_17",
+      "card_number": 17,
+      "title": "Pacte de Famille",
+      "card_type": "Event",
+      "era": "Empire",
+      "faction": "Both",
+      "tile_match_icon": null,
+      "bonus_condition": "Style",
+      "rules_text": "Britain — Bourbon-Hapsburg tension: This AR, FR-flagged spaces in Spain or Austria cost 1 less Diplomacy AP for you to unflag. Bonus: 1 Diplomacy AP. | France — Bourbon family ties: Refresh up to two Advantages in Europe. Bonus: 2 Diplomacy AP in Spain and/or Austria.",
+      "remove_after_play": true,
+      "image": "Card-17 Pacte De Famille.png",
+      "britain_effect": "Bourbon-Hapsburg tension: This AR, FR-flagged spaces in Spain or Austria cost 1 less Diplomacy AP for you to unflag. Bonus: 1 Diplomacy AP.",
+      "france_effect": "Bourbon family ties: Refresh up to two Advantages in Europe. Bonus: 2 Diplomacy AP in Spain and/or Austria."
+    },
+    {
+      "id": "EV_18",
+      "card_number": 18,
+      "title": "Byng's Trial",
+      "card_type": "Event",
+      "era": "Empire",
+      "faction": "Both",
+      "tile_match_icon": null,
+      "bonus_condition": null,
+      "rules_text": "Britain — Others encouraged: Place the Byng marker in any theater that counts Naval Strength in the next War. | France — Autres ne sont pas encouragés: Remove one BR Squadron from the map or the Navy Box and place it on the Turn Track (on the next peace turn). On that turn's Reset Phase, return it to the Navy Box.",
+      "remove_after_play": true,
+      "image": "Card-18 Byng's Trial.png",
+      "britain_effect": "Others encouraged: Place the Byng marker in any theater that counts Naval Strength in the next War.",
+      "france_effect": "Autres ne sont pas encouragés: Remove one BR Squadron from the map or the Navy Box and place it on the Turn Track (on the next peace turn). On that turn's Reset Phase, return it to the Navy Box."
+    },
+    {
+      "id": "EV_19",
+      "card_number": 19,
+      "title": "Le Beau Monde",
+      "card_type": "Event",
+      "era": "Empire",
+      "faction": "Both",
+      "tile_match_icon": null,
+      "bonus_condition": "Style",
+      "rules_text": "Britain — Huguenot refugees bring their crafts: You may put Fur or Cotton into Global Demand. Bonus: 1 Economic AP. | France — Dominance of fashion: 1 Diplomacy AP in Europe. Bonus: 2 more Diplomacy AP in Europe.",
+      "remove_after_play": true,
+      "image": "Card-19 Le Beau Monde.png",
+      "britain_effect": "Huguenot refugees bring their crafts: You may put Fur or Cotton into Global Demand. Bonus: 1 Economic AP.",
+      "france_effect": "Dominance of fashion: 1 Diplomacy AP in Europe. Bonus: 2 more Diplomacy AP in Europe."
+    },
+    {
+      "id": "EV_20",
+      "card_number": 20,
+      "title": "Hyder Ali",
+      "card_type": "Event",
+      "era": "Empire",
+      "faction": "Neutral",
+      "tile_match_icon": null,
+      "bonus_condition": "Mercantilism",
+      "rules_text": "Take control of one Local Alliance space in India — OR — place 2 Conflict markers in unprotected spaces in India. Bonus: 2 Economic AP in India.",
+      "remove_after_play": true,
+      "image": "Card-20 Hyder Ali.png"
+    },
+    {
+      "id": "EV_21",
+      "card_number": 21,
+      "title": "Co-Hong System",
+      "card_type": "Event",
+      "era": "Empire",
+      "faction": "Neutral",
+      "tile_match_icon": "Diplomacy",
+      "bonus_condition": "Scholarship",
+      "rules_text": "Arrangement with Qing: Draw a new Global Demand tile, then replace one of this turn's Global Demand tiles with the new one. Bonus: 2 Economic AP in India.",
+      "remove_after_play": true,
+      "image": "Card-21 Co-Hong System.png"
+    },
+    {
+      "id": "EV_22",
+      "card_number": 22,
+      "title": "Corsican Crisis",
+      "card_type": "Event",
+      "era": "Empire",
+      "faction": "Both",
+      "tile_match_icon": "Diplomacy",
+      "bonus_condition": "Governance",
+      "rules_text": "Britain — British intervene: Shift Sardinia or Savoy. Bonus: Score 1 VP if France has no Squadrons in Europe. | France — British vacillate: Unflag a Political space in Europe. Bonus: Score 1 VP if Britain has no flags in Spain.",
+      "remove_after_play": true,
+      "image": "Card-22 Corsican Crisis.png",
+      "britain_effect": "British intervene: Shift Sardinia or Savoy. Bonus: Score 1 VP if France has no Squadrons in Europe.",
+      "france_effect": "British vacillate: Unflag a Political space in Europe. Bonus: Score 1 VP if Britain has no flags in Spain."
+    },
+    {
+      "id": "EV_23",
+      "card_number": 23,
+      "title": "European Panic",
+      "card_type": "Event",
+      "era": "Empire",
+      "faction": "Neutral",
+      "tile_match_icon": "Economic",
+      "bonus_condition": "You have at least 3 more Available Debt than your opponent",
+      "rules_text": "For each Debt your opponent has in excess of yours (up to 4), score 1 VP. Bonus: Unflag an opposing Political space in Europe.",
+      "remove_after_play": true,
+      "image": "Card-23 European Panic.png"
+    },
+    {
+      "id": "EV_24",
+      "card_number": 24,
+      "title": "West African Gold Mining",
+      "card_type": "Event",
+      "era": "Empire",
+      "faction": "Neutral",
+      "tile_match_icon": null,
+      "bonus_condition": "You have more Available Debt than your opponent",
+      "rules_text": "1 Economic AP. Bonus: 2 Economic AP in the Caribbean.",
+      "remove_after_play": true,
+      "image": "Card-24 West African Gold Mining.png"
+    },
+    {
+      "id": "EV_25",
+      "card_number": 25,
+      "title": "War of the Quadruple Alliance",
+      "card_type": "Event",
+      "era": "Empire",
+      "faction": "Both",
+      "tile_match_icon": "Diplomacy",
+      "bonus_condition": "Governance",
+      "rules_text": "Britain — British naval prowess: Remove a BR Squadron from the map or Navy Box to score 2 VP. It returns to Navy Box on the next peace turn. Bonus: Build a Squadron then take 1 Debt or, if you have any, lose 1 TRP. | France — France advances Med interests: Shift a Spain space. Bonus: 1 Diplomacy AP.",
+      "remove_after_play": true,
+      "image": "Card-25 War of the Quadruple Alliance.png",
+      "britain_effect": "British naval prowess: Remove a BR Squadron from the map or Navy Box to score 2 VP. It returns to Navy Box on the next peace turn. Bonus: Build a Squadron then take 1 Debt or, if you have any, lose 1 TRP.",
+      "france_effect": "France advances Med interests: Shift a Spain space. Bonus: 1 Diplomacy AP."
+    },
+    {
+      "id": "EV_26",
+      "card_number": 26,
+      "title": "Salon d'Hercule",
+      "card_type": "Event",
+      "era": "Empire",
+      "faction": "Both",
+      "tile_match_icon": null,
+      "bonus_condition": "Style",
+      "rules_text": "Britain — Versailles cost overruns: Increase FR Debt by 1. Bonus: Increase FR Debt by another 2. | France — Salon impresses envoys: 2 Diplomacy AP in Europe. Bonus: 2 additional Diplomacy AP in Europe.",
+      "remove_after_play": true,
+      "image": "Card-26 Salon D'Hercule.png",
+      "britain_effect": "Versailles cost overruns: Increase FR Debt by 1. Bonus: Increase FR Debt by another 2.",
+      "france_effect": "Salon impresses envoys: 2 Diplomacy AP in Europe. Bonus: 2 additional Diplomacy AP in Europe."
+    },
+    {
+      "id": "EV_27",
+      "card_number": 27,
+      "title": "Bengal Famine",
+      "card_type": "Event",
+      "era": "Empire",
+      "faction": "Neutral",
+      "tile_match_icon": "Economic",
+      "bonus_condition": null,
+      "rules_text": "Place up to 2 Conflict markers in Markets or Political spaces in India.",
+      "remove_after_play": true,
+      "image": "Card-27 Bengal Famine.png"
+    },
+    {
+      "id": "EV_28",
+      "card_number": 28,
+      "title": "Father Le Loutre",
+      "card_type": "Event",
+      "era": "Empire",
+      "faction": "Both",
+      "tile_match_icon": "Military",
+      "bonus_condition": "Governance",
+      "rules_text": "Britain — Acadians expelled: Place a Conflict marker in a Fish Market. Bonus: 2 Military AP in North America. | France — Raids on Halifax: Place a Conflict marker in a BR-flagged Market. Bonus: 2 Economic AP in North America.",
+      "remove_after_play": true,
+      "image": "Card-28 Father Le Loutre.png",
+      "britain_effect": "Acadians expelled: Place a Conflict marker in a Fish Market. Bonus: 2 Military AP in North America.",
+      "france_effect": "Raids on Halifax: Place a Conflict marker in a BR-flagged Market. Bonus: 2 Economic AP in North America."
+    },
+    {
+      "id": "EV_29",
+      "card_number": 29,
+      "title": "War of the Polish Succession",
+      "card_type": "Event",
+      "era": "Empire",
+      "faction": "Both",
+      "tile_match_icon": "Military",
+      "bonus_condition": "Finance",
+      "rules_text": "Britain — British strengthen ties with Russia: Gain 2 TRP. Bonus: Shift Russia. | France — Lorraine secured: Score 2 VP. Bonus: Shift Russia or Sweden.",
+      "remove_after_play": true,
+      "image": "Card-29 War of the Polish Succession.png",
+      "britain_effect": "British strengthen ties with Russia: Gain 2 TRP. Bonus: Shift Russia.",
+      "france_effect": "Lorraine secured: Score 2 VP. Bonus: Shift Russia or Sweden."
+    },
+    {
+      "id": "EV_30",
+      "card_number": 30,
+      "title": "Jonathan's Coffee House",
+      "card_type": "Event",
+      "era": "Empire",
+      "faction": "Neutral",
+      "tile_match_icon": "Economic",
+      "bonus_condition": "Finance",
+      "rules_text": "2 Economic AP. Bonus: 1 additional Economic AP, and reduce your Debt by 1.",
+      "remove_after_play": true,
+      "image": "Card-30 Jonathan's Coffee House.png"
+    },
+    {
+      "id": "EV_31",
+      "card_number": 31,
+      "title": "Nootka Incident",
+      "card_type": "Event",
+      "era": "Revolution",
+      "faction": "Both",
+      "tile_match_icon": "Military",
+      "bonus_condition": "Mercantilism",
+      "rules_text": "Britain — Crisis resolved: 2 Diplomacy AP or 2 Economic AP. Bonus: Score 2 VP per BR-flagged alliance space in Spain, then remove those flags. | France — British dispute territory with Spain: Displace a BR Squadron to Navy Box. Bonus: Construct a Squadron.",
+      "remove_after_play": true,
+      "image": "Card-31 Nootka Incident.png",
+      "britain_effect": "Crisis resolved: 2 Diplomacy AP or 2 Economic AP. Bonus: Score 2 VP per BR-flagged alliance space in Spain, then remove those flags.",
+      "france_effect": "British dispute territory with Spain: Displace a BR Squadron to Navy Box. Bonus: Construct a Squadron."
+    },
+    {
+      "id": "EV_32",
+      "card_number": 32,
+      "title": "Haitian Revolution",
+      "card_type": "Event",
+      "era": "Revolution",
+      "faction": "Neutral",
+      "tile_match_icon": null,
+      "bonus_condition": "More total Bonus War Tiles in next War",
+      "rules_text": "Place a Conflict marker in a Caribbean Sugar Market. Bonus: Place Conflict markers in 2 additional such Markets. Conflict markers placed by this event cost 1 extra MP to remove.",
+      "remove_after_play": true,
+      "image": "Card-32 Haitian revolution.png"
+    },
+    {
+      "id": "EV_33",
+      "card_number": 33,
+      "title": "Loge des Neuf Soeurs",
+      "card_type": "Event",
+      "era": "Revolution",
+      "faction": "Both",
+      "tile_match_icon": null,
+      "bonus_condition": "Style",
+      "rules_text": "Britain — Debate societies infiltrated: Place 1 Conflict marker in the Northern Colonies sub-region. Bonus: If there are more BR than FR flags in North America, score 3 VP. | France — Loges energize politics: Activate an Advantage you control outside Europe (ignore Exhaustion). Bonus: 2 Diplomacy AP.",
+      "remove_after_play": true,
+      "image": "Card-33 Loge Des Neuf Soers.png",
+      "britain_effect": "Debate societies infiltrated: Place 1 Conflict marker in the Northern Colonies sub-region. Bonus: If there are more BR than FR flags in North America, score 3 VP.",
+      "france_effect": "Loges energize politics: Activate an Advantage you control outside Europe (ignore Exhaustion). Bonus: 2 Diplomacy AP."
+    },
+    {
+      "id": "EV_34",
+      "card_number": 34,
+      "title": "La Gabelle",
+      "card_type": "Event",
+      "era": "Revolution",
+      "faction": "Both",
+      "tile_match_icon": "Diplomacy",
+      "bonus_condition": "You have more Available Debt than your opponent",
+      "rules_text": "Britain — Salt tax unrest: Exhaust up to 2 Advantages (BR player's choice). They do not take effect. Bonus: 2 Economic AP. | France — Salt tax permanently reformed: 2 Economic AP. Bonus: Score 2 VP (or 3 VP, if you have the Governance keyword).",
+      "remove_after_play": true,
+      "image": "Card-34 La Gabelle.png",
+      "britain_effect": "Salt tax unrest: Exhaust up to 2 Advantages (BR player's choice). They do not take effect. Bonus: 2 Economic AP.",
+      "france_effect": "Salt tax permanently reformed: 2 Economic AP. Bonus: Score 2 VP (or 3 VP, if you have the Governance keyword)."
+    },
+    {
+      "id": "EV_35",
+      "card_number": 35,
+      "title": "Jesuit Abolition",
+      "card_type": "Event",
+      "era": "Revolution",
+      "faction": "Both",
+      "tile_match_icon": null,
+      "bonus_condition": "Governance",
+      "rules_text": "Britain — Jesuit haciendas dissolve: Unflag a Sugar Market. Bonus: 3 Economic AP (Caribbean only). | France — Jesuit liabilities made good: Reduce your Debt by 2. Bonus: Score 2 VP.",
+      "remove_after_play": true,
+      "image": "Card-35 Jesuit Abolition.png",
+      "britain_effect": "Jesuit haciendas dissolve: Unflag a Sugar Market. Bonus: 3 Economic AP (Caribbean only).",
+      "france_effect": "Jesuit liabilities made good: Reduce your Debt by 2. Bonus: Score 2 VP."
+    },
+    {
+      "id": "EV_36",
+      "card_number": 36,
+      "title": "Wealth of Nations",
+      "card_type": "Event",
+      "era": "Revolution",
+      "faction": "Neutral",
+      "tile_match_icon": null,
+      "bonus_condition": "Scholarship",
+      "rules_text": "Reduce your Debt by 2. Bonus: 3 Economic AP.",
+      "remove_after_play": true,
+      "image": "Card-36 Wealth of Nations.png"
+    },
+    {
+      "id": "EV_37",
+      "card_number": 37,
+      "title": "Debt Crisis",
+      "card_type": "Event",
+      "era": "Revolution",
+      "faction": "Neutral",
+      "tile_match_icon": "Economic",
+      "bonus_condition": "You have at least 3 more Available Debt than your opponent",
+      "rules_text": "If you have more Available Debt than opponent, receive 3 Economic AP (must be used to unflag Markets). Bonus: Score 2 VP.",
+      "remove_after_play": true,
+      "image": "Card-37 Debt Crisis.png"
+    },
+    {
+      "id": "EV_38",
+      "card_number": 38,
+      "title": "East Asia Piracy",
+      "card_type": "Event",
+      "era": "Revolution",
+      "faction": "Neutral",
+      "tile_match_icon": "Military",
+      "bonus_condition": null,
+      "rules_text": "If you have more combined Squadrons, Forts, and Local Alliances in India than your opponent does, score 3 VP.",
+      "remove_after_play": true,
+      "image": "Card-38 East Asia Piracy.png"
+    },
+    {
+      "id": "EV_39",
+      "card_number": 39,
+      "title": "Stamp Act",
+      "card_type": "Event",
+      "era": "Revolution",
+      "faction": "Both",
+      "tile_match_icon": null,
+      "bonus_condition": "Mercantilism",
+      "rules_text": "Britain — Stamp Act deters smuggling: Reduce your Debt by 2. Bonus: 2 Economic AP. | France — Stamp rule enrages colonists: Place 1 Conflict marker in the Northern Colonies sub-region. Bonus: Place 3 instead.",
+      "remove_after_play": true,
+      "image": "Card-39 Stamp Act.png",
+      "britain_effect": "Stamp Act deters smuggling: Reduce your Debt by 2. Bonus: 2 Economic AP.",
+      "france_effect": "Stamp rule enrages colonists: Place 1 Conflict marker in the Northern Colonies sub-region. Bonus: Place 3 instead."
+    },
+    {
+      "id": "EV_40",
+      "card_number": 40,
+      "title": "Falklands Crisis",
+      "card_type": "Event",
+      "era": "Revolution",
+      "faction": "Both",
+      "tile_match_icon": "Diplomacy",
+      "bonus_condition": "Mediterranean Intrigue",
+      "rules_text": "Britain — Spain concedes Egmont: If there is a BR-flagged space in Spain, score 1 VP. Bonus: Unflag a space in Spain. | France — France tips balance: Receive 1 Military AP for each FR flag in Spain. Bonus: Remove a BR Squadron from the game.",
+      "remove_after_play": true,
+      "image": "Card-40 Falklands Crisis.png",
+      "britain_effect": "Spain concedes Egmont: If there is a BR-flagged space in Spain, score 1 VP. Bonus: Unflag a space in Spain.",
+      "france_effect": "France tips balance: Receive 1 Military AP for each FR flag in Spain. Bonus: Remove a BR Squadron from the game."
+    },
+    {
+      "id": "EV_41",
+      "card_number": 41,
+      "title": "Cook and Bougainville",
+      "card_type": "Event",
+      "era": "Revolution",
+      "faction": "Both",
+      "tile_match_icon": null,
+      "bonus_condition": "Mercantilism",
+      "rules_text": "Britain — Cook maps the Pacific: 1 Economic AP for every 2 Squadrons you have on the map or in Navy Box. Bonus: Draw a Bonus War Tile. | France — Bougainville's circumnavigation: Add a Squadron to the Navy Box. Bonus: Reduce your Debt by 2.",
+      "remove_after_play": true,
+      "image": "Card-41 Cook and  Bougainville.png",
+      "britain_effect": "Cook maps the Pacific: 1 Economic AP for every 2 Squadrons you have on the map or in Navy Box. Bonus: Draw a Bonus War Tile.",
+      "france_effect": "Bougainville's circumnavigation: Add a Squadron to the Navy Box. Bonus: Reduce your Debt by 2."
+    }
+  ],
+  "ministry_cards": [
+    {
+      "id": "M-1",
+      "title": "The Cardinal Ministers",
+      "card_type": "Ministry",
+      "era": "Succession",
+      "available_eras": [
+        "Succession"
+      ],
+      "faction": "France",
+      "keywords": [
+        "Governance"
+      ],
+      "rules_text": "Once per turn, at the start of an Action Round in which your Investment Tile has any Diplomatic Action, that Action confers 1 extra Diplomacy AP for each of the following you control (max 3): Savoy, Sardinia, and each Prestige space in Spain and Austria.",
+      "remove_after_play": false,
+      "image": "Card-FR Ministry 01 The Cardinal Ministers.png"
+    },
+    {
+      "id": "M-2",
+      "title": "John Law",
+      "card_type": "Ministry",
+      "era": "Succession",
+      "available_eras": [
+        "Succession"
+      ],
+      "faction": "France",
+      "keywords": [
+        "Finance"
+      ],
+      "rules_text": "At the end of each Peace turn, reduce your Debt by 1 (or 2, if you control any spaces in Scotland).",
+      "remove_after_play": false,
+      "image": "Card-FR Ministry 02 John Law.png"
+    },
+    {
+      "id": "M-3",
+      "title": "Court of the Sun King",
+      "card_type": "Ministry",
+      "era": "Succession",
+      "available_eras": [
+        "Succession"
+      ],
+      "faction": "France",
+      "keywords": [
+        "Style",
+        "Scholarship"
+      ],
+      "rules_text": "The Award for Europe is worth 1 extra VP to you.",
+      "remove_after_play": false,
+      "image": "Card-FR Ministry 03 Court of the Sun King.png"
+    },
+    {
+      "id": "M-4",
+      "title": "Jacobite Uprisings",
+      "card_type": "Ministry",
+      "era": "Succession",
+      "available_eras": [
+        "Succession",
+        "Empire",
+        "Revolution"
+      ],
+      "faction": "France",
+      "keywords": [],
+      "rules_text": "Once per turn, you may use Military AP to shift spaces in Scotland and/or Ireland. Once per turn, on a different Action Round, you may spend 3 Military AP to score 1 VP (max 4) for each FR-flagged such space and Jacobite Victory marker. Immediately remove this card from the game after BR play of the Papacy-Hanover Negotiations Ministry card, or after a Jacobite Defeat war result.",
+      "remove_after_play": false,
+      "image": "Card-FR Ministry 04 Jacobite Uprisings.png",
+      "conditional_removal": "Immediately remove this card from the game after BR play of the Papacy-Hanover Negotiations Ministry card, or after a Jacobite Defeat war result."
+    },
+    {
+      "id": "M-5",
+      "title": "Robert Walpole",
+      "card_type": "Ministry",
+      "era": "Succession",
+      "available_eras": [
+        "Succession"
+      ],
+      "faction": "Britain",
+      "keywords": [
+        "Governance"
+      ],
+      "rules_text": "Once per turn, you may draw one Event card, then discard one Event card.",
+      "remove_after_play": false,
+      "image": "BR Ministry 05 Rob ert Walpole.jpg"
+    },
+    {
+      "id": "M-6",
+      "title": "Jonathan Swift",
+      "card_type": "Ministry",
+      "era": "Succession",
+      "available_eras": [
+        "Succession"
+      ],
+      "faction": "Britain",
+      "keywords": [
+        "Style"
+      ],
+      "rules_text": "Spaces in Ireland and Scotland cost you 1 less Diplomacy AP to flag. If you control any spaces in Ireland, your Minor Diplomatic Actions may be used to remove FR flags in Europe.",
+      "remove_after_play": false,
+      "image": "Card-BR Ministry 06 Jonathan Swift.png"
+    },
+    {
+      "id": "M-7",
+      "title": "East India Company",
+      "card_type": "Ministry",
+      "era": "Succession",
+      "available_eras": [
+        "Succession",
+        "Empire"
+      ],
+      "faction": "Britain",
+      "keywords": [
+        "Mercantilism"
+      ],
+      "rules_text": "During the Scoring Phase, score 1 VP for each of the following unexhausted Advantages you control (maximum 3): Textiles, Silk, Fruit, Fur Trade, Rum.",
+      "remove_after_play": false,
+      "image": "Card-BR Ministry 07 East India Company.png"
+    },
+    {
+      "id": "M-8",
+      "title": "Bank of England",
+      "card_type": "Ministry",
+      "era": "Succession",
+      "available_eras": [
+        "Succession"
+      ],
+      "faction": "Britain",
+      "keywords": [
+        "Finance"
+      ],
+      "rules_text": "Once per turn, you may increase your Debt Limit by 1. Once per turn, you may play an Economic event even if your selected Investment Tile does not have an Economic Major Action. (It still must have the Event symbol.)",
+      "remove_after_play": false,
+      "image": "Card-BR Ministry 08 Bank of England.png"
+    },
+    {
+      "id": "M-9",
+      "title": "New World Huguenots",
+      "card_type": "Ministry",
+      "era": "Succession",
+      "available_eras": [
+        "Succession"
+      ],
+      "faction": "France",
+      "keywords": [
+        "Mercantilism"
+      ],
+      "rules_text": "Once per turn, during a FR Action Round, place 1 Huguenots marker in one FR-flagged Territory in N. America or the Caribbean where there isn't one already. A Huguenots marker increases its space's CP cost by 1. It may be flipped once per game to reduce the Economic AP cost of a Market in its Region by 1. It is permanently removed if its space becomes BR-flagged.",
+      "remove_after_play": false,
+      "image": "Card-FR Ministry 09 New World Huguenots.png"
+    },
+    {
+      "id": "M-10",
+      "title": "Edmond Halley",
+      "card_type": "Ministry",
+      "era": "Succession",
+      "available_eras": [
+        "Succession"
+      ],
+      "faction": "Britain",
+      "keywords": [
+        "Scholarship"
+      ],
+      "rules_text": "Once per turn, you may spend 2 Military AP to build a Squadron (instead of the usual 4). Once per turn, if you have a Squadron in Europe, you may discard an Event card from your hand and take 1 TRP.",
+      "remove_after_play": false,
+      "image": "Card-BR Ministry 10 Edmond Halley.png"
+    },
+    {
+      "id": "M-11",
+      "title": "Choiseul",
+      "card_type": "Ministry",
+      "era": "Empire",
+      "available_eras": [
+        "Empire"
+      ],
+      "faction": "France",
+      "keywords": [
+        "Governance",
+        "Finance"
+      ],
+      "rules_text": "Once per turn, when taking a Military action, you receive 1 extra Military AP that you may spend on Bonus War Tiles or deploying Squadrons (only). Once per turn, if you have a Squadron in North America, you may pay 2 Military AP to construct a new Squadron (instead of the usual 4).",
+      "remove_after_play": false,
+      "image": "Card-FR Ministry 11 Choiseul.png"
+    },
+    {
+      "id": "M-12",
+      "title": "Dupleix",
+      "card_type": "Ministry",
+      "era": "Empire",
+      "available_eras": [
+        "Empire"
+      ],
+      "faction": "France",
+      "keywords": [
+        "Mercantilism"
+      ],
+      "rules_text": "The Awards for India, Cotton, and Spice are worth 1 extra TRP to you.",
+      "remove_after_play": false,
+      "image": "Card-FR Ministry 12 Dupleix.png"
+    },
+    {
+      "id": "M-13",
+      "title": "Pompadour & Du Barry",
+      "card_type": "Ministry",
+      "era": "Empire",
+      "available_eras": [
+        "Empire",
+        "Revolution"
+      ],
+      "faction": "France",
+      "keywords": [
+        "Style"
+      ],
+      "rules_text": "The first time each Action Round that you exhaust an Advantage in Europe, gain 1 TRP.",
+      "remove_after_play": false,
+      "image": "Card-FR Ministry 13 Pompadour and Du Barry.png"
+    },
+    {
+      "id": "M-14",
+      "title": "Voltaire",
+      "card_type": "Ministry",
+      "era": "Empire",
+      "available_eras": [
+        "Empire",
+        "Revolution"
+      ],
+      "faction": "France",
+      "keywords": [
+        "Scholarship"
+      ],
+      "rules_text": "When the Europe Award is given, gain 1 TRP for each multi-space country in which you control a Prestige space (max 3).",
+      "remove_after_play": false,
+      "image": "Card-FR Ministry 14 Voltaire.png"
+    },
+    {
+      "id": "M-15",
+      "title": "Pitt the Elder",
+      "card_type": "Ministry",
+      "era": "Empire",
+      "available_eras": [
+        "Empire"
+      ],
+      "faction": "Britain",
+      "keywords": [
+        "Governance"
+      ],
+      "rules_text": "Once per turn, when taking a Diplomatic action, you receive 1 extra Diplomacy AP that you may spend on shifting non-Prestige Political spaces. Once per turn, you may pay 2 Military AP to construct a new Squadron (instead of the usual 4).",
+      "remove_after_play": false,
+      "image": "Card-BR Ministry 15 Pitt the Elder.png"
+    },
+    {
+      "id": "M-16",
+      "title": "Charles Hanbury Williams",
+      "card_type": "Ministry",
+      "era": "Empire",
+      "available_eras": [
+        "Empire"
+      ],
+      "faction": "Britain",
+      "keywords": [
+        "Style"
+      ],
+      "rules_text": "Once per turn, FR-flagged spaces in Prussia, German States, and Russia cost you 1 less Diplomacy AP to unflag for one Action Round.",
+      "remove_after_play": false,
+      "image": "Card-BR Ministry 16 Charles Hanbury Williams.png"
+    },
+    {
+      "id": "M-17",
+      "title": "Merchant Banks",
+      "card_type": "Ministry",
+      "era": "Empire",
+      "available_eras": [
+        "Empire",
+        "Revolution"
+      ],
+      "faction": "Britain",
+      "keywords": [
+        "Finance"
+      ],
+      "rules_text": "Ignore the first 2 Debt you take as Economic AP each Peace turn, provided you use the Debt. (If this ability is available, you may use it even while at your Debt Limit.)",
+      "remove_after_play": false,
+      "image": "Card-BR Ministry 17 Merchant Banks.png"
+    },
+    {
+      "id": "M-18",
+      "title": "Samuel Johnson",
+      "card_type": "Ministry",
+      "era": "Empire",
+      "available_eras": [
+        "Empire",
+        "Revolution"
+      ],
+      "faction": "Britain",
+      "keywords": [
+        "Scholarship"
+      ],
+      "rules_text": "The Award for Europe is worth 1 extra VP to you, and 1 less VP to France (minimum 0).",
+      "remove_after_play": false,
+      "image": "Card-BR Ministry 18 Samuel Johnson.png"
+    },
+    {
+      "id": "M-19",
+      "title": "James Watt",
+      "card_type": "Ministry",
+      "era": "Revolution",
+      "available_eras": [
+        "Revolution"
+      ],
+      "faction": "Britain",
+      "keywords": [
+        "Scholarship"
+      ],
+      "rules_text": "If you are forced to take Debt in excess of your Debt Limit, your opponent scores no VP. The first time each Action Round your opponent exhausts an Advantage, gain 1 TRP.",
+      "remove_after_play": false,
+      "image": "Card-BR Ministry 19 James Watt.png"
+    },
+    {
+      "id": "M-20",
+      "title": "Papacy-Hanover Negotiations",
+      "card_type": "Ministry",
+      "era": "Revolution",
+      "available_eras": [
+        "Revolution"
+      ],
+      "faction": "Britain",
+      "keywords": [
+        "Style"
+      ],
+      "rules_text": "Remove the Jacobite Uprisings Ministry card from the game. Once per turn, when taking a Diplomatic action, you receive 2 Diplomacy AP usable only to shift spaces in Scotland and Ireland.",
+      "remove_after_play": false,
+      "image": "Card-BR Ministry 20 Papacy-Hanover Negotiations.png"
+    },
+    {
+      "id": "M-21",
+      "title": "Townshend Acts",
+      "card_type": "Ministry",
+      "era": "Revolution",
+      "available_eras": [
+        "Revolution"
+      ],
+      "faction": "Britain",
+      "keywords": [
+        "Mercantilism"
+      ],
+      "rules_text": "Once per turn, at the start of an Action Round, place the Townshend Acts marker on a commodity on the Global Demand display. You may use Minor Actions to unflag that commodity's Markets this turn.",
+      "remove_after_play": false,
+      "image": "Card-BR Ministry 21 Townshend Acts.png"
+    },
+    {
+      "id": "M-22",
+      "title": "Edmund Burke",
+      "card_type": "Ministry",
+      "era": "Revolution",
+      "available_eras": [
+        "Revolution"
+      ],
+      "faction": "Britain",
+      "keywords": [
+        "Governance"
+      ],
+      "rules_text": "Major Diplomatic Actions spent entirely in Europe are worth up to 2 extra Diplomacy AP: one for each Ireland space you control. Sons of Liberty and USA spaces cost 1 less Diplomacy AP for you to shift.",
+      "remove_after_play": false,
+      "image": "Card-BR Ministry 22 Edmund Burke.png"
+    },
+    {
+      "id": "M-23",
+      "title": "Turgot",
+      "card_type": "Ministry",
+      "era": "Revolution",
+      "available_eras": [
+        "Revolution"
+      ],
+      "faction": "France",
+      "keywords": [
+        "Finance",
+        "Style"
+      ],
+      "rules_text": "The first Debt you take each Action Round is worth 1 extra Action Point, provided you have more Available Debt than the British.",
+      "remove_after_play": false,
+      "image": "Card-FR Ministry 23 Turgot.png"
+    },
+    {
+      "id": "M-24",
+      "title": "North American Trade",
+      "card_type": "Ministry",
+      "era": "Revolution",
+      "available_eras": [
+        "Revolution"
+      ],
+      "faction": "France",
+      "keywords": [
+        "Mercantilism"
+      ],
+      "rules_text": "If you control more Fur and Fish Markets (combined) than your opponent at the start of your Action Round, your Economic Major and Minor Actions are worth 1 extra Economic AP. Refresh your Huguenots markers, if you have any on the map.",
+      "remove_after_play": false,
+      "image": "Card-FR Ministry 24 North American Trade.png"
+    },
+    {
+      "id": "M-25",
+      "title": "Marquis de Condorcet",
+      "card_type": "Ministry",
+      "era": "Revolution",
+      "available_eras": [
+        "Revolution"
+      ],
+      "faction": "France",
+      "keywords": [
+        "Governance"
+      ],
+      "rules_text": "Once per turn, at the start of your Action Round, you can play an Event even if your selected Investment Tile does not have an event symbol. You must still match the Event's type, if it has one, to the Major Action on your Investment Tile.",
+      "remove_after_play": false,
+      "image": "Card-FR Ministry 25 Marquis De Condorcet.png"
+    },
+    {
+      "id": "M-26",
+      "title": "Lavoisier",
+      "card_type": "Ministry",
+      "era": "Revolution",
+      "available_eras": [
+        "Revolution"
+      ],
+      "faction": "France",
+      "keywords": [
+        "Scholarship"
+      ],
+      "rules_text": "On any Action Round you play an Event with a Bonus effect, and you receive that Bonus effect, your Major and Minor Actions from Investment tiles are worth 1 extra Action Point.",
+      "remove_after_play": false,
+      "image": "Card-FR Ministry 26 Lavoisier.png"
+    }
+  ]
+}

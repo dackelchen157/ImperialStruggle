@@ -1,0 +1,23 @@
+# Vassal extracted source assets (large/copyrighted binary archive)
+vassal_extracted/
+
+# Rust build artifacts
+rust_core/target/
+**/*.rs.bk
+
+# .NET / Avalonia build artifacts
+frontend_xaml/bin/
+frontend_xaml/obj/
+*.user
+*.suo
+
+# Python environments & caches
+.venv/
+__pycache__/
+*.pyc
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vs/
+.idea/
