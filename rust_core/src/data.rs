@@ -1,0 +1,784 @@
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::fs;
+use std::path::Path;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Faction {
+    Britain,
+    France,
+}
+
+impl Faction {
+    #[inline]
+    pub fn opponent(self) -> Self {
+        match self {
+            Faction::Britain => Faction::France,
+            Faction::France => Faction::Britain,
+        }
+    }
+
+    #[inline]
+    pub fn idx(self) -> usize {
+        match self {
+            Faction::Britain => 0,
+            Faction::France => 1,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Alignment {
+    Neutral,
+    Britain,
+    France,
+    Spain,
+}
+
+impl Alignment {
+    pub fn from_faction(f: Faction) -> Self {
+        match f {
+            Faction::Britain => Alignment::Britain,
+            Faction::France => Alignment::France,
+        }
+    }
+
+    pub fn to_faction(self) -> Option<Faction> {
+        match self {
+            Alignment::Britain => Some(Faction::Britain),
+            Alignment::France => Some(Faction::France),
+            _ => None,
+        }
+    }
+
+    pub fn parse(s: &str) -> Self {
+        match s {
+            "Britain" => Alignment::Britain,
+            "France" => Alignment::France,
+            "Spain" => Alignment::Spain,
+            _ => Alignment::Neutral,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum Era {
+    Succession,
+    Empire,
+    Revolution,
+}
+
+impl Era {
+    pub fn parse(s: &str) -> Self {
+        match s {
+            "Empire" => Era::Empire,
+            "Revolution" => Era::Revolution,
+            _ => Era::Succession,
+        }
+    }
+
+    pub fn for_turn(turn: u8) -> Self {
+        match turn {
+            1 | 2 => Era::Succession,
+            3 | 4 => Era::Empire,
+            _ => Era::Revolution,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Region {
+    NorthAmerica,
+    Europe,
+    Caribbean,
+    India,
+    TrackGeneralRecords,
+    TrackTurn,
+    TrackGlobalDemand,
+}
+
+impl Region {
+    pub const MAP_REGIONS: [Region; 4] = [
+        Region::NorthAmerica,
+        Region::Europe,
+        Region::Caribbean,
+        Region::India,
+    ];
+
+    pub fn parse(s: &str) -> Self {
+        match s {
+            "North_America" | "North America" => Region::NorthAmerica,
+            "Europe" => Region::Europe,
+            "Caribbean" => Region::Caribbean,
+            "India" => Region::India,
+            "Track_General_Records" => Region::TrackGeneralRecords,
+            "Track_Turn" => Region::TrackTurn,
+            _ => Region::TrackGlobalDemand,
+        }
+    }
+
+    pub fn is_map_region(self) -> bool {
+        matches!(
+            self,
+            Region::NorthAmerica | Region::Europe | Region::Caribbean | Region::India
+        )
+    }
+
+    pub fn idx(self) -> Option<usize> {
+        match self {
+            Region::NorthAmerica => Some(0),
+            Region::Europe => Some(1),
+            Region::Caribbean => Some(2),
+            Region::India => Some(3),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum SpaceCategory {
+    Political,
+    Market,
+    Fort,
+    Naval,
+    Track,
+}
+
+impl SpaceCategory {
+    pub fn parse(s: &str) -> Self {
+        match s {
+            "Political" => SpaceCategory::Political,
+            "Market" => SpaceCategory::Market,
+            "Fort" => SpaceCategory::Fort,
+            "Naval" => SpaceCategory::Naval,
+            _ => SpaceCategory::Track,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum SpaceSubCategory {
+    Alliance,
+    Prestige,
+    AlliancePrestige,
+    LocalAlliance,
+    Territory,
+    Market,
+    Fort,
+    Naval,
+    GeneralRecords,
+    PeaceTurn,
+    WarTurn,
+    Initiative,
+    GlobalDemand,
+}
+
+impl SpaceSubCategory {
+    pub fn parse(s: &str) -> Self {
+        match s {
+            "Alliance" => SpaceSubCategory::Alliance,
+            "Prestige" => SpaceSubCategory::Prestige,
+            "Alliance_Prestige" => SpaceSubCategory::AlliancePrestige,
+            "Local_Alliance" => SpaceSubCategory::LocalAlliance,
+            "Territory" => SpaceSubCategory::Territory,
+            "Market" => SpaceSubCategory::Market,
+            "Fort" => SpaceSubCategory::Fort,
+            "Naval" => SpaceSubCategory::Naval,
+            "General_Records" => SpaceSubCategory::GeneralRecords,
+            "Peace_Turn" => SpaceSubCategory::PeaceTurn,
+            "War_Turn" => SpaceSubCategory::WarTurn,
+            "Initiative" => SpaceSubCategory::Initiative,
+            _ => SpaceSubCategory::GlobalDemand,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Commodity {
+    Furs,
+    Spice,
+    Fish,
+    Tobacco,
+    Sugar,
+    Cotton,
+}
+
+impl Commodity {
+    pub const ALL: [Commodity; 6] = [
+        Commodity::Furs,
+        Commodity::Spice,
+        Commodity::Fish,
+        Commodity::Tobacco,
+        Commodity::Sugar,
+        Commodity::Cotton,
+    ];
+
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "Furs" | "Fur" => Some(Commodity::Furs),
+            "Spice" => Some(Commodity::Spice),
+            "Fish" => Some(Commodity::Fish),
+            "Tobacco" => Some(Commodity::Tobacco),
+            "Sugar" => Some(Commodity::Sugar),
+            "Cotton" => Some(Commodity::Cotton),
+            _ => None,
+        }
+    }
+
+    /// Global Demand scoring reward (vp_swing, tp_gain, debt_reduction) by Era,
+    /// matching the printed Global Demand table on board_map.png.
+    pub fn demand_reward(self, era: Era) -> (i8, u8, u8) {
+        match (self, era) {
+            (Commodity::Furs, Era::Succession) => (2, 1, 0),
+            (Commodity::Furs, Era::Empire) => (2, 1, 0),
+            (Commodity::Furs, Era::Revolution) => (1, 0, 0),
+
+            (Commodity::Spice, Era::Succession) => (1, 0, 1),
+            (Commodity::Spice, Era::Empire) => (2, 0, 1),
+            (Commodity::Spice, Era::Revolution) => (3, 0, 1),
+
+            (Commodity::Fish, Era::Succession) => (2, 0, 1),
+            (Commodity::Fish, Era::Empire) => (2, 0, 0),
+            (Commodity::Fish, Era::Revolution) => (2, 0, 0),
+
+            (Commodity::Tobacco, Era::Succession) => (3, 0, 1),
+            (Commodity::Tobacco, Era::Empire) => (2, 1, 0),
+            (Commodity::Tobacco, Era::Revolution) => (1, 1, 0),
+
+            (Commodity::Sugar, Era::Succession) => (2, 0, 0),
+            (Commodity::Sugar, Era::Empire) => (3, 1, 0),
+            (Commodity::Sugar, Era::Revolution) => (3, 0, 0),
+
+            (Commodity::Cotton, Era::Succession) => (2, 1, 0),
+            (Commodity::Cotton, Era::Empire) => (2, 1, 0),
+            (Commodity::Cotton, Era::Revolution) => (3, 0, 0),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ApType {
+    Diplomacy,
+    Military,
+    Economic,
+}
+
+impl ApType {
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "Diplomacy" => Some(ApType::Diplomacy),
+            "Military" => Some(ApType::Military),
+            "Economic" => Some(ApType::Economic),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum WarCode {
+    Wss,
+    Was,
+    SevenYears,
+    Awi,
+}
+
+impl WarCode {
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "WSS" => Some(WarCode::Wss),
+            "WAS" => Some(WarCode::Was),
+            "7YW" => Some(WarCode::SevenYears),
+            "AWI" => Some(WarCode::Awi),
+            _ => None,
+        }
+    }
+
+    pub fn code_str(self) -> &'static str {
+        match self {
+            WarCode::Wss => "WSS",
+            WarCode::Was => "WAS",
+            WarCode::SevenYears => "7YW",
+            WarCode::Awi => "AWI",
+        }
+    }
+
+    /// Standard Imperial Struggle Turn Track war schedule:
+    /// WSS after Turn 1, WAS after Turn 3, 7YW after Turn 4, AWI after Turn 5.
+    pub fn after_turn(turn: u8) -> Option<Self> {
+        match turn {
+            1 => Some(WarCode::Wss),
+            3 => Some(WarCode::Was),
+            4 => Some(WarCode::SevenYears),
+            5 => Some(WarCode::Awi),
+            _ => None,
+        }
+    }
+
+    /// Number of theaters in each War (matching Vassal War Display boards).
+    pub fn theater_count(self) -> usize {
+        match self {
+            WarCode::Wss => 4,
+            WarCode::Was => 4,
+            WarCode::SevenYears => 4,
+            WarCode::Awi => 3,
+        }
+    }
+
+    /// Theater IDs matching Vassal `Flag_<War><N>` prototypes (e.g., "WSS1".."WSS4").
+    pub fn theater_tags(self) -> Vec<String> {
+        (1..=self.theater_count())
+            .map(|i| format!("{}{}", self.code_str(), i))
+            .collect()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum WarTileBonusEffect {
+    None,
+    OpponentUnflagSpace,
+    DamageFortOrReturnSquadron,
+    OpponentDebt1,
+}
+
+// ---------------------------------------------------------------------------
+// Raw JSON Deserialization Types
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Point2D {
+    pub x: f64,
+    pub y: f64,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct SpacesFileRaw {
+    spaces: Vec<SpaceRaw>,
+    missing_vassal_spaces: Vec<MissingVassalSpaceRaw>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct SpaceRaw {
+    id: String,
+    name: String,
+    region: String,
+    category: String,
+    sub_category: String,
+    control_cost: Option<u8>,
+    starting_alignment: String,
+    commodity: Option<String>,
+    is_prestige: bool,
+    era_restriction: Option<String>,
+    war_theaters: Vec<String>,
+    connected_advantage: Option<String>,
+    adjacent_spaces: Vec<String>,
+    dashed_connections: Vec<String>,
+    center: Point2D,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct MissingVassalSpaceRaw {
+    name: String,
+    #[serde(rename = "type")]
+    space_type: String,
+    region: String,
+    center: Point2D,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct TilesFileRaw {
+    investment_tiles: Vec<InvestmentTileRaw>,
+    war_tiles: Vec<WarTileRaw>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct InvestmentTileRaw {
+    id: String,
+    name: String,
+    major_action_type: String,
+    minor_action_type: String,
+    diplomacy_ap: u8,
+    military_ap: u8,
+    economic_ap: u8,
+    major_event: bool,
+    allows_military_upgrade: bool,
+    bonus_effects: Vec<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct WarTileRaw {
+    id: String,
+    name: String,
+    tile_class: String,
+    faction: String,
+    war_code: String,
+    strength: i8,
+    bonus_effects: Vec<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct CardsFileRaw {
+    event_cards: Vec<EventCardRaw>,
+    ministry_cards: Vec<MinistryCardRaw>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct EventCardRaw {
+    id: String,
+    card_number: u8,
+    title: String,
+    era: String,
+    faction: String,
+    tile_match_icon: Option<String>,
+    bonus_condition: Option<String>,
+    rules_text: String,
+    britain_effect: Option<String>,
+    france_effect: Option<String>,
+    remove_after_play: bool,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct MinistryCardRaw {
+    id: String,
+    title: String,
+    era: String,
+    available_eras: Vec<String>,
+    faction: String,
+    keywords: Vec<String>,
+    rules_text: String,
+    remove_after_play: bool,
+}
+
+// ---------------------------------------------------------------------------
+// Indexed Static Runtime Definitions (Immutable, Shared Across Clones)
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone)]
+pub struct SpaceDef {
+    pub idx: usize,
+    pub id: String,
+    pub name: String,
+    pub region: Region,
+    pub category: SpaceCategory,
+    pub sub_category: SpaceSubCategory,
+    pub control_cost: u8,
+    pub starting_alignment: Alignment,
+    pub commodity: Option<Commodity>,
+    pub is_prestige: bool,
+    pub era_restriction: Option<String>,
+    pub war_theaters: Vec<String>,
+    pub connected_advantage: Option<usize>,
+    pub adjacent: Vec<usize>,
+    pub dashed: Vec<usize>,
+    pub center: Point2D,
+}
+
+#[derive(Debug, Clone)]
+pub struct AdvantageDef {
+    pub idx: usize,
+    pub name: String,
+    pub region: Region,
+    pub center: Point2D,
+    /// Spaces that grant ownership of this Advantage (controller of linked spaces).
+    pub linked_spaces: Vec<usize>,
+}
+
+#[derive(Debug, Clone)]
+pub struct InvestmentTileDef {
+    pub idx: usize,
+    pub id: String,
+    pub name: String,
+    pub major_action: ApType,
+    pub minor_action: ApType,
+    pub diplomacy_ap: u8,
+    pub military_ap: u8,
+    pub economic_ap: u8,
+    pub major_event: bool,
+    pub allows_military_upgrade: bool,
+    pub bonus_effects: Vec<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct WarTileDef {
+    pub idx: usize,
+    pub id: String,
+    pub name: String,
+    pub is_basic: bool,
+    pub faction: Faction,
+    pub war_code: Option<WarCode>,
+    pub strength: i8,
+    pub bonus_effect: WarTileBonusEffect,
+}
+
+#[derive(Debug, Clone)]
+pub struct EventCardDef {
+    pub idx: usize,
+    pub id: String,
+    pub number: u8,
+    pub title: String,
+    pub era: Era,
+    pub is_dual_faction: bool,
+    pub tile_match_icon: Option<ApType>,
+    pub bonus_condition: Option<String>,
+    pub rules_text: String,
+    pub britain_effect: Option<String>,
+    pub france_effect: Option<String>,
+    pub remove_after_play: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct MinistryCardDef {
+    pub idx: usize,
+    pub id: String,
+    pub title: String,
+    pub primary_era: Era,
+    pub available_eras: Vec<Era>,
+    pub faction: Faction,
+    pub keywords: Vec<String>,
+    pub rules_text: String,
+    pub remove_after_play: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct GameData {
+    pub spaces: Vec<SpaceDef>,
+    pub map_space_indices: Vec<usize>,
+    pub space_by_id: HashMap<String, usize>,
+    pub advantages: Vec<AdvantageDef>,
+    pub advantage_by_name: HashMap<String, usize>,
+    pub investment_tiles: Vec<InvestmentTileDef>,
+    pub war_tiles: Vec<WarTileDef>,
+    pub event_cards: Vec<EventCardDef>,
+    pub ministry_cards: Vec<MinistryCardDef>,
+    pub spaces_by_war_theater: HashMap<String, Vec<usize>>,
+}
+
+impl GameData {
+    pub fn load_from_dir<P: AsRef<Path>>(data_dir: P) -> Result<Self, String> {
+        let dir = data_dir.as_ref();
+        let spaces_str = fs::read_to_string(dir.join("spaces.json"))
+            .map_err(|e| format!("Failed to read spaces.json: {}", e))?;
+        let tiles_str = fs::read_to_string(dir.join("tiles.json"))
+            .map_err(|e| format!("Failed to read tiles.json: {}", e))?;
+        let cards_str = fs::read_to_string(dir.join("cards.json"))
+            .map_err(|e| format!("Failed to read cards.json: {}", e))?;
+
+        let spaces_raw: SpacesFileRaw = serde_json::from_str(&spaces_str)
+            .map_err(|e| format!("Failed to parse spaces.json: {}", e))?;
+        let tiles_raw: TilesFileRaw = serde_json::from_str(&tiles_str)
+            .map_err(|e| format!("Failed to parse tiles.json: {}", e))?;
+        let cards_raw: CardsFileRaw = serde_json::from_str(&cards_str)
+            .map_err(|e| format!("Failed to parse cards.json: {}", e))?;
+
+        // Build space_by_id first
+        let mut space_by_id = HashMap::new();
+        for (idx, sr) in spaces_raw.spaces.iter().enumerate() {
+            space_by_id.insert(sr.id.clone(), idx);
+        }
+
+        // Build 22 Advantage definitions from missing_vassal_spaces
+        let mut advantages = Vec::new();
+        let mut advantage_by_name = HashMap::new();
+        for mv in &spaces_raw.missing_vassal_spaces {
+            if mv.space_type == "Advantage_Pentagon" {
+                let clean_name = mv.name.replace(" (Advantage)", "").trim().to_string();
+                let idx = advantages.len();
+                advantage_by_name.insert(clean_name.clone(), idx);
+                advantages.push(AdvantageDef {
+                    idx,
+                    name: clean_name,
+                    region: Region::parse(&mv.region),
+                    center: mv.center.clone(),
+                    linked_spaces: Vec::new(),
+                });
+            }
+        }
+
+        // Build indexed SpaceDef list
+        let mut spaces = Vec::with_capacity(spaces_raw.spaces.len());
+        let mut map_space_indices = Vec::new();
+        let mut spaces_by_war_theater: HashMap<String, Vec<usize>> = HashMap::new();
+
+        for (idx, sr) in spaces_raw.spaces.into_iter().enumerate() {
+            let region = Region::parse(&sr.region);
+            let category = SpaceCategory::parse(&sr.category);
+            let sub_category = SpaceSubCategory::parse(&sr.sub_category);
+            let adjacent = sr
+                .adjacent_spaces
+                .iter()
+                .filter_map(|id| space_by_id.get(id).copied())
+                .collect();
+            let dashed = sr
+                .dashed_connections
+                .iter()
+                .filter_map(|id| space_by_id.get(id).copied())
+                .collect();
+            let conn_adv = sr
+                .connected_advantage
+                .as_deref()
+                .and_then(|n| advantage_by_name.get(n).copied());
+
+            if let Some(a_idx) = conn_adv {
+                advantages[a_idx].linked_spaces.push(idx);
+            }
+            for wt in &sr.war_theaters {
+                spaces_by_war_theater.entry(wt.clone()).or_default().push(idx);
+            }
+            if region.is_map_region() && category != SpaceCategory::Track {
+                map_space_indices.push(idx);
+            }
+
+            spaces.push(SpaceDef {
+                idx,
+                id: sr.id,
+                name: sr.name,
+                region,
+                category,
+                sub_category,
+                control_cost: sr.control_cost.unwrap_or(0),
+                starting_alignment: Alignment::parse(&sr.starting_alignment),
+                commodity: sr.commodity.as_deref().and_then(Commodity::parse),
+                is_prestige: sr.is_prestige,
+                era_restriction: sr.era_restriction,
+                war_theaters: sr.war_theaters,
+                connected_advantage: conn_adv,
+                adjacent,
+                dashed,
+                center: sr.center,
+            });
+        }
+
+        // Supplement Europe multi-space country Advantage links (printed on board_map.png)
+        let extra_adv_links: &[(&str, &[&str])] = &[
+            ("Baltic Trade", &["Space_031", "Space_037", "Space_038"]),
+            ("German Diplomacy", &["Space_041", "Space_042"]),
+            ("Central Europe Conflict", &["Space_046", "Space_047", "Space_048"]),
+            ("Silesia Negotiations", &["Space_049", "Space_050", "Space_053", "Space_054"]),
+            ("Italy Influence", &["Space_060", "Space_053", "Space_054"]),
+            ("Mediterranean Intrigue", &["Space_055", "Space_051", "Space_052", "Space_057", "Space_058"]),
+            ("Naval Bastion", &["Space_056"]),
+        ];
+        for (adv_name, sids) in extra_adv_links {
+            if let Some(&a_idx) = advantage_by_name.get(*adv_name) {
+                for sid in *sids {
+                    if let Some(&s_idx) = space_by_id.get(*sid) {
+                        if !advantages[a_idx].linked_spaces.contains(&s_idx) {
+                            advantages[a_idx].linked_spaces.push(s_idx);
+                        }
+                        if spaces[s_idx].connected_advantage.is_none() {
+                            spaces[s_idx].connected_advantage = Some(a_idx);
+                        }
+                    }
+                }
+            }
+        }
+
+        // Investment Tiles
+        let investment_tiles = tiles_raw
+            .investment_tiles
+            .into_iter()
+            .enumerate()
+            .map(|(idx, tr)| InvestmentTileDef {
+                idx,
+                id: tr.id,
+                name: tr.name,
+                major_action: ApType::parse(&tr.major_action_type).unwrap_or(ApType::Diplomacy),
+                minor_action: ApType::parse(&tr.minor_action_type).unwrap_or(ApType::Economic),
+                diplomacy_ap: tr.diplomacy_ap,
+                military_ap: tr.military_ap,
+                economic_ap: tr.economic_ap,
+                major_event: tr.major_event,
+                allows_military_upgrade: tr.allows_military_upgrade,
+                bonus_effects: tr.bonus_effects,
+            })
+            .collect();
+
+        // War Tiles
+        let war_tiles = tiles_raw
+            .war_tiles
+            .into_iter()
+            .enumerate()
+            .map(|(idx, wr)| {
+                let eff = match wr.bonus_effects.first().map(|s| s.as_str()) {
+                    Some(s) if s.contains("unflag") => WarTileBonusEffect::OpponentUnflagSpace,
+                    Some(s) if s.contains("Fort") => WarTileBonusEffect::DamageFortOrReturnSquadron,
+                    Some(s) if s.contains("Debt") => WarTileBonusEffect::OpponentDebt1,
+                    _ => WarTileBonusEffect::None,
+                };
+                WarTileDef {
+                    idx,
+                    id: wr.id,
+                    name: wr.name,
+                    is_basic: wr.tile_class == "Basic",
+                    faction: if wr.faction == "Britain" {
+                        Faction::Britain
+                    } else {
+                        Faction::France
+                    },
+                    war_code: WarCode::parse(&wr.war_code),
+                    strength: wr.strength,
+                    bonus_effect: eff,
+                }
+            })
+            .collect();
+
+        // Event Cards
+        let event_cards = cards_raw
+            .event_cards
+            .into_iter()
+            .enumerate()
+            .map(|(idx, er)| EventCardDef {
+                idx,
+                id: er.id,
+                number: er.card_number,
+                title: er.title,
+                era: Era::parse(&er.era),
+                is_dual_faction: er.faction == "Both",
+                tile_match_icon: er.tile_match_icon.as_deref().and_then(ApType::parse),
+                bonus_condition: er.bonus_condition,
+                rules_text: er.rules_text,
+                britain_effect: er.britain_effect,
+                france_effect: er.france_effect,
+                remove_after_play: er.remove_after_play,
+            })
+            .collect();
+
+        // Ministry Cards
+        let ministry_cards = cards_raw
+            .ministry_cards
+            .into_iter()
+            .enumerate()
+            .map(|(idx, mr)| MinistryCardDef {
+                idx,
+                id: mr.id,
+                title: mr.title,
+                primary_era: Era::parse(&mr.era),
+                available_eras: mr.available_eras.iter().map(|e| Era::parse(e)).collect(),
+                faction: if mr.faction == "Britain" {
+                    Faction::Britain
+                } else {
+                    Faction::France
+                },
+                keywords: mr.keywords,
+                rules_text: mr.rules_text,
+                remove_after_play: mr.remove_after_play,
+            })
+            .collect();
+
+        Ok(Self {
+            spaces,
+            map_space_indices,
+            space_by_id,
+            advantages,
+            advantage_by_name,
+            investment_tiles,
+            war_tiles,
+            event_cards,
+            ministry_cards,
+            spaces_by_war_theater,
+        })
+    }
+
+    pub fn space_idx(&self, id: &str) -> Option<usize> {
+        self.space_by_id.get(id).copied()
+    }
+}

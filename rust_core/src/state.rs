@@ -1,0 +1,427 @@
+use crate::data::{Alignment, ApType, Commodity, Era, Faction, GameData, SpaceCategory, WarCode};
+use serde::{Deserialize, Serialize};
+
+/// Five mutually exclusive Event Card zones for card-aware IS-MCTS tracking
+/// (see docs/Rules_Spec.md Section 5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum CardZone {
+    /// Not yet shuffled into the deck (future Era cards).
+    FutureEraPool,
+    InDrawDeck,
+    InBritainHand,
+    InFranceHand,
+    InDiscardPile,
+    RemovedFromGame,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Phase {
+    TurnSetup,
+    MinistrySelection,
+    ActionRoundSelectTile,
+    ActionRoundPlayEvent,
+    ActionRoundSpendAp,
+    Scoring,
+    WarResolution,
+    GameOver,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SpaceState {
+    pub alignment: Alignment,
+    pub exhausted: bool,
+    pub fort_damaged: bool,
+    pub conflict_markers: u8,
+    pub squadron: Option<Faction>,
+    pub huguenot_marker: bool,
+}
+
+impl Default for SpaceState {
+    fn default() -> Self {
+        Self {
+            alignment: Alignment::Neutral,
+            exhausted: false,
+            fort_damaged: false,
+            conflict_markers: 0,
+            squadron: None,
+            huguenot_marker: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AdvantageState {
+    pub owner: Option<Faction>,
+    pub exhausted: bool,
+}
+
+impl Default for AdvantageState {
+    fn default() -> Self {
+        Self {
+            owner: None,
+            exhausted: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FactionTracks {
+    pub treaty_points: u8,
+    pub debt: u8,
+    pub debt_limit: u8,
+    /// Squadrons sitting in the Navy Box ready for deployment.
+    pub navy_box_squadrons: u8,
+    /// Squadrons still in the off-board construction pool (max 6 BR / 7 FR total).
+    pub unbuilt_squadrons: u8,
+    /// Number of Bonus War Tiles accumulated for the upcoming War.
+    pub bonus_war_tiles_assigned: u8,
+    /// Active Ministry card indices selected for the current Peace turn (max 2).
+    pub active_ministries: [Option<usize>; 2],
+    /// Whether the once-per-turn Ministry ability has been used this turn.
+    pub ministry_used_this_turn: [bool; 2],
+}
+
+/// Deterministic, fast, Clone-able SplitMix64 PRNG so every simulation and
+/// MCTS rollout is reproducible without external RNG dependencies.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FastRng {
+    state: u64,
+}
+
+impl FastRng {
+    pub fn new(seed: u64) -> Self {
+        Self {
+            state: seed.wrapping_add(0x9E37_79B9_7F4A_7C15),
+        }
+    }
+
+    #[inline]
+    pub fn next_u64(&mut self) -> u64 {
+        self.state = self.state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = self.state;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
+    }
+
+    #[inline]
+    pub fn gen_range(&mut self, upper: usize) -> usize {
+        if upper <= 1 {
+            return 0;
+        }
+        (self.next_u64() as usize) % upper
+    }
+
+    pub fn shuffle<T>(&mut self, slice: &mut [T]) {
+        for i in (1..slice.len()).rev() {
+            let j = self.gen_range(i + 1);
+            slice.swap(i, j);
+        }
+    }
+}
+
+/// Complete, lightweight, Clone-able Imperial Struggle game state.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GameState {
+    /// Victory Points on the General Records Track (0..=30, start 15).
+    /// 0 = French sudden death win, 30 = British sudden death win.
+    pub vp: u8,
+    /// Current Peace Turn (1..=6).
+    pub turn: u8,
+    pub era: Era,
+    pub phase: Phase,
+    /// Winner if phase == Phase::GameOver (None only if exact tie / unresolved).
+    pub winner: Option<Faction>,
+
+    /// Who holds Initiative for the current turn (France starts with Initiative per Vassal SetupStack).
+    pub initiative: Faction,
+    /// Whose decision is currently required.
+    pub active_player: Faction,
+    /// Current Action Round within the Peace turn (1..=8; 4 per player).
+    pub action_round: u8,
+
+    /// Per-faction tracks: index 0 = Britain, index 1 = France.
+    pub factions: [FactionTracks; 2],
+
+    /// State of every space in `GameData.spaces` (indexed identically).
+    pub spaces: Vec<SpaceState>,
+    /// State of all 22 Advantage tiles in `GameData.advantages`.
+    pub advantages: Vec<AdvantageState>,
+    /// Current turn's 3 revealed Global Demand commodities.
+    pub global_demand: Vec<Commodity>,
+    /// Whether Byng marker is placed for the next War (from Card 18).
+    pub byng_marker_owner: Option<Faction>,
+
+    /// Investment Tile pools (indices into `GameData.investment_tiles`).
+    pub available_tiles: Vec<usize>,
+    pub discarded_tiles: Vec<usize>,
+    pub selected_tile: Option<usize>,
+
+    /// Action Points remaining in the current Action Round.
+    pub dip_ap: u8,
+    pub mil_ap: u8,
+    pub econ_ap: u8,
+    pub active_major_action: Option<ApType>,
+    pub can_play_event: bool,
+    pub can_mil_upgrade: bool,
+    pub event_played_this_ar: bool,
+    pub advantage_used_this_ar: bool,
+    pub debt_taken_this_ar: u8,
+
+    /// 5-zone Event Card tracker (indexed by `EventCardDef.idx`, 0..41).
+    pub card_zones: Vec<CardZone>,
+    /// Ordered draw deck (top = last element) for deterministic shuffling/dealing.
+    pub draw_deck_order: Vec<usize>,
+
+    /// Permanently removed Ministry cards (e.g., Jacobite Uprisings).
+    pub removed_ministries: Vec<bool>,
+    /// Ministries already selected during the current Era (to track refresh/availability).
+    pub ministries_exhausted_prev_turn: Vec<bool>,
+
+    /// Pending War to resolve if `phase == Phase::WarResolution`.
+    pub pending_war: Option<WarCode>,
+    /// Last War summary log (for UI display / tests).
+    pub last_war_vp_swing: i8,
+
+    /// Deterministic PRNG for shuffles, Global Demand draws, and War tile draws.
+    pub rng: FastRng,
+}
+
+impl GameState {
+    /// Initializes a brand-new Turn 1 Imperial Struggle game from static `GameData`.
+    pub fn new(data: &GameData, seed: u64) -> Self {
+        let mut spaces = Vec::with_capacity(data.spaces.len());
+        for sdef in &data.spaces {
+            spaces.push(SpaceState {
+                alignment: sdef.starting_alignment,
+                exhausted: false,
+                fort_damaged: false,
+                conflict_markers: 0,
+                squadron: None,
+                huguenot_marker: false,
+            });
+        }
+
+        let advantages = vec![AdvantageState::default(); data.advantages.len()];
+
+        // Initial Navy Box & Debt Limit match Vassal SetupStack (Debt Limit = 6,
+        // Navy Box: 2 BR squadrons + 1 FR squadron; total pools: 6 BR, 7 FR).
+        let br_tracks = FactionTracks {
+            treaty_points: 0,
+            debt: 0,
+            debt_limit: 6,
+            navy_box_squadrons: 2,
+            unbuilt_squadrons: 4,
+            bonus_war_tiles_assigned: 0,
+            active_ministries: [None, None],
+            ministry_used_this_turn: [false, false],
+        };
+        let fr_tracks = FactionTracks {
+            treaty_points: 0,
+            debt: 0,
+            debt_limit: 6,
+            navy_box_squadrons: 1,
+            unbuilt_squadrons: 6,
+            bonus_war_tiles_assigned: 0,
+            active_ministries: [None, None],
+            ministry_used_this_turn: [false, false],
+        };
+
+        let mut card_zones = vec![CardZone::FutureEraPool; data.event_cards.len()];
+        let mut draw_deck_order = Vec::new();
+        for card in &data.event_cards {
+            if card.era == Era::Succession {
+                card_zones[card.idx] = CardZone::InDrawDeck;
+                draw_deck_order.push(card.idx);
+            }
+        }
+
+        let mut rng = FastRng::new(seed);
+        rng.shuffle(&mut draw_deck_order);
+
+        let mut state = Self {
+            vp: 15,
+            turn: 1,
+            era: Era::Succession,
+            phase: Phase::TurnSetup,
+            winner: None,
+            initiative: Faction::France,
+            active_player: Faction::France,
+            action_round: 0,
+            factions: [br_tracks, fr_tracks],
+            spaces,
+            advantages,
+            global_demand: Vec::new(),
+            byng_marker_owner: None,
+            available_tiles: Vec::new(),
+            discarded_tiles: Vec::new(),
+            selected_tile: None,
+            dip_ap: 0,
+            mil_ap: 0,
+            econ_ap: 0,
+            active_major_action: None,
+            can_play_event: false,
+            can_mil_upgrade: false,
+            event_played_this_ar: false,
+            advantage_used_this_ar: false,
+            debt_taken_this_ar: 0,
+            card_zones,
+            draw_deck_order,
+            removed_ministries: vec![false; data.ministry_cards.len()],
+            ministries_exhausted_prev_turn: vec![false; data.ministry_cards.len()],
+            pending_war: None,
+            last_war_vp_swing: 0,
+            rng,
+        };
+
+        state.recompute_advantage_owners(data);
+        state
+    }
+
+    #[inline]
+    pub fn tracks(&self, f: Faction) -> &FactionTracks {
+        &self.factions[f.idx()]
+    }
+
+    #[inline]
+    pub fn tracks_mut(&mut self, f: Faction) -> &mut FactionTracks {
+        &mut self.factions[f.idx()]
+    }
+
+    #[inline]
+    pub fn available_debt(&self, f: Faction) -> i16 {
+        let t = self.tracks(f);
+        t.debt_limit as i16 - t.debt as i16
+    }
+
+    /// Adjusts VP (positive favors Britain toward 30; negative favors France toward 0)
+    /// and checks for immediate Sudden Death victory at 0 or 30.
+    pub fn adjust_vp(&mut self, delta_for_britain: i8) {
+        let next = (self.vp as i16 + delta_for_britain as i16).clamp(0, 30) as u8;
+        self.vp = next;
+        if self.vp == 0 {
+            self.phase = Phase::GameOver;
+            self.winner = Some(Faction::France);
+        } else if self.vp == 30 {
+            self.phase = Phase::GameOver;
+            self.winner = Some(Faction::Britain);
+        }
+    }
+
+    /// Adjusts VP relative to the given `faction` (positive = good for `faction`).
+    pub fn score_vp_for(&mut self, faction: Faction, amount: i8) {
+        match faction {
+            Faction::Britain => self.adjust_vp(amount),
+            Faction::France => self.adjust_vp(-amount),
+        }
+    }
+
+    /// Adds Debt to `faction`. Exceeding Debt Limit awards 1 VP per excess Debt to opponent
+    /// (unless blocked by James Watt Ministry card).
+    pub fn add_debt(&mut self, faction: Faction, amount: u8, data: &GameData) {
+        if amount == 0 {
+            return;
+        }
+        let has_james_watt = self.has_active_ministry(faction, "M-19", data);
+        let t = self.tracks_mut(faction);
+        let prev = t.debt;
+        t.debt = prev.saturating_add(amount);
+        let limit = t.debt_limit;
+        if t.debt > limit && !has_james_watt {
+            let excess_before = prev.saturating_sub(limit);
+            let excess_after = t.debt.saturating_sub(limit);
+            let penalty = excess_after.saturating_sub(excess_before) as i8;
+            if penalty > 0 {
+                self.score_vp_for(faction.opponent(), penalty);
+            }
+        }
+    }
+
+    pub fn reduce_debt(&mut self, faction: Faction, amount: u8) -> u8 {
+        let t = self.tracks_mut(faction);
+        let actual = amount.min(t.debt);
+        t.debt -= actual;
+        actual
+    }
+
+    pub fn hand_cards(&self, faction: Faction) -> Vec<usize> {
+        let target = match faction {
+            Faction::Britain => CardZone::InBritainHand,
+            Faction::France => CardZone::InFranceHand,
+        };
+        self.card_zones
+            .iter()
+            .enumerate()
+            .filter_map(|(i, &z)| if z == target { Some(i) } else { None })
+            .collect()
+    }
+
+    pub fn has_active_ministry(&self, faction: Faction, ministry_id: &str, data: &GameData) -> bool {
+        self.tracks(faction)
+            .active_ministries
+            .iter()
+            .flatten()
+            .any(|&m_idx| data.ministry_cards[m_idx].id == ministry_id)
+    }
+
+    pub fn has_keyword(&self, faction: Faction, keyword: &str, data: &GameData) -> bool {
+        self.tracks(faction)
+            .active_ministries
+            .iter()
+            .flatten()
+            .any(|&m_idx| {
+                data.ministry_cards[m_idx]
+                    .keywords
+                    .iter()
+                    .any(|k| k.eq_ignore_ascii_case(keyword))
+            })
+    }
+
+    /// Recomputes ownership of all 22 Advantage tiles from current board space control.
+    /// An Advantage is owned by a faction if it controls at least one linked space and
+    /// the opponent controls none (or strictly more linked spaces for multi-space links).
+    pub fn recompute_advantage_owners(&mut self, data: &GameData) {
+        for adv in &data.advantages {
+            let mut br = 0u8;
+            let mut fr = 0u8;
+            for &s_idx in &adv.linked_spaces {
+                match self.spaces[s_idx].alignment {
+                    Alignment::Britain => br += 1,
+                    Alignment::France => fr += 1,
+                    _ => {}
+                }
+            }
+            let new_owner = if br > 0 && fr == 0 {
+                Some(Faction::Britain)
+            } else if fr > 0 && br == 0 {
+                Some(Faction::France)
+            } else {
+                None
+            };
+            if self.advantages[adv.idx].owner != new_owner {
+                self.advantages[adv.idx].owner = new_owner;
+                // Newly claimed advantages enter unexhausted
+                if new_owner.is_none() {
+                    self.advantages[adv.idx].exhausted = false;
+                }
+            }
+        }
+    }
+
+    /// Counts squadrons belonging to `faction` currently deployed on the map (optionally in a region).
+    pub fn count_deployed_squadrons(
+        &self,
+        faction: Faction,
+        region: Option<crate::data::Region>,
+        data: &GameData,
+    ) -> u8 {
+        data.map_space_indices
+            .iter()
+            .filter(|&&idx| {
+                data.spaces[idx].category == SpaceCategory::Naval
+                    && self.spaces[idx].squadron == Some(faction)
+                    && region.map_or(true, |r| data.spaces[idx].region == r)
+            })
+            .count() as u8
+    }
+}
