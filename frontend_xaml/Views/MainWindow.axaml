@@ -12,6 +12,10 @@
         Background="#12141B"
         x:Class="ImperialStruggle.UI.Views.MainWindow">
 
+    <Design.DataContext>
+        <vm:MainWindowViewModel />
+    </Design.DataContext>
+
     <Grid RowDefinitions="Auto,*,230">
 
         <!-- Top Tabletop Setup & Status Header -->

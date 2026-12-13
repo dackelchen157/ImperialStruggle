@@ -7,6 +7,10 @@
              d:DesignWidth="1100" d:DesignHeight="720"
              x:Class="ImperialStruggle.UI.Views.GameBoardView">
 
+    <Design.DataContext>
+        <vm:MainWindowViewModel />
+    </Design.DataContext>
+
     <UserControl.Styles>
         <!-- Position every BoardSpaceViewModel on the 5100 x 3300 Canvas -->
         <Style Selector="ItemsControl#HitboxLayer > ContentPresenter">

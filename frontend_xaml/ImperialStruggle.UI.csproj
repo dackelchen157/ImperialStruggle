@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net11.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
@@ -12,14 +12,10 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Avalonia" Version="11.2.3" />
-    <PackageReference Include="Avalonia.Desktop" Version="11.2.3" />
-    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.2.3" />
-    <PackageReference Include="Avalonia.Fonts.Inter" Version="11.2.3" />
-    <PackageReference Include="Avalonia.Diagnostics" Version="11.2.3">
-      <IncludeAssets Condition="'$(Configuration)' != 'Debug'">None</IncludeAssets>
-      <PrivateAssets Condition="'$(Configuration)' != 'Debug'">All</PrivateAssets>
-    </PackageReference>
+    <PackageReference Include="Avalonia" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.1" />
   </ItemGroup>
 
   <ItemGroup>
@@ -28,13 +24,11 @@
 
   <!-- Automatically copy the compiled Rust core DLL into output directory -->
   <ItemGroup>
-    <None Include="..\rust_core\target\release\imperial_struggle_core.dll"
-          Condition="Exists('..\rust_core\target\release\imperial_struggle_core.dll')">
+    <None Include="..\rust_core\target\release\imperial_struggle_core.dll" Condition="Exists('..\rust_core\target\release\imperial_struggle_core.dll')">
       <Link>imperial_struggle_core.dll</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
-    <None Include="..\rust_core\target\debug\imperial_struggle_core.dll"
-          Condition="!Exists('..\rust_core\target\release\imperial_struggle_core.dll') and Exists('..\rust_core\target\debug\imperial_struggle_core.dll')">
+    <None Include="..\rust_core\target\debug\imperial_struggle_core.dll" Condition="!Exists('..\rust_core\target\release\imperial_struggle_core.dll') and Exists('..\rust_core\target\debug\imperial_struggle_core.dll')">
       <Link>imperial_struggle_core.dll</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>

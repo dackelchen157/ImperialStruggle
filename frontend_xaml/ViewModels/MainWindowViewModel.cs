@@ -6,7 +6,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Avalonia;
-using Avalonia.Threading;
+using Avalonia.Controls;
 using ImperialStruggle.UI.Interop;
 using ImperialStruggle.UI.Models;
 
@@ -20,7 +20,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     };
 
     private readonly string _dataDir;
-    private readonly StaticGameCatalog _catalog;
+    private readonly StaticGameCatalog? _catalog;
     private RustEngineBridge? _bridge;
     private UiStateSnapshotDto _snapshot = new();
     private readonly Dictionary<int, List<ActionDto>> _legalSpaceActions = new();
@@ -56,14 +56,13 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     private bool _isPileModalOpen;
     private string _pileModalTitle = string.Empty;
 
-    public MainWindowViewModel() : this(ResolveDataDir())
+    public MainWindowViewModel() : this(Design.IsDesignMode ? null : ResolveDataDir())
     {
     }
 
-    public MainWindowViewModel(string dataDir)
+    public MainWindowViewModel(string? dataDir)
     {
-        _dataDir = dataDir;
-        _catalog = StaticGameCatalog.Load(_dataDir);
+        _dataDir = dataDir ?? string.Empty;
 
         FactionOptions = new[] { "Britain", "France" };
         DifficultyOptions = new[] { "Easy", "Normal", "Hard" };
@@ -80,7 +79,153 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         OpenRemovedPileCommand = new RelayCommand(() => OpenPileModal("Removed From Game", RemovedPileCards));
         ClosePileModalCommand = new RelayCommand(() => IsPileModalOpen = false);
 
+        // In Visual Studio XAML Previewer (or if data JSONs are unavailable), populate
+        // lightweight in-memory mock data and never touch disk or Rust FFI.
+        if (Design.IsDesignMode || string.IsNullOrEmpty(_dataDir) || !File.Exists(Path.Combine(_dataDir, "spaces.json")))
+        {
+            LoadDesignTimeSampleData();
+            return;
+        }
+
+        _catalog = StaticGameCatalog.Load(_dataDir);
         InitializeBoardHitboxes();
+    }
+
+    /// <summary>
+    /// Populates realistic in-memory sample cards, investment tiles, tracks, and board spaces
+    /// for Visual Studio's Avalonia XAML Previewer with zero disk I/O or native DLL calls.
+    /// </summary>
+    private void LoadDesignTimeSampleData()
+    {
+        Vp = 17;
+        Turn = 2;
+        Era = "Succession";
+        Phase = "ActionRoundSpendAp";
+        Initiative = "France";
+        ActivePlayer = "Britain";
+        ActionRound = 3;
+        DipAp = 3;
+        EconAp = 2;
+        MilAp = 1;
+        GlobalDemandText = "Furs • Sugar • Cotton";
+        DrawDeckCount = 7;
+        DiscardPileCount = 2;
+        RemovedPileCount = 3;
+        OpponentHandCount = 4;
+        LastPlayedEventSummary = "EV_02 Acts of Union: Unified Parliament reduces Scottish intrigue in Europe.";
+        StatusBanner = "[Design Preview] AR 3/8 — Spend AP (DIP 3 / ECO 2 / MIL 1) on highlighted board spaces.";
+
+        _brTp = 2; _brDebt = 1; _brDebtLimit = 6; _brNavyBox = 2; _brBonusWarTiles = 1;
+        _frTp = 1; _frDebt = 2; _frDebtLimit = 6; _frNavyBox = 1; _frBonusWarTiles = 2;
+        OnPropertyChanged(nameof(BritainSummary));
+        OnPropertyChanged(nameof(FranceSummary));
+
+        // Sample Active Ministries
+        ActiveMinistries.Add(new CardViewModel
+        {
+            Index = 0, Id = "M-5", Title = "Robert Walpole", CardType = "Ministry", Era = "Succession",
+            Faction = "Britain", KeywordsText = "Governance",
+            RulesText = "Once per turn, you may draw one Event card, then discard one Event card."
+        });
+        ActiveMinistries.Add(new CardViewModel
+        {
+            Index = 1, Id = "M-7", Title = "East India Company", CardType = "Ministry", Era = "Succession",
+            Faction = "Britain", KeywordsText = "Mercantilism",
+            RulesText = "During Scoring, score 1 VP per unexhausted trade Advantage (max 3)."
+        });
+
+        // Sample Investment Tiles (Available & Used)
+        AvailableTiles.Add(new TileViewModel
+        {
+            TileIndex = 0, Id = "INV_01", Name = "Diplomacy 4 / Military 2",
+            MajorAction = "Diplomacy", MinorAction = "Military", DiplomacyAp = 4, MilitaryAp = 2,
+            IsAvailable = true
+        });
+        AvailableTiles.Add(new TileViewModel
+        {
+            TileIndex = 5, Id = "INV_06", Name = "Diplomacy 3 / Economic 2 + Event",
+            MajorAction = "Diplomacy", MinorAction = "Economic", DiplomacyAp = 3, EconomicAp = 2,
+            HasEventIcon = true, IsAvailable = true
+        });
+        AvailableTiles.Add(new TileViewModel
+        {
+            TileIndex = 12, Id = "INV_13", Name = "Economic 2 / Military 2 + Event + Military Upgrade",
+            MajorAction = "Economic", MinorAction = "Military", EconomicAp = 2, MilitaryAp = 2,
+            HasEventIcon = true, HasMilUpgradeIcon = true, IsAvailable = true
+        });
+        UsedTiles.Add(new TileViewModel
+        {
+            TileIndex = 1, Id = "INV_02", Name = "Diplomacy 4 / Economic 2",
+            MajorAction = "Diplomacy", MinorAction = "Economic", DiplomacyAp = 4, EconomicAp = 2,
+            IsUsed = true
+        });
+
+        // Sample Player Event Hand (4 cards)
+        PlayerHand.Add(new CardViewModel
+        {
+            Index = 0, Id = "EV_01", Title = "Carnatic War", Era = "Succession", Faction = "Neutral",
+            BonusCondition = "Mercantilism", IsPlayable = true,
+            RulesText = "Place 1 Conflict marker in India for each Local Alliance you control there. Bonus: Damage an enemy Fort or shift a Cotton market in India."
+        });
+        PlayerHand.Add(new CardViewModel
+        {
+            Index = 4, Id = "EV_05", Title = "War of Jenkins' Ear", Era = "Succession", Faction = "Both",
+            TileMatchIcon = "Military", BonusCondition = "Mercantilism", IsPlayable = true, RequiresTp = true,
+            RulesText = "Britain — Reduce your Debt by 2. Bonus: Add 1 FR Debt. | France — Place a Conflict marker in a BR-flagged Market in the Caribbean."
+        });
+        PlayerHand.Add(new CardViewModel
+        {
+            Index = 7, Id = "EV_08", Title = "Tax Reform", Era = "Succession", Faction = "Neutral",
+            TileMatchIcon = "Economic", BonusCondition = "Finance",
+            RulesText = "Reduce your Debt by 2. Bonus: Reduce your Debt by an additional 1."
+        });
+        PlayerHand.Add(new CardViewModel
+        {
+            Index = 10, Id = "EV_11", Title = "Calico Acts", Era = "Succession", Faction = "Both",
+            TileMatchIcon = "Economic", BonusCondition = "Mercantilism",
+            RulesText = "Britain — 2 Economic AP to unflag Markets. Bonus: Score Cotton. | France — Unflag a Cotton Market."
+        });
+
+        // Sample Board Hitboxes (Britain, France, Spain, Legal Target, Navy Box, Advantage Pentagon)
+        BoardSpaces.Add(new BoardSpaceViewModel
+        {
+            Id = "Space_004", Name = "Québec & Montreal", Region = "North_America", Category = "Fort", Shape = "Square",
+            Left = 862, Top = 218, Width = 144, Height = 144, Alignment = "France", StatusBadge = "FR"
+        });
+        BoardSpaces.Add(new BoardSpaceViewModel
+        {
+            Id = "Space_014", Name = "Mass. Bay", Region = "North_America", Category = "Market", Shape = "Circle",
+            Commodity = "Fish", ControlCost = 3, Left = 947, Top = 800, Width = 148, Height = 148,
+            Alignment = "Britain", StatusBadge = "BR"
+        });
+        BoardSpaces.Add(new BoardSpaceViewModel
+        {
+            Id = "Space_032", Name = "Scotland (Alliance)", Region = "Europe", Category = "Political", Shape = "Diamond",
+            ControlCost = 2, Left = 3362, Top = 226, Width = 184, Height = 184,
+            PolygonPoints = new[] { new Point(92, 0), new Point(184, 92), new Point(92, 184), new Point(0, 92) },
+            Alignment = "Neutral", IsLegalTarget = true, LegalActionHint = "ShiftSpace (Diplomacy)"
+        });
+        BoardSpaces.Add(new BoardSpaceViewModel
+        {
+            Id = "Space_056", Name = "Gibraltar", Region = "Europe", Category = "Fort", Shape = "Square",
+            ControlCost = 1, Left = 2619, Top = 1349, Width = 144, Height = 144, Alignment = "Spain", StatusBadge = "SP"
+        });
+        BoardSpaces.Add(new BoardSpaceViewModel
+        {
+            Id = "Navy_Box", IsNavyBox = true, Name = "Navy Box", Region = "Global", Category = "Naval", Shape = "Square",
+            Left = 1752, Top = 1646, Width = 607, Height = 320, StatusBadge = "BR:2  FR:1"
+        });
+        var pentPts = BuildRegularPentagonLocal(64.0, out double pw, out double ph);
+        BoardSpaces.Add(new BoardSpaceViewModel
+        {
+            Id = "Adv_01", AdvantageIndex = 0, Name = "Fur Trade", Region = "North_America", Category = "Advantage",
+            Shape = "Pentagon", Left = 527 - pw / 2, Top = 165 - ph / 2, Width = pw, Height = ph,
+            PolygonPoints = pentPts, Alignment = "Britain", IsLegalTarget = true, StatusBadge = "BR"
+        });
+
+        ActionLog.Add("[T2 AR3] Britain: Shifted Scotland (Alliance) (Diplomacy)");
+        ActionLog.Add("[T2 AR2] AI (France): Drafted Tile [Diplomacy 4 / Economic 2]");
+        ActionLog.Add("[T2 AR1] Engine: SetupTurn (Global Demand: Furs • Sugar • Cotton)");
     }
 
     public static string ResolveDataDir()
@@ -212,6 +357,8 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     private void InitializeBoardHitboxes()
     {
         BoardSpaces.Clear();
+        if (_catalog is null)
+            return;
 
         // 1. All 172 detected spaces from data/spaces.json
         for (int i = 0; i < _catalog.Spaces.Spaces.Count; i++)
@@ -346,6 +493,9 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
     public async Task StartNewGameAsync(ulong? seedOverride = null)
     {
+        if (Design.IsDesignMode || _catalog is null)
+            return;
+
         _bridge?.Dispose();
         ulong seed = seedOverride ?? (ulong)DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         _bridge = new RustEngineBridge(_dataDir, seed);
@@ -480,6 +630,8 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
     private void RecordEventIfPlayed(ActionDto act)
     {
+        if (_catalog is null)
+            return;
         if (act.Type == "PlayEventCard" && act.CardIdx is int ci && ci >= 0 && ci < _catalog.Cards.EventCards.Count)
         {
             var c = _catalog.Cards.EventCards[ci];
@@ -489,6 +641,8 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
     private void ApplySnapshot(string json)
     {
+        if (_catalog is null)
+            return;
         var snap = JsonSerializer.Deserialize<UiStateSnapshotDto>(json, JsonOpts)
             ?? throw new InvalidOperationException("Failed to deserialize Rust UI state JSON.");
         _snapshot = snap;
@@ -661,7 +815,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
     private TileViewModel CreateTileVm(int tileIdx, bool isAvailable, bool isSelected, bool isUsed)
     {
-        var t = _catalog.Tiles.InvestmentTiles[tileIdx];
+        var t = _catalog!.Tiles.InvestmentTiles[tileIdx];
         return new TileViewModel
         {
             TileIndex = tileIdx,
@@ -685,7 +839,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
     private CardViewModel CreateEventCardVm(int cardIdx, string zone, bool isPlayable, bool requiresTp)
     {
-        var c = _catalog.Cards.EventCards[cardIdx];
+        var c = _catalog!.Cards.EventCards[cardIdx];
         return new CardViewModel
         {
             Index = cardIdx,
@@ -708,7 +862,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
     private CardViewModel CreateMinistryCardVm(int minIdx, bool selectable)
     {
-        var m = _catalog.Cards.MinistryCards[minIdx];
+        var m = _catalog!.Cards.MinistryCards[minIdx];
         return new CardViewModel
         {
             Index = minIdx,
@@ -749,26 +903,31 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         _ => $"Turn {Turn} ({Era}) — {Phase}"
     };
 
-    private string DescribeAction(ActionDto act) => act.Type switch
+    private string DescribeAction(ActionDto act)
     {
-        "SelectMinistry" when act.MinistryIdx is int mi && mi < _catalog.Cards.MinistryCards.Count
-            => $"Selected Ministry [{_catalog.Cards.MinistryCards[mi].Title}]",
-        "DraftInvestmentTile" when act.TileIdx is int ti && ti < _catalog.Tiles.InvestmentTiles.Count
-            => $"Drafted Tile [{_catalog.Tiles.InvestmentTiles[ti].Name}]",
-        "PlayEventCard" when act.CardIdx is int ci && ci < _catalog.Cards.EventCards.Count
-            => $"Played Event [{_catalog.Cards.EventCards[ci].Title}]",
-        "ShiftSpace" when act.SpaceIdx is int si && si < _catalog.Spaces.Spaces.Count
-            => $"Shifted {_catalog.Spaces.Spaces[si].Name} ({act.ApType})",
-        "BuildOrRepairFort" when act.SpaceIdx is int si && si < _catalog.Spaces.Spaces.Count
-            => $"Built/Repaired Fort at {_catalog.Spaces.Spaces[si].Name}",
-        "DeploySquadron" when act.SpaceIdx is int si && si < _catalog.Spaces.Spaces.Count
-            => $"Deployed Squadron to {_catalog.Spaces.Spaces[si].Name}",
-        "RemoveConflict" when act.SpaceIdx is int si && si < _catalog.Spaces.Spaces.Count
-            => $"Removed Conflict at {_catalog.Spaces.Spaces[si].Name}",
-        "ActivateAdvantage" when act.AdvantageIdx is int ai
-            => $"Activated Advantage #{ai + 1}",
-        _ => act.Type
-    };
+        if (_catalog is null)
+            return act.Type;
+        return act.Type switch
+        {
+            "SelectMinistry" when act.MinistryIdx is int mi && mi < _catalog.Cards.MinistryCards.Count
+                => $"Selected Ministry [{_catalog.Cards.MinistryCards[mi].Title}]",
+            "DraftInvestmentTile" when act.TileIdx is int ti && ti < _catalog.Tiles.InvestmentTiles.Count
+                => $"Drafted Tile [{_catalog.Tiles.InvestmentTiles[ti].Name}]",
+            "PlayEventCard" when act.CardIdx is int ci && ci < _catalog.Cards.EventCards.Count
+                => $"Played Event [{_catalog.Cards.EventCards[ci].Title}]",
+            "ShiftSpace" when act.SpaceIdx is int si && si < _catalog.Spaces.Spaces.Count
+                => $"Shifted {_catalog.Spaces.Spaces[si].Name} ({act.ApType})",
+            "BuildOrRepairFort" when act.SpaceIdx is int si && si < _catalog.Spaces.Spaces.Count
+                => $"Built/Repaired Fort at {_catalog.Spaces.Spaces[si].Name}",
+            "DeploySquadron" when act.SpaceIdx is int si && si < _catalog.Spaces.Spaces.Count
+                => $"Deployed Squadron to {_catalog.Spaces.Spaces[si].Name}",
+            "RemoveConflict" when act.SpaceIdx is int si && si < _catalog.Spaces.Spaces.Count
+                => $"Removed Conflict at {_catalog.Spaces.Spaces[si].Name}",
+            "ActivateAdvantage" when act.AdvantageIdx is int ai
+                => $"Activated Advantage #{ai + 1}",
+            _ => act.Type
+        };
+    }
 
     private void OpenPileModal(string title, ObservableCollection<CardViewModel> source)
     {

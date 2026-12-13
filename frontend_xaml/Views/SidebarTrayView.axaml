@@ -7,6 +7,10 @@
              d:DesignWidth="350" d:DesignHeight="800"
              x:Class="ImperialStruggle.UI.Views.SidebarTrayView">
 
+    <Design.DataContext>
+        <vm:MainWindowViewModel />
+    </Design.DataContext>
+
     <UserControl.Styles>
         <Style Selector="Border.SectionCard">
             <Setter Property="Background" Value="#1D202A" />

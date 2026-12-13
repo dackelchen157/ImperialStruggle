@@ -7,6 +7,10 @@
              d:DesignWidth="1100" d:DesignHeight="230"
              x:Class="ImperialStruggle.UI.Views.PlayerHandView">
 
+    <Design.DataContext>
+        <vm:MainWindowViewModel />
+    </Design.DataContext>
+
     <UserControl.Styles>
         <!-- Event Card with smooth hover enlargement for easy reading -->
         <Style Selector="Border.EventCardFrame">
