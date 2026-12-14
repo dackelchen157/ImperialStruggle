@@ -69,6 +69,9 @@ internal sealed class Program
             int loadedGdArt = vm.ActiveGlobalDemandTiles.Count(t => t.HasTileImage);
             int loadedFlagArt = vm.BoardSpaces.Count(s => s.HasControlFlagImage);
             int loadedAdvArt = vm.BoardSpaces.Count(s => s.HasAdvantageImage);
+            int trackMarkerCount = vm.BoardSpaces
+                .Where(s => s.GeneralRecordsValue.HasValue)
+                .Sum(s => s.TrackMarkers.Count(m => m.Image is not null));
 
             if (loadedHandArt != vm.PlayerHand.Count)
                 throw new Exception($"Hand artwork mismatch: {loadedHandArt}/{vm.PlayerHand.Count}");
@@ -80,8 +83,20 @@ internal sealed class Program
                 throw new Exception("No board space ControlFlagImage bitmaps loaded.");
             if (loadedAdvArt != 22)
                 throw new Exception($"Expected 22 Advantage pentagon bitmaps, got {loadedAdvArt}");
+            if (trackMarkerCount != 7)
+                throw new Exception($"Expected 7 General Records Track markers with decoded images, got {trackMarkerCount}");
 
-            Console.WriteLine($"[SmokeTest] Live ViewModel Art: Hand={loadedHandArt}, Tiles={loadedTileArt}, GD={loadedGdArt}, Flags={loadedFlagArt}, Advantages={loadedAdvArt}");
+            // Verify 18th-century script Turn/War banner formatting
+            if (vm.TurnPhaseScriptLabel != "Turn 1 \u2013 Peace")
+                throw new Exception($"Unexpected TurnPhaseScriptLabel: '{vm.TurnPhaseScriptLabel}'");
+            if (MainWindowViewModel.FormatTurnPhaseScript(1, "WarResolution", "Wss") != "War of the Spanish Succession" ||
+                MainWindowViewModel.FormatTurnPhaseScript(2, "WarResolution", "Was") != "War of the Austrian Succession" ||
+                MainWindowViewModel.FormatTurnPhaseScript(4, "WarResolution", "SevenYears") != "Seven Years' War" ||
+                MainWindowViewModel.FormatTurnPhaseScript(6, "WarResolution", "Awi") != "American War of Independence")
+                throw new Exception("War script banner formatting mismatch.");
+
+            Console.WriteLine($"[SmokeTest] Live ViewModel Art: Hand={loadedHandArt}, Tiles={loadedTileArt}, GD={loadedGdArt}, Flags={loadedFlagArt}, Advantages={loadedAdvArt}, TrackMarkers={trackMarkerCount}/7");
+            Console.WriteLine($"[SmokeTest] Script Banner: '{vm.TurnPhaseScriptLabel}'");
 
             // Human (Britain) selects 2 Ministry cards (France AI already selected its 2 automatically!)
             int safety = 0;

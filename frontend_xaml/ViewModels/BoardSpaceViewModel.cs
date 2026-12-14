@@ -1,9 +1,23 @@
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Linq;
 using System.Windows.Input;
 using Avalonia;
 using Avalonia.Media.Imaging;
 
 namespace ImperialStruggle.UI.ViewModels;
+
+/// <summary>
+/// A single live counter positioned inside a General Records Track cell (0-30).
+/// </summary>
+public sealed class TrackMarkerViewModel
+{
+    public string Label { get; init; } = string.Empty;
+    public Bitmap? Image { get; init; }
+    public double Left { get; init; }
+    public double Top { get; init; }
+    public double Size { get; init; }
+}
 
 public sealed class BoardSpaceViewModel : ViewModelBase
 {
@@ -25,6 +39,7 @@ public sealed class BoardSpaceViewModel : ViewModelBase
     public string Id { get; init; } = string.Empty;
     public int? SpaceIndex { get; init; }
     public int? AdvantageIndex { get; init; }
+    public int? GeneralRecordsValue { get; init; }
     public bool IsNavyBox { get; init; }
     public bool IsAwardBox { get; init; }
 
@@ -108,6 +123,107 @@ public sealed class BoardSpaceViewModel : ViewModelBase
         }
     }
     public bool HasConflictImage => _conflictImage is not null;
+
+    // --- Live General Records Track Markers (VP, Debt, Debt Limit, Treaty Points on 0-30) ---
+    public ObservableCollection<TrackMarkerViewModel> TrackMarkers { get; } = new();
+    public bool HasTrackMarkers => TrackMarkers.Count > 0;
+
+    /// <summary>
+    /// Arranges 1..7 track markers cleanly inside this General Records cell (115 x 119)
+    /// using adaptive corner/grid offsets so stacked markers remain clearly distinguishable.
+    /// </summary>
+    public void SetTrackMarkers(IReadOnlyList<(string Label, Bitmap? Image)> items)
+    {
+        TrackMarkers.Clear();
+        int count = items.Count;
+        if (count == 0)
+        {
+            OnPropertyChanged(nameof(HasTrackMarkers));
+            OnPropertyChanged(nameof(ToolTipText));
+            return;
+        }
+
+        double w = Width > 0 ? Width : 115.0;
+        double h = Height > 0 ? Height : 119.0;
+
+        if (count == 1)
+        {
+            const double size = 76.0;
+            TrackMarkers.Add(new TrackMarkerViewModel
+            {
+                Label = items[0].Label,
+                Image = items[0].Image,
+                Left = (w - size) / 2.0,
+                Top = (h - size) / 2.0,
+                Size = size
+            });
+        }
+        else if (count == 2)
+        {
+            const double size = 58.0;
+            var slots = new (double X, double Y)[]
+            {
+                (5.0, 7.0),
+                (w - size - 5.0, h - size - 7.0)
+            };
+            for (int i = 0; i < 2; i++)
+            {
+                TrackMarkers.Add(new TrackMarkerViewModel
+                {
+                    Label = items[i].Label,
+                    Image = items[i].Image,
+                    Left = slots[i].X,
+                    Top = slots[i].Y,
+                    Size = size
+                });
+            }
+        }
+        else if (count <= 4)
+        {
+            const double size = 52.0;
+            var slots = new (double X, double Y)[]
+            {
+                (4.0, 5.0),
+                (w - size - 4.0, 5.0),
+                (4.0, h - size - 5.0),
+                (w - size - 4.0, h - size - 5.0)
+            };
+            for (int i = 0; i < count; i++)
+            {
+                TrackMarkers.Add(new TrackMarkerViewModel
+                {
+                    Label = items[i].Label,
+                    Image = items[i].Image,
+                    Left = slots[i].X,
+                    Top = slots[i].Y,
+                    Size = size
+                });
+            }
+        }
+        else
+        {
+            // 5..7 markers: crisp 3-column grid across up to 3 rows
+            const double size = 36.0;
+            double colStep = (w - size - 6.0) / 2.0;
+            double rowStep = (h - size - 6.0) / 2.0;
+            for (int i = 0; i < count; i++)
+            {
+                int row = i / 3;
+                int col = i % 3;
+                TrackMarkers.Add(new TrackMarkerViewModel
+                {
+                    Label = items[i].Label,
+                    Image = items[i].Image,
+                    Left = 3.0 + col * colStep,
+                    Top = 3.0 + row * rowStep,
+                    Size = size
+                });
+            }
+        }
+
+        OnPropertyChanged(nameof(HasTrackMarkers));
+        OnPropertyChanged(nameof(ToolTipText));
+    }
 
     // --- Logical Space States ---
 
@@ -222,6 +338,13 @@ public sealed class BoardSpaceViewModel : ViewModelBase
     {
         get
         {
+            if (GeneralRecordsValue.HasValue)
+            {
+                if (TrackMarkers.Count == 0)
+                    return $"{Name} (General Records Track)";
+                return $"{Name} (General Records Track)\nMarkers: {string.Join(", ", TrackMarkers.Select(m => m.Label))}";
+            }
+
             var costStr = ControlCost.HasValue ? $" | Cost: {ControlCost.Value}" : "";
             var commStr = !string.IsNullOrEmpty(Commodity) ? $" | {Commodity}" : "";
             var sqStr = HasSquadron ? $" | Squadron: {SquadronOwner}" : "";

@@ -41,6 +41,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     private string _activePlayer = "France";
     private int _actionRound;
     private string? _winner;
+    private string? _pendingWar;
 
     private int _dipAp;
     private int _milAp;
@@ -262,6 +263,37 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             AdvantageImage = AssetImageLoader.TryLoad("Assets/Counters/Adv_Fur_Trade.jpg")
         });
 
+        // Sample General Records Track boxes (1, 2, 6, 17) with live markers for Visual Studio Previewer
+        var gr1 = new BoardSpaceViewModel
+        {
+            Id = "Space_114", Name = "General Records 1", Region = "Track_General_Records", Category = "Track",
+            SubCategory = "General_Records", Shape = "Square", GeneralRecordsValue = 1,
+            Left = 4287, Top = 2605, Width = 115, Height = 119
+        };
+        var gr2 = new BoardSpaceViewModel
+        {
+            Id = "Space_115", Name = "General Records 2", Region = "Track_General_Records", Category = "Track",
+            SubCategory = "General_Records", Shape = "Square", GeneralRecordsValue = 2,
+            Left = 4404.5, Top = 2605, Width = 115, Height = 119
+        };
+        var gr6 = new BoardSpaceViewModel
+        {
+            Id = "Space_119", Name = "General Records 6", Region = "Track_General_Records", Category = "Track",
+            SubCategory = "General_Records", Shape = "Square", GeneralRecordsValue = 6,
+            Left = 4874.5, Top = 2605, Width = 115, Height = 119
+        };
+        var gr17 = new BoardSpaceViewModel
+        {
+            Id = "Space_130", Name = "General Records 17", Region = "Track_General_Records", Category = "Track",
+            SubCategory = "General_Records", Shape = "Square", GeneralRecordsValue = 17,
+            Left = 4757, Top = 2850, Width = 115, Height = 119
+        };
+        BoardSpaces.Add(gr1);
+        BoardSpaces.Add(gr2);
+        BoardSpaces.Add(gr6);
+        BoardSpaces.Add(gr17);
+        UpdateGeneralRecordsTrackMarkers();
+
         ActionLog.Add("[T2 AR3] Britain: Shifted Scotland (Alliance) (Diplomacy)");
         ActionLog.Add("[T2 AR2] AI (France): Drafted Tile [Diplomacy 4 / Economic 2]");
         ActionLog.Add("[T2 AR1] Engine: SetupTurn (Global Demand: Furs • Sugar • Cotton)");
@@ -325,10 +357,75 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     }
 
     public int Vp { get => _vp; private set { if (SetProperty(ref _vp, value)) OnPropertyChanged(nameof(VpSummary)); } }
-    public string VpSummary => $"VP: {Vp} / 30  (0 = FR Win, 30 = BR Win)";
-    public int Turn { get => _turn; private set => SetProperty(ref _turn, value); }
+    public string VpSummary => $"VP: {Vp} / 30";
+    public string VpToolTip => "Victory Points (0 = France Sudden Death Win  |  30 = Britain Sudden Death Win)";
+    public int Turn
+    {
+        get => _turn;
+        private set
+        {
+            if (SetProperty(ref _turn, value))
+                OnPropertyChanged(nameof(TurnPhaseScriptLabel));
+        }
+    }
     public string Era { get => _era; private set => SetProperty(ref _era, value); }
-    public string Phase { get => _phase; private set { if (SetProperty(ref _phase, value)) { OnPropertyChanged(nameof(IsMinistrySelectionPhase)); OnPropertyChanged(nameof(IsPlayEventPhase)); OnPropertyChanged(nameof(IsSpendApPhase)); } } }
+    public string Phase
+    {
+        get => _phase;
+        private set
+        {
+            if (SetProperty(ref _phase, value))
+            {
+                OnPropertyChanged(nameof(IsMinistrySelectionPhase));
+                OnPropertyChanged(nameof(IsPlayEventPhase));
+                OnPropertyChanged(nameof(IsSpendApPhase));
+                OnPropertyChanged(nameof(TurnPhaseScriptLabel));
+            }
+        }
+    }
+    public string? PendingWar
+    {
+        get => _pendingWar;
+        private set
+        {
+            if (SetProperty(ref _pendingWar, value))
+                OnPropertyChanged(nameof(TurnPhaseScriptLabel));
+        }
+    }
+
+    /// <summary>
+    /// 18th-century script banner text displayed beneath IMPERIAL STRUGGLE in the top-left HUD.
+    /// Shows "Turn N – Peace" during Peace turns and the official historical War title during War turns.
+    /// </summary>
+    public string TurnPhaseScriptLabel => FormatTurnPhaseScript(Turn, Phase, PendingWar);
+
+    public static string FormatTurnPhaseScript(int turn, string phase, string? pendingWar)
+    {
+        if (phase == "WarResolution" || !string.IsNullOrWhiteSpace(pendingWar))
+        {
+            if (!string.IsNullOrWhiteSpace(pendingWar))
+            {
+                return pendingWar.Trim().ToUpperInvariant() switch
+                {
+                    "WSS" => "War of the Spanish Succession",
+                    "WAS" => "War of the Austrian Succession",
+                    "SEVENYEARS" or "7YW" => "Seven Years' War",
+                    "AWI" => "American War of Independence",
+                    _ => pendingWar
+                };
+            }
+
+            return turn switch
+            {
+                <= 1 => "War of the Spanish Succession",
+                2 or 3 => "War of the Austrian Succession",
+                4 or 5 => "Seven Years' War",
+                _ => "American War of Independence"
+            };
+        }
+
+        return $"Turn {Math.Max(1, turn)} \u2013 Peace";
+    }
     public string Initiative { get => _initiative; private set => SetProperty(ref _initiative, value); }
     public string ActivePlayer { get => _activePlayer; private set => SetProperty(ref _activePlayer, value); }
     public int ActionRound { get => _actionRound; private set => SetProperty(ref _actionRound, value); }
@@ -437,10 +534,21 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                 }
             }
 
+            int? generalRecordsVal = null;
+            if (meta.SubCategory == "General_Records")
+            {
+                var parts = meta.Name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length > 0 && int.TryParse(parts[^1], out int parsedGr))
+                    generalRecordsVal = parsedGr;
+                else if (meta.Id.StartsWith("Space_") && int.TryParse(meta.Id["Space_".Length..], out int spaceNum) && spaceNum >= 113 && spaceNum <= 143)
+                    generalRecordsVal = spaceNum - 113;
+            }
+
             BoardSpaces.Add(new BoardSpaceViewModel
             {
                 Id = meta.Id,
                 SpaceIndex = capturedIdx,
+                GeneralRecordsValue = generalRecordsVal,
                 Name = meta.Name,
                 Region = meta.Region,
                 Category = meta.Category,
@@ -719,6 +827,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         Turn = st.Turn;
         Era = st.Era;
         Phase = st.Phase;
+        PendingWar = st.PendingWar;
         Initiative = st.Initiative;
         ActivePlayer = st.ActivePlayer;
         ActionRound = st.ActionRound;
@@ -861,6 +970,9 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             }
         }
 
+        // Update live markers on the General Records Track (0-30)
+        UpdateGeneralRecordsTrackMarkers();
+
         // Rebuild Investment Tiles lists
         AvailableTiles.Clear();
         foreach (int tIdx in st.AvailableTiles)
@@ -925,13 +1037,59 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         RaiseCommandStates();
     }
 
+    private void UpdateGeneralRecordsTrackMarkers()
+    {
+        var byValue = new Dictionary<int, List<(string Label, Bitmap? Image)>>();
+
+        void Place(int rawVal, string label, string counterKey)
+        {
+            int v = Math.Clamp(rawVal, 0, 30);
+            if (!byValue.TryGetValue(v, out var list))
+            {
+                list = new List<(string, Bitmap?)>();
+                byValue[v] = list;
+            }
+            list.Add((label, LoadCounter(counterKey)));
+        }
+
+        Place(Vp, $"Victory Points ({Vp})", "vp");
+        Place(_brDebt, $"Britain Debt ({_brDebt})", "debt_britain");
+        Place(_brDebtLimit, $"Britain Debt Limit ({_brDebtLimit})", "debt_limit_britain");
+        Place(_frDebt, $"France Debt ({_frDebt})", "debt_france");
+        Place(_frDebtLimit, $"France Debt Limit ({_frDebtLimit})", "debt_limit_france");
+        Place(_brTp, $"Britain Treaty Points ({_brTp})", "tp_britain");
+        Place(_frTp, $"France Treaty Points ({_frTp})", "tp_france");
+
+        foreach (var space in BoardSpaces)
+        {
+            if (space.GeneralRecordsValue is int grVal)
+            {
+                if (byValue.TryGetValue(grVal, out var markers))
+                    space.SetTrackMarkers(markers);
+                else
+                    space.SetTrackMarkers(Array.Empty<(string, Bitmap?)>());
+            }
+        }
+    }
+
     private Bitmap? LoadCounter(string key)
     {
-        if (_catalog is null)
-            return null;
-        return _catalog.Spaces.CounterImages.TryGetValue(key, out string? relPath)
-            ? AssetImageLoader.TryLoad(relPath)
-            : null;
+        if (_catalog is not null && _catalog.Spaces.CounterImages.TryGetValue(key, out string? relPath))
+            return AssetImageLoader.TryLoad(relPath);
+
+        // Design-mode / fallback asset paths when _catalog is not loaded from disk
+        string? fallbackPath = key switch
+        {
+            "vp" => "Assets/Counters/VP.png",
+            "debt_britain" => "Assets/Counters/Debt_Britain.png",
+            "debt_limit_britain" => "Assets/Counters/DebtLimit_Britain.png",
+            "debt_france" => "Assets/Counters/Debt_France.png",
+            "debt_limit_france" => "Assets/Counters/DebtLimit_France.png",
+            "tp_britain" => "Assets/Counters/TP_Britain.png",
+            "tp_france" => "Assets/Counters/TP_France.png",
+            _ => null
+        };
+        return AssetImageLoader.TryLoad(fallbackPath);
     }
 
     private TileViewModel CreateTileVm(int tileIdx, bool isAvailable, bool isSelected, bool isUsed)

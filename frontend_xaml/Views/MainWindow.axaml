@@ -24,71 +24,87 @@
                 Background="#401449"
                 BorderBrush="#6B3178"
                 BorderThickness="0,0,0,1.5"
-                Padding="12,7">
-            <DockPanel>
-                <!-- Left: Game Setup Controls -->
-                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                Padding="12,6">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+
+                <!-- Left: Title + 18th-Century Script Turn/War Indicator -->
+                <StackPanel Grid.Column="0"
+                            VerticalAlignment="Center"
+                            MinWidth="265"
+                            Margin="0,0,16,0">
                     <TextBlock Text="IMPERIAL STRUGGLE"
                                FontSize="15"
                                FontWeight="Bold"
-                               Foreground="#E6C97F"
-                               VerticalAlignment="Center"
-                               Margin="0,0,8,0" />
-                    <TextBlock Text="Play:" VerticalAlignment="Center" FontSize="12" Foreground="#DEC9E8" />
-                    <ComboBox ItemsSource="{Binding FactionOptions}"
-                              SelectedItem="{Binding SelectedHumanFaction}"
-                              Width="96" />
-                    <TextBlock Text="AI:" VerticalAlignment="Center" FontSize="12" Foreground="#DEC9E8" />
-                    <ComboBox ItemsSource="{Binding DifficultyOptions}"
-                              SelectedItem="{Binding SelectedDifficulty}"
-                              Width="96" />
-                    <Button Content="New Game"
-                            Command="{Binding NewGameCommand}"
-                            Background="#6B2778"
-                            BorderBrush="#C8A96B"
-                            BorderThickness="1"
-                            Foreground="#FFFFFF"
-                            FontWeight="SemiBold"
-                            Padding="12,5"
-                            Cursor="Hand" />
+                               Foreground="#E6C97F" />
+                    <TextBlock Text="{Binding TurnPhaseScriptLabel}"
+                               FontFamily="Edwardian Script ITC, Snell Roundhand, Script MT Bold, Georgia"
+                               FontStyle="Italic"
+                               FontSize="24"
+                               Foreground="#FFFFFF"
+                               Margin="0,-3,0,-2" />
                 </StackPanel>
 
-                <!-- Right: VP & Faction Track Summaries + AI Thinking Pill -->
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                    <Border IsVisible="{Binding IsAiThinking}"
-                            Background="#9E6B15"
-                            BorderBrush="#FFD700"
-                            BorderThickness="1"
-                            CornerRadius="12"
-                            Padding="10,4">
-                        <TextBlock Text="AI Thinking..."
-                                   FontWeight="Bold"
-                                   FontSize="12"
-                                   Foreground="#FFF8E0" />
-                    </Border>
+                <!-- Center: Game Setup Controls + Live Status Prompt -->
+                <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center" Margin="0,0,14,0">
+                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <TextBlock Text="Play:" VerticalAlignment="Center" FontSize="12" Foreground="#DEC9E8" />
+                        <ComboBox ItemsSource="{Binding FactionOptions}"
+                                  SelectedItem="{Binding SelectedHumanFaction}"
+                                  Width="92" />
+                        <TextBlock Text="AI:" VerticalAlignment="Center" FontSize="12" Foreground="#DEC9E8" />
+                        <ComboBox ItemsSource="{Binding DifficultyOptions}"
+                                  SelectedItem="{Binding SelectedDifficulty}"
+                                  Width="92" />
+                        <Button Content="New Game"
+                                Command="{Binding NewGameCommand}"
+                                Background="#6B2778"
+                                BorderBrush="#C8A96B"
+                                BorderThickness="1"
+                                Foreground="#FFFFFF"
+                                FontWeight="SemiBold"
+                                Padding="12,5"
+                                Cursor="Hand" />
+                        <Border IsVisible="{Binding IsAiThinking}"
+                                Background="#9E6B15"
+                                BorderBrush="#FFD700"
+                                BorderThickness="1"
+                                CornerRadius="12"
+                                Padding="10,3"
+                                VerticalAlignment="Center">
+                            <TextBlock Text="AI Thinking..."
+                                       FontWeight="Bold"
+                                       FontSize="11.5"
+                                       Foreground="#FFF8E0" />
+                        </Border>
+                    </StackPanel>
 
-                    <Border Background="#3B1528" BorderBrush="#C44556" BorderThickness="1" CornerRadius="4" Padding="8,4">
+                    <TextBlock Text="{Binding StatusBanner}"
+                               FontSize="11.5"
+                               Foreground="#F5EEDB"
+                               TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+
+                <!-- Right: VP & Faction Track Summaries -->
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Border Background="#3B1528" BorderBrush="#C44556" BorderThickness="1" CornerRadius="4" Padding="8,5">
                         <TextBlock Text="{Binding BritainSummary}" FontSize="11.5" FontWeight="SemiBold" Foreground="#FFC7CD" />
                     </Border>
 
-                    <Border Background="#290E2D" BorderBrush="#D8BC7E" BorderThickness="1.5" CornerRadius="4" Padding="10,4">
+                    <Border Background="#290E2D"
+                            BorderBrush="#D8BC7E"
+                            BorderThickness="1.5"
+                            CornerRadius="4"
+                            Padding="10,5"
+                            ToolTip.Tip="{Binding VpToolTip}">
                         <TextBlock Text="{Binding VpSummary}" FontSize="12" FontWeight="Bold" Foreground="#FFE8A3" />
                     </Border>
 
-                    <Border Background="#1F1D47" BorderBrush="#4C84E0" BorderThickness="1" CornerRadius="4" Padding="8,4">
+                    <Border Background="#1F1D47" BorderBrush="#4C84E0" BorderThickness="1" CornerRadius="4" Padding="8,5">
                         <TextBlock Text="{Binding FranceSummary}" FontSize="11.5" FontWeight="SemiBold" Foreground="#BDD8FF" />
                     </Border>
                 </StackPanel>
 
-                <!-- Center: Live Status Prompt -->
-                <TextBlock Text="{Binding StatusBanner}"
-                           HorizontalAlignment="Center"
-                           VerticalAlignment="Center"
-                           FontSize="12"
-                           Foreground="#F5EEDB"
-                           TextTrimming="CharacterEllipsis"
-                           Margin="16,0" />
-            </DockPanel>
+            </Grid>
         </Border>
 
         <!-- Main 3-Pane Tabletop Body: Left Sidebar + Center Zoomable Board -->

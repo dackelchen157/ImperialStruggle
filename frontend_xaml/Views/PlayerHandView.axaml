@@ -56,72 +56,16 @@
     </UserControl.Styles>
 
     <Border Background="#401449" BorderBrush="#6B3178" BorderThickness="0,1.5,0,0" Padding="10,5" ClipToBounds="False">
-        <Grid ColumnDefinitions="*,290,190" ClipToBounds="False">
+        <Grid ColumnDefinitions="*,Auto,265,180" ClipToBounds="False">
 
-            <!-- Left/Main: Human Player Event Hand (no ScrollViewer clipping so hovered cards float over map) -->
+            <!-- Column 0: Human Player Event Hand (no ScrollViewer clipping so hovered cards float over map) -->
             <DockPanel Grid.Column="0" Margin="0,0,10,0" ClipToBounds="False">
-                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,2">
-                    <TextBlock Text="YOUR EVENT HAND (HOVER CARD TO ENLARGE)"
-                               FontSize="11"
-                               FontWeight="Bold"
-                               Foreground="#E6C97F"
-                               VerticalAlignment="Center" />
-                    <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right" VerticalAlignment="Center">
-                        <!-- Active Global Demand Commodity Tiles -->
-                        <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                            <TextBlock Text="Global Demand:"
-                                       FontSize="11"
-                                       Foreground="#DEC9E8"
-                                       VerticalAlignment="Center" />
-                            <ItemsControl ItemsSource="{Binding ActiveGlobalDemandTiles}">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate>
-                                        <StackPanel Orientation="Horizontal" Spacing="4" />
-                                    </ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate x:DataType="vm:TileViewModel">
-                                        <Border Background="#290E2D"
-                                                BorderBrush="#9E7D4E"
-                                                BorderThickness="1"
-                                                CornerRadius="3"
-                                                Padding="1"
-                                                ToolTip.Tip="{Binding Name}">
-                                            <Grid>
-                                                <Image Source="{Binding TileImage}"
-                                                       IsVisible="{Binding HasTileImage}"
-                                                       Width="20"
-                                                       Height="20"
-                                                       Stretch="Uniform" />
-                                                <TextBlock Text="{Binding Name}"
-                                                           IsVisible="{Binding ShowFallbackText}"
-                                                           FontSize="10"
-                                                           Foreground="#F5EEDB"
-                                                           Padding="3,0" />
-                                            </Grid>
-                                        </Border>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </StackPanel>
-
-                        <!-- AI Hidden Hand Counter + Card Back Thumbnail -->
-                        <Border Background="#290E2D" BorderBrush="#6B3178" BorderThickness="1" CornerRadius="4" Padding="6,2">
-                            <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-                                <Image Source="{Binding CardBackImage}"
-                                       IsVisible="{Binding HasCardBackImage}"
-                                       Width="14"
-                                       Height="20"
-                                       Stretch="Uniform" />
-                                <TextBlock Text="{Binding OpponentHandCount, StringFormat='AI Hidden Hand: {0} cards'}"
-                                           FontSize="11"
-                                           FontWeight="SemiBold"
-                                           Foreground="#FFD4A3"
-                                           VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Border>
-                    </StackPanel>
-                </DockPanel>
+                <TextBlock DockPanel.Dock="Top"
+                           Text="YOUR EVENT HAND (HOVER CARD TO ENLARGE)"
+                           FontSize="11"
+                           FontWeight="Bold"
+                           Foreground="#E6C97F"
+                           Margin="0,0,0,2" />
 
                 <ItemsControl x:Name="HandCardsControl"
                               ItemsSource="{Binding PlayerHand}"
@@ -202,8 +146,78 @@
                 </ItemsControl>
             </DockPanel>
 
-            <!-- Middle: Compact Action & Combat Log -->
+            <!-- Column 1: Full-Size Global Demand Commodity Tiles (Label Underneath) + AI Hidden Hand -->
             <Border Grid.Column="1"
+                    Background="#290E2D"
+                    BorderBrush="#6B3178"
+                    BorderThickness="1"
+                    CornerRadius="6"
+                    Padding="9,8"
+                    Margin="0,0,10,0"
+                    VerticalAlignment="Center">
+                <StackPanel HorizontalAlignment="Center" Spacing="6">
+                    <!-- Enlarged 3 Global Demand Tiles (Full Readable Counter Size) -->
+                    <ItemsControl ItemsSource="{Binding ActiveGlobalDemandTiles}" HorizontalAlignment="Center">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Orientation="Horizontal" Spacing="7" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:TileViewModel">
+                                <Border Background="#401449"
+                                        BorderBrush="#B89352"
+                                        BorderThickness="1.5"
+                                        CornerRadius="5"
+                                        Padding="2"
+                                        ToolTip.Tip="{Binding Name}">
+                                    <Grid>
+                                        <Image Source="{Binding TileImage}"
+                                               IsVisible="{Binding HasTileImage}"
+                                               Width="68"
+                                               Height="68"
+                                               Stretch="Uniform" />
+                                        <TextBlock Text="{Binding Name}"
+                                                   IsVisible="{Binding ShowFallbackText}"
+                                                   FontSize="11"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="#F5EEDB"
+                                                   VerticalAlignment="Center"
+                                                   HorizontalAlignment="Center"
+                                                   Padding="6,24" />
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <!-- Label Directly Underneath the Row of 3 Tiles -->
+                    <TextBlock Text="GLOBAL DEMAND"
+                               FontSize="10.5"
+                               FontWeight="Bold"
+                               Foreground="#E6C97F"
+                               HorizontalAlignment="Center" />
+
+                    <Border Height="1" Background="#5A2464" Margin="2,2" />
+
+                    <!-- AI Hidden Hand Counter + Card Back Thumbnail -->
+                    <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <Image Source="{Binding CardBackImage}"
+                               IsVisible="{Binding HasCardBackImage}"
+                               Width="16"
+                               Height="22"
+                               Stretch="Uniform" />
+                        <TextBlock Text="{Binding OpponentHandCount, StringFormat='AI Hidden Hand: {0} cards'}"
+                                   FontSize="11"
+                                   FontWeight="SemiBold"
+                                   Foreground="#FFD4A3"
+                                   VerticalAlignment="Center" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- Column 2: Compact Action & Combat Log -->
+            <Border Grid.Column="2"
                     Background="#290E2D"
                     BorderBrush="#6B3178"
                     BorderThickness="1"
@@ -230,8 +244,8 @@
                 </DockPanel>
             </Border>
 
-            <!-- Right: Turn Action Controls -->
-            <StackPanel Grid.Column="2" Spacing="8" VerticalAlignment="Center">
+            <!-- Column 3: Turn Action Controls -->
+            <StackPanel Grid.Column="3" Spacing="8" VerticalAlignment="Center">
                 <Border Background="#290E2D" BorderBrush="#6B3178" BorderThickness="1" CornerRadius="5" Padding="8">
                     <StackPanel Spacing="2">
                         <TextBlock Text="{Binding Phase, StringFormat='Phase: {0}'}" FontSize="11" Foreground="#DEC9E8" TextTrimming="CharacterEllipsis" />
