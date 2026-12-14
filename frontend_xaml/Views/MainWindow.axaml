@@ -30,7 +30,7 @@
                 <!-- Left: Title + 18th-Century Script Turn/War Indicator -->
                 <StackPanel Grid.Column="0"
                             VerticalAlignment="Center"
-                            MinWidth="265"
+                            MinWidth="295"
                             Margin="0,0,16,0">
                     <TextBlock Text="IMPERIAL STRUGGLE"
                                FontSize="15"

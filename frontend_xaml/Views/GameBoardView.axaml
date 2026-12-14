@@ -18,10 +18,22 @@
             <Setter Property="Canvas.Top" Value="{Binding Top}" />
         </Style>
 
-        <!-- Position each General Records Track marker inside its 0-30 cell -->
+        <!-- Position each track/box marker (General Records, Turn Track, Initiative, Navy Box) -->
         <Style Selector="ItemsControl.TrackMarkerLayer > ContentPresenter">
             <Setter Property="Canvas.Left" Value="{Binding Left}" />
             <Setter Property="Canvas.Top" Value="{Binding Top}" />
+        </Style>
+
+        <!-- Framed square counters (Track/Initiative) vs frameless transparent hex counters (Navy Box Squadrons) -->
+        <Style Selector="Border.TrackCounterFrame">
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="0" />
+        </Style>
+        <Style Selector="Border.TrackCounterFrame.framed">
+            <Setter Property="BorderBrush" Value="#D91B0721" />
+            <Setter Property="BorderThickness" Value="2" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="ClipToBounds" Value="True" />
         </Style>
 
         <!-- Base interactive vector hitbox styling (editable freely in VS XAML Designer) -->
@@ -216,7 +228,7 @@
                                        VerticalAlignment="Top"
                                        Margin="4" />
 
-                                <!-- Live General Records Track Markers (VP, Debt, Debt Limit, Treaty Points on 0-30) -->
+                                <!-- Live Track & Box Markers (General Records 0-30, Turn Track, Initiative Box, Navy Box Squadrons) -->
                                 <ItemsControl Classes="TrackMarkerLayer"
                                               ItemsSource="{Binding TrackMarkers}"
                                               IsVisible="{Binding HasTrackMarkers}"
@@ -228,13 +240,11 @@
                                     </ItemsControl.ItemsPanel>
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="vm:TrackMarkerViewModel">
-                                            <Border BorderBrush="#D91B0721"
-                                                    BorderThickness="2"
-                                                    CornerRadius="4"
-                                                    ClipToBounds="True">
+                                            <Border Classes="TrackCounterFrame"
+                                                    Classes.framed="{Binding ShowFrame}">
                                                 <Image Source="{Binding Image}"
-                                                       Width="{Binding Size}"
-                                                       Height="{Binding Size}"
+                                                       Width="{Binding Width}"
+                                                       Height="{Binding Height}"
                                                        Stretch="Uniform" />
                                             </Border>
                                         </DataTemplate>

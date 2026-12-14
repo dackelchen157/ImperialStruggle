@@ -8,7 +8,8 @@ using Avalonia.Media.Imaging;
 namespace ImperialStruggle.UI.ViewModels;
 
 /// <summary>
-/// A single live counter positioned inside a General Records Track cell (0-30).
+/// A single live counter positioned inside a track or box space on BoardCanvas
+/// (General Records 0-30, Turn Track, Initiative Box, or Navy Box squadrons).
 /// </summary>
 public sealed class TrackMarkerViewModel
 {
@@ -16,7 +17,9 @@ public sealed class TrackMarkerViewModel
     public Bitmap? Image { get; init; }
     public double Left { get; init; }
     public double Top { get; init; }
-    public double Size { get; init; }
+    public double Width { get; init; }
+    public double Height { get; init; }
+    public bool ShowFrame { get; init; } = true;
 }
 
 public sealed class BoardSpaceViewModel : ViewModelBase
@@ -40,6 +43,9 @@ public sealed class BoardSpaceViewModel : ViewModelBase
     public int? SpaceIndex { get; init; }
     public int? AdvantageIndex { get; init; }
     public int? GeneralRecordsValue { get; init; }
+    public int? PeaceTurnNumber { get; init; }
+    public string? WarTurnCode { get; init; }
+    public bool IsInitiativeBox { get; init; }
     public bool IsNavyBox { get; init; }
     public bool IsAwardBox { get; init; }
 
@@ -155,7 +161,8 @@ public sealed class BoardSpaceViewModel : ViewModelBase
                 Image = items[0].Image,
                 Left = (w - size) / 2.0,
                 Top = (h - size) / 2.0,
-                Size = size
+                Width = size,
+                Height = size
             });
         }
         else if (count == 2)
@@ -174,7 +181,8 @@ public sealed class BoardSpaceViewModel : ViewModelBase
                     Image = items[i].Image,
                     Left = slots[i].X,
                     Top = slots[i].Y,
-                    Size = size
+                    Width = size,
+                    Height = size
                 });
             }
         }
@@ -196,7 +204,8 @@ public sealed class BoardSpaceViewModel : ViewModelBase
                     Image = items[i].Image,
                     Left = slots[i].X,
                     Top = slots[i].Y,
-                    Size = size
+                    Width = size,
+                    Height = size
                 });
             }
         }
@@ -216,10 +225,81 @@ public sealed class BoardSpaceViewModel : ViewModelBase
                     Image = items[i].Image,
                     Left = 3.0 + col * colStep,
                     Top = 3.0 + row * rowStep,
-                    Size = size
+                    Width = size,
+                    Height = size
                 });
             }
         }
+
+        OnPropertyChanged(nameof(HasTrackMarkers));
+        OnPropertyChanged(nameof(ToolTipText));
+    }
+
+    /// <summary>
+    /// Places a single square marker (Game Turn / War marker or Initiative counter) inside this box/triangle.
+    /// </summary>
+    public void SetSingleBoxMarker(string? label, Bitmap? image, double size, double? leftOverride = null, double? topOverride = null)
+    {
+        TrackMarkers.Clear();
+        if (image is not null && !string.IsNullOrEmpty(label))
+        {
+            double w = Width > 0 ? Width : size;
+            double h = Height > 0 ? Height : size;
+            TrackMarkers.Add(new TrackMarkerViewModel
+            {
+                Label = label,
+                Image = image,
+                Left = leftOverride ?? (w - size) / 2.0,
+                Top = topOverride ?? (h - size) / 2.0,
+                Width = size,
+                Height = size,
+                ShowFrame = true
+            });
+        }
+        OnPropertyChanged(nameof(HasTrackMarkers));
+        OnPropertyChanged(nameof(ToolTipText));
+    }
+
+    /// <summary>
+    /// Arranges British (top row) and French (bottom row) hexagonal naval squadron counters
+    /// cleanly inside the Navy Box (607 x 320).
+    /// </summary>
+    public void SetNavyBoxSquadrons(int britainCount, Bitmap? brImg, int franceCount, Bitmap? frImg)
+    {
+        TrackMarkers.Clear();
+        double w = Width > 0 ? Width : 607.0;
+
+        void AddRow(int count, Bitmap? img, string faction, double y)
+        {
+            if (count <= 0 || img is null)
+                return;
+
+            const double counterW = 114.0;
+            const double counterH = 98.0;
+            const double padX = 18.0;
+            double maxSpan = w - 2.0 * padX - counterW;
+            double step = count <= 1 ? 0.0 : System.Math.Min(counterW + 6.0, maxSpan / (count - 1));
+            double totalW = counterW + step * (count - 1);
+            double startX = (w - totalW) / 2.0;
+
+            for (int i = 0; i < count; i++)
+            {
+                TrackMarkers.Add(new TrackMarkerViewModel
+                {
+                    Label = $"{faction} Squadron ({i + 1}/{count})",
+                    Image = img,
+                    Left = startX + i * step,
+                    Top = y,
+                    Width = counterW,
+                    Height = counterH,
+                    ShowFrame = false
+                });
+            }
+        }
+
+        // Top row: Britain Squadrons; Bottom row: France Squadrons (below printed "NAVY BOX" header)
+        AddRow(britainCount, brImg, "Britain", 56.0);
+        AddRow(franceCount, frImg, "France", 184.0);
 
         OnPropertyChanged(nameof(HasTrackMarkers));
         OnPropertyChanged(nameof(ToolTipText));
@@ -343,6 +423,30 @@ public sealed class BoardSpaceViewModel : ViewModelBase
                 if (TrackMarkers.Count == 0)
                     return $"{Name} (General Records Track)";
                 return $"{Name} (General Records Track)\nMarkers: {string.Join(", ", TrackMarkers.Select(m => m.Label))}";
+            }
+
+            if (PeaceTurnNumber.HasValue || !string.IsNullOrEmpty(WarTurnCode))
+            {
+                return TrackMarkers.Count > 0
+                    ? $"{Name} (Turn Track)\nActive: {TrackMarkers[0].Label}"
+                    : $"{Name} (Turn Track)";
+            }
+
+            if (IsInitiativeBox)
+            {
+                return TrackMarkers.Count > 0
+                    ? $"Initiative Box\n{TrackMarkers[0].Label}"
+                    : "Initiative Box";
+            }
+
+            if (IsNavyBox)
+            {
+                int brSq = TrackMarkers.Count(m => m.Label.StartsWith("Britain"));
+                int frSq = TrackMarkers.Count(m => m.Label.StartsWith("France"));
+                var navyHint = IsLegalTarget && !string.IsNullOrEmpty(LegalActionHint)
+                    ? $"\nClick: {LegalActionHint}"
+                    : "";
+                return $"Navy Box\nBritain: {brSq} Squadron(s) | France: {frSq} Squadron(s){navyHint}";
             }
 
             var costStr = ControlCost.HasValue ? $" | Cost: {ControlCost.Value}" : "";

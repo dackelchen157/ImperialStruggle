@@ -146,7 +146,7 @@
                 </ItemsControl>
             </DockPanel>
 
-            <!-- Column 1: Full-Size Global Demand Commodity Tiles (Label Underneath) + AI Hidden Hand -->
+            <!-- Column 1: Compact Global Demand Commodity Tiles (Label Underneath) + AI Hidden Hand -->
             <Border Grid.Column="1"
                     Background="#290E2D"
                     BorderBrush="#6B3178"
@@ -156,11 +156,11 @@
                     Margin="0,0,10,0"
                     VerticalAlignment="Center">
                 <StackPanel HorizontalAlignment="Center" Spacing="6">
-                    <!-- Enlarged 3 Global Demand Tiles (Full Readable Counter Size) -->
+                    <!-- 3 Global Demand Tiles Sized to Match Board Flag Counters (44 x 44) -->
                     <ItemsControl ItemsSource="{Binding ActiveGlobalDemandTiles}" HorizontalAlignment="Center">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
-                                <StackPanel Orientation="Horizontal" Spacing="7" />
+                                <StackPanel Orientation="Horizontal" Spacing="6" />
                             </ItemsPanelTemplate>
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
@@ -168,23 +168,23 @@
                                 <Border Background="#401449"
                                         BorderBrush="#B89352"
                                         BorderThickness="1.5"
-                                        CornerRadius="5"
+                                        CornerRadius="4"
                                         Padding="2"
                                         ToolTip.Tip="{Binding Name}">
                                     <Grid>
                                         <Image Source="{Binding TileImage}"
                                                IsVisible="{Binding HasTileImage}"
-                                               Width="68"
-                                               Height="68"
+                                               Width="44"
+                                               Height="44"
                                                Stretch="Uniform" />
                                         <TextBlock Text="{Binding Name}"
                                                    IsVisible="{Binding ShowFallbackText}"
-                                                   FontSize="11"
+                                                   FontSize="10"
                                                    FontWeight="SemiBold"
                                                    Foreground="#F5EEDB"
                                                    VerticalAlignment="Center"
                                                    HorizontalAlignment="Center"
-                                                   Padding="6,24" />
+                                                   Padding="4,14" />
                                     </Grid>
                                 </Border>
                             </DataTemplate>

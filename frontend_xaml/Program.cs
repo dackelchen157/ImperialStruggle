@@ -72,6 +72,15 @@ internal sealed class Program
             int trackMarkerCount = vm.BoardSpaces
                 .Where(s => s.GeneralRecordsValue.HasValue)
                 .Sum(s => s.TrackMarkers.Count(m => m.Image is not null));
+            int turnMarkerCount = vm.BoardSpaces
+                .Where(s => s.PeaceTurnNumber.HasValue || !string.IsNullOrEmpty(s.WarTurnCode))
+                .Sum(s => s.TrackMarkers.Count(m => m.Image is not null));
+            int initMarkerCount = vm.BoardSpaces
+                .Where(s => s.IsInitiativeBox)
+                .Sum(s => s.TrackMarkers.Count(m => m.Image is not null));
+            int navyBoxSquadronCount = vm.BoardSpaces
+                .Where(s => s.IsNavyBox)
+                .Sum(s => s.TrackMarkers.Count(m => m.Image is not null));
 
             if (loadedHandArt != vm.PlayerHand.Count)
                 throw new Exception($"Hand artwork mismatch: {loadedHandArt}/{vm.PlayerHand.Count}");
@@ -85,6 +94,12 @@ internal sealed class Program
                 throw new Exception($"Expected 22 Advantage pentagon bitmaps, got {loadedAdvArt}");
             if (trackMarkerCount != 7)
                 throw new Exception($"Expected 7 General Records Track markers with decoded images, got {trackMarkerCount}");
+            if (turnMarkerCount != 1)
+                throw new Exception($"Expected 1 active Turn Track marker, got {turnMarkerCount}");
+            if (initMarkerCount != 1)
+                throw new Exception($"Expected 1 Initiative Box marker, got {initMarkerCount}");
+            if (navyBoxSquadronCount != 3)
+                throw new Exception($"Expected 3 starting Navy Box squadrons (2 BR + 1 FR), got {navyBoxSquadronCount}");
 
             // Verify 18th-century script Turn/War banner formatting
             if (vm.TurnPhaseScriptLabel != "Turn 1 \u2013 Peace")
@@ -95,7 +110,7 @@ internal sealed class Program
                 MainWindowViewModel.FormatTurnPhaseScript(6, "WarResolution", "Awi") != "American War of Independence")
                 throw new Exception("War script banner formatting mismatch.");
 
-            Console.WriteLine($"[SmokeTest] Live ViewModel Art: Hand={loadedHandArt}, Tiles={loadedTileArt}, GD={loadedGdArt}, Flags={loadedFlagArt}, Advantages={loadedAdvArt}, TrackMarkers={trackMarkerCount}/7");
+            Console.WriteLine($"[SmokeTest] Live ViewModel Art: Hand={loadedHandArt}, Tiles={loadedTileArt}, GD={loadedGdArt}, Flags={loadedFlagArt}, Advantages={loadedAdvArt}, GeneralRecords={trackMarkerCount}/7, Turn={turnMarkerCount}, Init={initMarkerCount}, NavyBox={navyBoxSquadronCount}");
             Console.WriteLine($"[SmokeTest] Script Banner: '{vm.TurnPhaseScriptLabel}'");
 
             // Human (Britain) selects 2 Ministry cards (France AI already selected its 2 automatically!)

@@ -252,7 +252,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         BoardSpaces.Add(new BoardSpaceViewModel
         {
             Id = "Navy_Box", IsNavyBox = true, Name = "Navy Box", Region = "Global", Category = "Naval", Shape = "Square",
-            Left = 1752, Top = 1646, Width = 607, Height = 320, StatusBadge = "BR:2  FR:1"
+            Left = 1752, Top = 1646, Width = 607, Height = 320
         });
         var pentPts = BuildRegularPentagonLocal(64.0, out double pw, out double ph);
         BoardSpaces.Add(new BoardSpaceViewModel
@@ -261,6 +261,20 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             Shape = "Pentagon", Left = 527 - pw / 2, Top = 165 - ph / 2, Width = pw, Height = ph,
             PolygonPoints = pentPts, Alignment = "Britain", IsLegalTarget = true,
             AdvantageImage = AssetImageLoader.TryLoad("Assets/Counters/Adv_Fur_Trade.jpg")
+        });
+
+        // Sample Turn Track & Initiative Box spaces for Visual Studio Previewer
+        BoardSpaces.Add(new BoardSpaceViewModel
+        {
+            Id = "Space_145", Name = "Turn 2", Region = "Track_Turn", Category = "Track",
+            SubCategory = "Peace_Turn", Shape = "Square", PeaceTurnNumber = 2,
+            Left = 246, Top = 2980, Width = 125, Height = 102
+        });
+        BoardSpaces.Add(new BoardSpaceViewModel
+        {
+            Id = "Space_154", Name = "Initiative Box", Region = "Track_Turn", Category = "Track",
+            SubCategory = "Initiative", Shape = "Square", IsInitiativeBox = true,
+            Left = 442, Top = 2976, Width = 208, Height = 212
         });
 
         // Sample General Records Track boxes (1, 2, 6, 17) with live markers for Visual Studio Previewer
@@ -293,6 +307,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         BoardSpaces.Add(gr6);
         BoardSpaces.Add(gr17);
         UpdateGeneralRecordsTrackMarkers();
+        UpdateTurnInitiativeAndNavyMarkers();
 
         ActionLog.Add("[T2 AR3] Britain: Shifted Scotland (Alliance) (Diplomacy)");
         ActionLog.Add("[T2 AR2] AI (France): Drafted Tile [Diplomacy 4 / Economic 2]");
@@ -535,6 +550,10 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             }
 
             int? generalRecordsVal = null;
+            int? peaceTurnNum = null;
+            string? warTurnCode = null;
+            bool isInitiativeBox = false;
+
             if (meta.SubCategory == "General_Records")
             {
                 var parts = meta.Name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -543,12 +562,41 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                 else if (meta.Id.StartsWith("Space_") && int.TryParse(meta.Id["Space_".Length..], out int spaceNum) && spaceNum >= 113 && spaceNum <= 143)
                     generalRecordsVal = spaceNum - 113;
             }
+            else if (meta.SubCategory == "Peace_Turn")
+            {
+                var parts = meta.Name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length > 0 && int.TryParse(parts[^1], out int parsedTurn))
+                    peaceTurnNum = parsedTurn;
+                else if (meta.Id.StartsWith("Space_") && int.TryParse(meta.Id["Space_".Length..], out int spaceNum) && spaceNum >= 144 && spaceNum <= 149)
+                    peaceTurnNum = spaceNum - 143;
+            }
+            else if (meta.SubCategory == "War_Turn")
+            {
+                warTurnCode = meta.Id switch
+                {
+                    "Space_150" => "WSS",
+                    "Space_151" => "WAS",
+                    "Space_152" => "SEVENYEARS",
+                    "Space_153" => "AWI",
+                    _ => meta.Name.Contains("Spanish", StringComparison.OrdinalIgnoreCase) ? "WSS"
+                       : meta.Name.Contains("Austrian", StringComparison.OrdinalIgnoreCase) ? "WAS"
+                       : meta.Name.Contains("Seven", StringComparison.OrdinalIgnoreCase) ? "SEVENYEARS"
+                       : "AWI"
+                };
+            }
+            else if (meta.SubCategory == "Initiative" || meta.Id == "Space_154")
+            {
+                isInitiativeBox = true;
+            }
 
             BoardSpaces.Add(new BoardSpaceViewModel
             {
                 Id = meta.Id,
                 SpaceIndex = capturedIdx,
                 GeneralRecordsValue = generalRecordsVal,
+                PeaceTurnNumber = peaceTurnNum,
+                WarTurnCode = warTurnCode,
+                IsInitiativeBox = isInitiativeBox,
                 Name = meta.Name,
                 Region = meta.Region,
                 Category = meta.Category,
@@ -918,6 +966,20 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         {
             if (vm.SpaceIndex is int sIdx && sIdx < st.Spaces.Count)
             {
+                // Track spaces (General Records, Turn Track, Initiative Box) render dedicated track markers instead of faction control flags
+                if (vm.IsTrack)
+                {
+                    vm.Alignment = "Neutral";
+                    vm.ControlFlagImage = null;
+                    vm.FortImage = null;
+                    vm.SquadronImage = null;
+                    vm.ConflictImage = null;
+                    vm.IsLegalTarget = false;
+                    vm.LegalActionHint = string.Empty;
+                    vm.StatusBadge = string.Empty;
+                    continue;
+                }
+
                 var ss = st.Spaces[sIdx];
                 vm.Alignment = ss.Alignment;
                 vm.IsExhausted = ss.Exhausted;
@@ -966,12 +1028,14 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             {
                 vm.IsLegalTarget = isHumanTurn && HasLegalAction("ConstructSquadron");
                 vm.LegalActionHint = vm.IsLegalTarget ? "Construct Squadron" : string.Empty;
-                vm.StatusBadge = $"BR:{_brNavyBox}  FR:{_frNavyBox}";
+                // Only show text fallback badge if Squadron artwork failed to load
+                vm.StatusBadge = (sqBr is not null && sqFr is not null) ? string.Empty : $"BR:{_brNavyBox}  FR:{_frNavyBox}";
             }
         }
 
-        // Update live markers on the General Records Track (0-30)
+        // Update live markers on General Records (0-30), Turn Track, Initiative Box, and Navy Box
         UpdateGeneralRecordsTrackMarkers();
+        UpdateTurnInitiativeAndNavyMarkers();
 
         // Rebuild Investment Tiles lists
         AvailableTiles.Clear();
@@ -1072,6 +1136,68 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         }
     }
 
+    private void UpdateTurnInitiativeAndNavyMarkers()
+    {
+        bool isWarTurn = Phase == "WarResolution" || !string.IsNullOrWhiteSpace(PendingWar);
+        string activeWarKey = NormalizeWarCode(PendingWar, Turn);
+
+        Bitmap? gameTurnImg = LoadCounter("game_turn");
+        Bitmap? initImg = Initiative == "Britain"
+            ? LoadCounter("initiative_britain")
+            : LoadCounter("initiative_france");
+        Bitmap? sqBr = LoadCounter("squadron_britain");
+        Bitmap? sqFr = LoadCounter("squadron_france");
+
+        foreach (var space in BoardSpaces)
+        {
+            if (space.PeaceTurnNumber is int ptNum)
+            {
+                if (!isWarTurn && ptNum == Turn)
+                    space.SetSingleBoxMarker($"Turn {Turn} – Peace", gameTurnImg, size: 90.0);
+                else
+                    space.SetSingleBoxMarker(null, null, size: 90.0);
+            }
+            else if (!string.IsNullOrEmpty(space.WarTurnCode))
+            {
+                if (isWarTurn && string.Equals(space.WarTurnCode, activeWarKey, StringComparison.OrdinalIgnoreCase))
+                    space.SetSingleBoxMarker(TurnPhaseScriptLabel, gameTurnImg, size: 84.0, leftOverride: 10.0);
+                else
+                    space.SetSingleBoxMarker(null, null, size: 84.0);
+            }
+            else if (space.IsInitiativeBox)
+            {
+                space.SetSingleBoxMarker($"{Initiative} holds Initiative", initImg, size: 128.0);
+            }
+            else if (space.IsNavyBox)
+            {
+                space.SetNavyBoxSquadrons(_brNavyBox, sqBr, _frNavyBox, sqFr);
+                space.StatusBadge = (sqBr is not null && sqFr is not null) ? string.Empty : $"BR:{_brNavyBox}  FR:{_frNavyBox}";
+            }
+        }
+    }
+
+    private static string NormalizeWarCode(string? pendingWar, int turn)
+    {
+        if (!string.IsNullOrWhiteSpace(pendingWar))
+        {
+            return pendingWar.Trim().ToUpperInvariant() switch
+            {
+                "WSS" => "WSS",
+                "WAS" => "WAS",
+                "SEVENYEARS" or "7YW" => "SEVENYEARS",
+                "AWI" => "AWI",
+                _ => pendingWar.Trim().ToUpperInvariant()
+            };
+        }
+        return turn switch
+        {
+            <= 1 => "WSS",
+            2 or 3 => "WAS",
+            4 or 5 => "SEVENYEARS",
+            _ => "AWI"
+        };
+    }
+
     private Bitmap? LoadCounter(string key)
     {
         if (_catalog is not null && _catalog.Spaces.CounterImages.TryGetValue(key, out string? relPath))
@@ -1087,6 +1213,11 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             "debt_limit_france" => "Assets/Counters/DebtLimit_France.png",
             "tp_britain" => "Assets/Counters/TP_Britain.png",
             "tp_france" => "Assets/Counters/TP_France.png",
+            "game_turn" => "Assets/Counters/GameTurn.png",
+            "initiative_britain" => "Assets/Counters/Initiative_Britain.png",
+            "initiative_france" => "Assets/Counters/Initiative_France.png",
+            "squadron_britain" => "Assets/Counters/Squadron_Britain.png",
+            "squadron_france" => "Assets/Counters/Squadron_France.png",
             _ => null
         };
         return AssetImageLoader.TryLoad(fallbackPath);
