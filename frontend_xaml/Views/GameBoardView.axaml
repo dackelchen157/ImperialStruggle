@@ -69,11 +69,11 @@
             <Setter Property="Fill" Value="#44FFD700" />
         </Style>
 
-        <!-- Quick-focus Camera Buttons -->
+        <!-- Quick-focus Camera Buttons (Royal Purple HUD palette) -->
         <Style Selector="Button.CamBtn">
-            <Setter Property="Background" Value="#CC1B1E28" />
-            <Setter Property="Foreground" Value="#F2E9D8" />
-            <Setter Property="BorderBrush" Value="#8A7348" />
+            <Setter Property="Background" Value="#D9401449" />
+            <Setter Property="Foreground" Value="#F5EEDB" />
+            <Setter Property="BorderBrush" Value="#B89352" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Padding" Value="10,5" />
             <Setter Property="FontSize" Value="12" />
@@ -82,15 +82,15 @@
             <Setter Property="Cursor" Value="Hand" />
         </Style>
         <Style Selector="Button.CamBtn:pointerover /template/ ContentPresenter">
-            <Setter Property="Background" Value="#E6362F24" />
+            <Setter Property="Background" Value="#F0592066" />
             <Setter Property="BorderBrush" Value="#FFD700" />
         </Style>
     </UserControl.Styles>
 
-    <Grid Background="#12141B" ClipToBounds="True">
+    <Grid Background="#290E2D" ClipToBounds="True">
         <!-- Zoom & Pan Viewport: Mouse-wheel zooms to cursor; Right/Middle-drag pans -->
         <Border x:Name="ViewportHost"
-                Background="#12141B"
+                Background="#290E2D"
                 ClipToBounds="True"
                 PointerWheelChanged="OnViewportPointerWheelChanged"
                 PointerPressed="OnViewportPointerPressed"
@@ -218,7 +218,7 @@
                                         Margin="0,0,0,6"
                                         Padding="8,2"
                                         CornerRadius="6"
-                                        Background="#D012141B"
+                                        Background="#D9290E2D"
                                         BorderBrush="#C8A96B"
                                         BorderThickness="2">
                                     <TextBlock Text="{Binding StatusBadge}"
@@ -252,11 +252,13 @@
                 Margin="10"
                 Padding="8,4"
                 CornerRadius="4"
-                Background="#AA12141B"
+                Background="#CC401449"
+                BorderBrush="#6B3178"
+                BorderThickness="1"
                 IsHitTestVisible="False">
             <TextBlock Text="Wheel: Zoom to Cursor  |  Right/Middle Drag: Pan  |  Left Click: Select Space"
                        FontSize="11"
-                       Foreground="#B8B0A0" />
+                       Foreground="#E8D9F0" />
         </Border>
     </Grid>
 </UserControl>

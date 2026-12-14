@@ -5,6 +5,7 @@
              xmlns:vm="clr-namespace:ImperialStruggle.UI.ViewModels"
              mc:Ignorable="d"
              d:DesignWidth="1100" d:DesignHeight="230"
+             ClipToBounds="False"
              x:Class="ImperialStruggle.UI.Views.PlayerHandView">
 
     <Design.DataContext>
@@ -12,12 +13,21 @@
     </Design.DataContext>
 
     <UserControl.Styles>
-        <!-- Event Card with smooth hover enlargement for crisp card-art readability -->
+        <!-- Ensure hovered card's container rises cleanly above neighboring cards in the hand -->
+        <Style Selector="ItemsControl#HandCardsControl > ContentPresenter">
+            <Setter Property="ZIndex" Value="1" />
+            <Setter Property="ClipToBounds" Value="False" />
+        </Style>
+        <Style Selector="ItemsControl#HandCardsControl > ContentPresenter:pointerover">
+            <Setter Property="ZIndex" Value="100" />
+        </Style>
+
+        <!-- Event Card with smooth hover enlargement floating cleanly above the bottom tray -->
         <Style Selector="Border.EventCardFrame">
             <Setter Property="Width" Value="138" />
             <Setter Property="Height" Value="192" />
-            <Setter Property="Background" Value="#25221C" />
-            <Setter Property="BorderBrush" Value="#7A6845" />
+            <Setter Property="Background" Value="#290E2D" />
+            <Setter Property="BorderBrush" Value="#8F6E4A" />
             <Setter Property="BorderThickness" Value="2" />
             <Setter Property="CornerRadius" Value="7" />
             <Setter Property="Padding" Value="2" />
@@ -35,33 +45,33 @@
         <Style Selector="Border.EventCardFrame.playable">
             <Setter Property="BorderBrush" Value="#FFD700" />
             <Setter Property="BorderThickness" Value="2.5" />
-            <Setter Property="Background" Value="#332C1D" />
+            <Setter Property="Background" Value="#3B1A3F" />
         </Style>
 
         <Style Selector="Border.EventCardFrame:pointerover">
-            <Setter Property="RenderTransform" Value="scale(1.55) translateY(-58px)" />
-            <Setter Property="ZIndex" Value="200" />
+            <Setter Property="RenderTransform" Value="scale(1.75) translateY(-10px)" />
+            <Setter Property="ZIndex" Value="100" />
             <Setter Property="BorderBrush" Value="#FFD700" />
         </Style>
     </UserControl.Styles>
 
-    <Border Background="#161922" BorderBrush="#2D3140" BorderThickness="0,1,0,0" Padding="10,5" ClipToBounds="False">
+    <Border Background="#401449" BorderBrush="#6B3178" BorderThickness="0,1.5,0,0" Padding="10,5" ClipToBounds="False">
         <Grid ColumnDefinitions="*,290,190" ClipToBounds="False">
 
-            <!-- Left/Main: Human Player Event Hand -->
+            <!-- Left/Main: Human Player Event Hand (no ScrollViewer clipping so hovered cards float over map) -->
             <DockPanel Grid.Column="0" Margin="0,0,10,0" ClipToBounds="False">
                 <DockPanel DockPanel.Dock="Top" Margin="0,0,0,2">
                     <TextBlock Text="YOUR EVENT HAND (HOVER CARD TO ENLARGE)"
                                FontSize="11"
                                FontWeight="Bold"
-                               Foreground="#D8BC7E"
+                               Foreground="#E6C97F"
                                VerticalAlignment="Center" />
                     <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right" VerticalAlignment="Center">
                         <!-- Active Global Demand Commodity Tiles -->
                         <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                             <TextBlock Text="Global Demand:"
                                        FontSize="11"
-                                       Foreground="#B7C4D8"
+                                       Foreground="#DEC9E8"
                                        VerticalAlignment="Center" />
                             <ItemsControl ItemsSource="{Binding ActiveGlobalDemandTiles}">
                                 <ItemsControl.ItemsPanel>
@@ -71,8 +81,8 @@
                                 </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="vm:TileViewModel">
-                                        <Border Background="#232836"
-                                                BorderBrush="#8C774B"
+                                        <Border Background="#290E2D"
+                                                BorderBrush="#9E7D4E"
                                                 BorderThickness="1"
                                                 CornerRadius="3"
                                                 Padding="1"
@@ -86,7 +96,7 @@
                                                 <TextBlock Text="{Binding Name}"
                                                            IsVisible="{Binding ShowFallbackText}"
                                                            FontSize="10"
-                                                           Foreground="#E8DEC8"
+                                                           Foreground="#F5EEDB"
                                                            Padding="3,0" />
                                             </Grid>
                                         </Border>
@@ -96,7 +106,7 @@
                         </StackPanel>
 
                         <!-- AI Hidden Hand Counter + Card Back Thumbnail -->
-                        <Border Background="#262B38" CornerRadius="4" Padding="6,2">
+                        <Border Background="#290E2D" BorderBrush="#6B3178" BorderThickness="1" CornerRadius="4" Padding="6,2">
                             <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
                                 <Image Source="{Binding CardBackImage}"
                                        IsVisible="{Binding HasCardBackImage}"
@@ -106,98 +116,96 @@
                                 <TextBlock Text="{Binding OpponentHandCount, StringFormat='AI Hidden Hand: {0} cards'}"
                                            FontSize="11"
                                            FontWeight="SemiBold"
-                                           Foreground="#FFBE98"
+                                           Foreground="#FFD4A3"
                                            VerticalAlignment="Center" />
                             </StackPanel>
                         </Border>
                     </StackPanel>
                 </DockPanel>
 
-                <ScrollViewer HorizontalScrollBarVisibility="Auto"
-                              VerticalScrollBarVisibility="Disabled"
+                <ItemsControl x:Name="HandCardsControl"
+                              ItemsSource="{Binding PlayerHand}"
                               ClipToBounds="False">
-                    <ItemsControl ItemsSource="{Binding PlayerHand}" ClipToBounds="False">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <StackPanel Orientation="Horizontal" ClipToBounds="False" />
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="vm:CardViewModel">
-                                <Border Classes="EventCardFrame"
-                                        Classes.playable="{Binding IsPlayable}"
-                                        ToolTip.Tip="{Binding RulesText}">
-                                    <Grid>
-                                        <!-- Real Event Card Artwork -->
-                                        <Border IsVisible="{Binding HasCardImage}"
-                                                CornerRadius="5"
-                                                ClipToBounds="True">
-                                            <Image Source="{Binding CardImage}"
-                                                   Stretch="Uniform" />
-                                        </Border>
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom" ClipToBounds="False" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:CardViewModel">
+                            <Border Classes="EventCardFrame"
+                                    Classes.playable="{Binding IsPlayable}"
+                                    ToolTip.Tip="{Binding RulesText}">
+                                <Grid>
+                                    <!-- Real Event Card Artwork -->
+                                    <Border IsVisible="{Binding HasCardImage}"
+                                            CornerRadius="5"
+                                            ClipToBounds="True">
+                                        <Image Source="{Binding CardImage}"
+                                               Stretch="Uniform" />
+                                    </Border>
 
-                                        <!-- Graceful Text Fallback (when artwork file is missing) -->
-                                        <DockPanel IsVisible="{Binding ShowFallbackText}" Margin="6">
-                                            <StackPanel DockPanel.Dock="Top" Spacing="2">
-                                                <DockPanel>
-                                                    <TextBlock Text="{Binding Id}" FontSize="9.5" Foreground="#B8A47A" />
-                                                    <TextBlock Text="{Binding Era}" FontSize="9.5" Foreground="#98B5E8" HorizontalAlignment="Right" />
-                                                </DockPanel>
-                                                <TextBlock Text="{Binding Title}"
-                                                           FontWeight="Bold"
-                                                           FontSize="11.5"
-                                                           Foreground="#FFF3D9"
-                                                           TextTrimming="CharacterEllipsis" />
-                                                <StackPanel Orientation="Horizontal" Spacing="4">
-                                                    <TextBlock IsVisible="{Binding HasTileIcon}"
-                                                               Text="{Binding TileMatchIcon, StringFormat='[{0}]'}"
-                                                               FontSize="9.5"
-                                                               FontWeight="SemiBold"
-                                                               Foreground="#FFD77A" />
-                                                    <TextBlock IsVisible="{Binding HasBonus}"
-                                                               Text="{Binding BonusCondition, StringFormat='Bonus: {0}'}"
-                                                               FontSize="9"
-                                                               Foreground="#9CE6B0"
-                                                               TextTrimming="CharacterEllipsis" />
-                                                </StackPanel>
-                                            </StackPanel>
-                                            <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,4,0,0">
-                                                <TextBlock Text="{Binding RulesText}"
-                                                           TextWrapping="Wrap"
+                                    <!-- Graceful Text Fallback (when artwork file is missing) -->
+                                    <DockPanel IsVisible="{Binding ShowFallbackText}" Margin="6">
+                                        <StackPanel DockPanel.Dock="Top" Spacing="2">
+                                            <DockPanel>
+                                                <TextBlock Text="{Binding Id}" FontSize="9.5" Foreground="#C8B288" />
+                                                <TextBlock Text="{Binding Era}" FontSize="9.5" Foreground="#C9B3E6" HorizontalAlignment="Right" />
+                                            </DockPanel>
+                                            <TextBlock Text="{Binding Title}"
+                                                       FontWeight="Bold"
+                                                       FontSize="11.5"
+                                                       Foreground="#FFF3D9"
+                                                       TextTrimming="CharacterEllipsis" />
+                                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                                <TextBlock IsVisible="{Binding HasTileIcon}"
+                                                           Text="{Binding TileMatchIcon, StringFormat='[{0}]'}"
                                                            FontSize="9.5"
-                                                           Foreground="#DFD9CC" />
-                                            </ScrollViewer>
-                                        </DockPanel>
+                                                           FontWeight="SemiBold"
+                                                           Foreground="#FFD77A" />
+                                                <TextBlock IsVisible="{Binding HasBonus}"
+                                                           Text="{Binding BonusCondition, StringFormat='Bonus: {0}'}"
+                                                           FontSize="9"
+                                                           Foreground="#9CE6B0"
+                                                           TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                        <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,4,0,0">
+                                            <TextBlock Text="{Binding RulesText}"
+                                                       TextWrapping="Wrap"
+                                                       FontSize="9.5"
+                                                       Foreground="#ECE2F2" />
+                                        </ScrollViewer>
+                                    </DockPanel>
 
-                                        <!-- Playable Action Overlay Button -->
-                                        <Button IsVisible="{Binding IsPlayable}"
-                                                Content="{Binding PlayBadgeText}"
-                                                Command="{Binding PlayCommand}"
-                                                VerticalAlignment="Bottom"
-                                                HorizontalAlignment="Stretch"
-                                                HorizontalContentAlignment="Center"
-                                                Background="#E68C6D1F"
-                                                BorderBrush="#FFD700"
-                                                BorderThickness="1"
-                                                Foreground="#FFFFFF"
-                                                FontSize="10.5"
-                                                FontWeight="Bold"
-                                                Padding="4,3"
-                                                Margin="4,0,4,4"
-                                                CornerRadius="4"
-                                                Cursor="Hand" />
-                                    </Grid>
-                                </Border>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </ScrollViewer>
+                                    <!-- Playable Action Overlay Button -->
+                                    <Button IsVisible="{Binding IsPlayable}"
+                                            Content="{Binding PlayBadgeText}"
+                                            Command="{Binding PlayCommand}"
+                                            VerticalAlignment="Bottom"
+                                            HorizontalAlignment="Stretch"
+                                            HorizontalContentAlignment="Center"
+                                            Background="#E68C6D1F"
+                                            BorderBrush="#FFD700"
+                                            BorderThickness="1"
+                                            Foreground="#FFFFFF"
+                                            FontSize="10.5"
+                                            FontWeight="Bold"
+                                            Padding="4,3"
+                                            Margin="4,0,4,4"
+                                            CornerRadius="4"
+                                            Cursor="Hand" />
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
             </DockPanel>
 
             <!-- Middle: Compact Action & Combat Log -->
             <Border Grid.Column="1"
-                    Background="#11131B"
-                    BorderBrush="#2C3040"
+                    Background="#290E2D"
+                    BorderBrush="#6B3178"
                     BorderThickness="1"
                     CornerRadius="5"
                     Padding="7"
@@ -207,7 +215,7 @@
                                Text="ACTION &amp; COMBAT LOG"
                                FontSize="10.5"
                                FontWeight="Bold"
-                               Foreground="#9FA8BC"
+                               Foreground="#D8BC7E"
                                Margin="0,0,0,4" />
                     <ListBox ItemsSource="{Binding ActionLog}"
                              Background="Transparent"
@@ -215,7 +223,7 @@
                              FontSize="10.5">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
-                                <TextBlock Text="{Binding}" TextWrapping="Wrap" Foreground="#D4D8E2" FontSize="10.5" />
+                                <TextBlock Text="{Binding}" TextWrapping="Wrap" Foreground="#EFE6F5" FontSize="10.5" />
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
@@ -224,11 +232,11 @@
 
             <!-- Right: Turn Action Controls -->
             <StackPanel Grid.Column="2" Spacing="8" VerticalAlignment="Center">
-                <Border Background="#202430" BorderBrush="#3A4056" BorderThickness="1" CornerRadius="5" Padding="8">
+                <Border Background="#290E2D" BorderBrush="#6B3178" BorderThickness="1" CornerRadius="5" Padding="8">
                     <StackPanel Spacing="2">
-                        <TextBlock Text="{Binding Phase, StringFormat='Phase: {0}'}" FontSize="11" Foreground="#C8D0E0" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding Phase, StringFormat='Phase: {0}'}" FontSize="11" Foreground="#DEC9E8" TextTrimming="CharacterEllipsis" />
                         <TextBlock Text="{Binding ActivePlayer, StringFormat='Active: {0}'}" FontSize="12" FontWeight="Bold" Foreground="#FFE599" />
-                        <TextBlock Text="{Binding ActionRound, StringFormat='Action Round: {0} / 8'}" FontSize="11" Foreground="#A7B1C7" />
+                        <TextBlock Text="{Binding ActionRound, StringFormat='Action Round: {0} / 8'}" FontSize="11" Foreground="#C9B3D6" />
                     </StackPanel>
                 </Border>
 
@@ -237,7 +245,9 @@
                         IsEnabled="{Binding CanSkipEvent}"
                         HorizontalAlignment="Stretch"
                         HorizontalContentAlignment="Center"
-                        Background="#343A4D"
+                        Background="#542060"
+                        BorderBrush="#7D3E8C"
+                        BorderThickness="1"
                         Foreground="#FFFFFF"
                         FontWeight="SemiBold"
                         Padding="8,7"
@@ -249,6 +259,8 @@
                         HorizontalAlignment="Stretch"
                         HorizontalContentAlignment="Center"
                         Background="#9E2A2B"
+                        BorderBrush="#D9534F"
+                        BorderThickness="1"
                         Foreground="#FFFFFF"
                         FontWeight="Bold"
                         Padding="8,10"

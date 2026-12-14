@@ -9,20 +9,21 @@
         Width="1480" Height="920"
         MinWidth="1120" MinHeight="720"
         Title="Imperial Struggle — Avalonia Tabletop"
-        Background="#12141B"
+        Background="#290E2D"
         x:Class="ImperialStruggle.UI.Views.MainWindow">
 
     <Design.DataContext>
         <vm:MainWindowViewModel />
     </Design.DataContext>
 
-    <Grid RowDefinitions="Auto,*,230">
+    <Grid RowDefinitions="Auto,*,230" Background="#290E2D" ClipToBounds="False">
 
         <!-- Top Tabletop Setup & Status Header -->
         <Border Grid.Row="0"
-                Background="#1A1D27"
-                BorderBrush="#363B4E"
-                BorderThickness="0,0,0,1"
+                ZIndex="10"
+                Background="#401449"
+                BorderBrush="#6B3178"
+                BorderThickness="0,0,0,1.5"
                 Padding="12,7">
             <DockPanel>
                 <!-- Left: Game Setup Controls -->
@@ -33,17 +34,19 @@
                                Foreground="#E6C97F"
                                VerticalAlignment="Center"
                                Margin="0,0,8,0" />
-                    <TextBlock Text="Play:" VerticalAlignment="Center" FontSize="12" Foreground="#AAB3C6" />
+                    <TextBlock Text="Play:" VerticalAlignment="Center" FontSize="12" Foreground="#DEC9E8" />
                     <ComboBox ItemsSource="{Binding FactionOptions}"
                               SelectedItem="{Binding SelectedHumanFaction}"
                               Width="96" />
-                    <TextBlock Text="AI:" VerticalAlignment="Center" FontSize="12" Foreground="#AAB3C6" />
+                    <TextBlock Text="AI:" VerticalAlignment="Center" FontSize="12" Foreground="#DEC9E8" />
                     <ComboBox ItemsSource="{Binding DifficultyOptions}"
                               SelectedItem="{Binding SelectedDifficulty}"
                               Width="96" />
                     <Button Content="New Game"
                             Command="{Binding NewGameCommand}"
-                            Background="#315C9C"
+                            Background="#6B2778"
+                            BorderBrush="#C8A96B"
+                            BorderThickness="1"
                             Foreground="#FFFFFF"
                             FontWeight="SemiBold"
                             Padding="12,5"
@@ -54,6 +57,8 @@
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                     <Border IsVisible="{Binding IsAiThinking}"
                             Background="#9E6B15"
+                            BorderBrush="#FFD700"
+                            BorderThickness="1"
                             CornerRadius="12"
                             Padding="10,4">
                         <TextBlock Text="AI Thinking..."
@@ -62,15 +67,15 @@
                                    Foreground="#FFF8E0" />
                     </Border>
 
-                    <Border Background="#2A1D22" BorderBrush="#9C3842" BorderThickness="1" CornerRadius="4" Padding="8,4">
+                    <Border Background="#3B1528" BorderBrush="#C44556" BorderThickness="1" CornerRadius="4" Padding="8,4">
                         <TextBlock Text="{Binding BritainSummary}" FontSize="11.5" FontWeight="SemiBold" Foreground="#FFC7CD" />
                     </Border>
 
-                    <Border Background="#242736" BorderBrush="#D8BC7E" BorderThickness="1" CornerRadius="4" Padding="10,4">
+                    <Border Background="#290E2D" BorderBrush="#D8BC7E" BorderThickness="1.5" CornerRadius="4" Padding="10,4">
                         <TextBlock Text="{Binding VpSummary}" FontSize="12" FontWeight="Bold" Foreground="#FFE8A3" />
                     </Border>
 
-                    <Border Background="#1B253A" BorderBrush="#3E74C9" BorderThickness="1" CornerRadius="4" Padding="8,4">
+                    <Border Background="#1F1D47" BorderBrush="#4C84E0" BorderThickness="1" CornerRadius="4" Padding="8,4">
                         <TextBlock Text="{Binding FranceSummary}" FontSize="11.5" FontWeight="SemiBold" Foreground="#BDD8FF" />
                     </Border>
                 </StackPanel>
@@ -80,29 +85,29 @@
                            HorizontalAlignment="Center"
                            VerticalAlignment="Center"
                            FontSize="12"
-                           Foreground="#E8E1D3"
+                           Foreground="#F5EEDB"
                            TextTrimming="CharacterEllipsis"
                            Margin="16,0" />
             </DockPanel>
         </Border>
 
         <!-- Main 3-Pane Tabletop Body: Left Sidebar + Center Zoomable Board -->
-        <Grid Grid.Row="1" ColumnDefinitions="350,*">
-            <views:SidebarTrayView Grid.Column="0" />
-            <views:GameBoardView Grid.Column="1" />
+        <Grid Grid.Row="1" ColumnDefinitions="350,*" ZIndex="1">
+            <views:SidebarTrayView Grid.Column="0" ZIndex="2" />
+            <views:GameBoardView Grid.Column="1" ZIndex="1" />
         </Grid>
 
-        <!-- Bottom Pane: Player Hand & Turn Controls (higher ZIndex so hover-enlarged cards rise above the board) -->
-        <views:PlayerHandView Grid.Row="2" ZIndex="50" />
+        <!-- Bottom Pane: Player Hand & Turn Controls (higher ZIndex + unclipped so hovered cards float cleanly over map) -->
+        <views:PlayerHandView Grid.Row="2" ZIndex="50" ClipToBounds="False" />
 
         <!-- Modal Overlay: Discard / Removed Event Card Pile Viewer -->
         <Border Grid.RowSpan="3"
                 IsVisible="{Binding IsPileModalOpen}"
-                Background="#B80C0E14"
+                Background="#C8160619"
                 ZIndex="500">
             <Border Width="760"
                     MaxHeight="560"
-                    Background="#1D202B"
+                    Background="#401449"
                     BorderBrush="#C8A96B"
                     BorderThickness="2"
                     CornerRadius="8"
@@ -118,6 +123,10 @@
                                    VerticalAlignment="Center" />
                         <Button Content="Close"
                                 Command="{Binding ClosePileModalCommand}"
+                                Background="#5A2266"
+                                BorderBrush="#8A4899"
+                                BorderThickness="1"
+                                Foreground="#FFFFFF"
                                 HorizontalAlignment="Right"
                                 Padding="14,5"
                                 Cursor="Hand" />
@@ -134,8 +143,8 @@
                                 <DataTemplate x:DataType="vm:CardViewModel">
                                     <Border Width="170"
                                             Height="236"
-                                            Background="#26241E"
-                                            BorderBrush="#7A6845"
+                                            Background="#290E2D"
+                                            BorderBrush="#9E7D4E"
                                             BorderThickness="1.5"
                                             CornerRadius="6"
                                             Padding="3"
@@ -147,11 +156,11 @@
                                             </Border>
                                             <StackPanel IsVisible="{Binding ShowFallbackText}" Spacing="3" Margin="6">
                                                 <DockPanel>
-                                                    <TextBlock Text="{Binding Id}" FontSize="10" Foreground="#B5A178" />
-                                                    <TextBlock Text="{Binding Era}" FontSize="10" Foreground="#98B5E8" HorizontalAlignment="Right" />
+                                                    <TextBlock Text="{Binding Id}" FontSize="10" Foreground="#C8B288" />
+                                                    <TextBlock Text="{Binding Era}" FontSize="10" Foreground="#C9B3E6" HorizontalAlignment="Right" />
                                                 </DockPanel>
                                                 <TextBlock Text="{Binding Title}" FontWeight="Bold" FontSize="12" Foreground="#FFF2D6" />
-                                                <TextBlock Text="{Binding RulesText}" TextWrapping="Wrap" FontSize="10" Foreground="#DDD7CA" />
+                                                <TextBlock Text="{Binding RulesText}" TextWrapping="Wrap" FontSize="10" Foreground="#ECE2F2" />
                                             </StackPanel>
                                         </Grid>
                                     </Border>
