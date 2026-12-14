@@ -21,7 +21,8 @@
       "major_event": false,
       "allows_military_upgrade": false,
       "bonus_effects": [],
-      "image": "Investment_01.jpg"
+      "image": "Investment_01.jpg",
+      "image_file": "Assets/Tiles/INV_01.jpg"
     },
     {
       "id": "INV_02",
@@ -37,7 +38,8 @@
       "major_event": false,
       "allows_military_upgrade": false,
       "bonus_effects": [],
-      "image": "Investment_02.jpg"
+      "image": "Investment_02.jpg",
+      "image_file": "Assets/Tiles/INV_02.jpg"
     },
     {
       "id": "INV_03",
@@ -53,7 +55,8 @@
       "major_event": false,
       "allows_military_upgrade": false,
       "bonus_effects": [],
-      "image": "Investment_03.jpg"
+      "image": "Investment_03.jpg",
+      "image_file": "Assets/Tiles/INV_03.jpg"
     },
     {
       "id": "INV_04",
@@ -69,7 +72,8 @@
       "major_event": false,
       "allows_military_upgrade": false,
       "bonus_effects": [],
-      "image": "Investment_04.jpg"
+      "image": "Investment_04.jpg",
+      "image_file": "Assets/Tiles/INV_04.jpg"
     },
     {
       "id": "INV_05",
@@ -87,7 +91,8 @@
       "bonus_effects": [
         "Play Event Card"
       ],
-      "image": "Investment_05.jpg"
+      "image": "Investment_05.jpg",
+      "image_file": "Assets/Tiles/INV_05.jpg"
     },
     {
       "id": "INV_06",
@@ -105,7 +110,8 @@
       "bonus_effects": [
         "Play Event Card"
       ],
-      "image": "Investment_06.jpg"
+      "image": "Investment_06.jpg",
+      "image_file": "Assets/Tiles/INV_06.jpg"
     },
     {
       "id": "INV_07",
@@ -121,7 +127,8 @@
       "major_event": false,
       "allows_military_upgrade": false,
       "bonus_effects": [],
-      "image": "Investment_07.jpg"
+      "image": "Investment_07.jpg",
+      "image_file": "Assets/Tiles/INV_07.jpg"
     },
     {
       "id": "INV_08",
@@ -140,7 +147,8 @@
         "Play Event Card",
         "Military Upgrade"
       ],
-      "image": "Investment_08.jpg"
+      "image": "Investment_08.jpg",
+      "image_file": "Assets/Tiles/INV_08.jpg"
     },
     {
       "id": "INV_09",
@@ -159,7 +167,8 @@
         "Play Event Card",
         "Military Upgrade"
       ],
-      "image": "Investment_09.jpg"
+      "image": "Investment_09.jpg",
+      "image_file": "Assets/Tiles/INV_09.jpg"
     },
     {
       "id": "INV_10",
@@ -175,7 +184,8 @@
       "major_event": false,
       "allows_military_upgrade": false,
       "bonus_effects": [],
-      "image": "Investment_10.jpg"
+      "image": "Investment_10.jpg",
+      "image_file": "Assets/Tiles/INV_10.jpg"
     },
     {
       "id": "INV_11",
@@ -191,7 +201,8 @@
       "major_event": false,
       "allows_military_upgrade": false,
       "bonus_effects": [],
-      "image": "Investment_11.jpg"
+      "image": "Investment_11.jpg",
+      "image_file": "Assets/Tiles/INV_11.jpg"
     },
     {
       "id": "INV_12",
@@ -207,7 +218,8 @@
       "major_event": false,
       "allows_military_upgrade": false,
       "bonus_effects": [],
-      "image": "Investment_12.jpg"
+      "image": "Investment_12.jpg",
+      "image_file": "Assets/Tiles/INV_12.jpg"
     },
     {
       "id": "INV_13",
@@ -226,7 +238,8 @@
         "Play Event Card",
         "Military Upgrade"
       ],
-      "image": "Investment_13.jpg"
+      "image": "Investment_13.jpg",
+      "image_file": "Assets/Tiles/INV_13.jpg"
     },
     {
       "id": "INV_14",
@@ -245,7 +258,8 @@
         "Play Event Card"
       ],
       "image": "Investment_14.jpg",
-      "vassal_note": "Vassal entryName reads 'Econ 2/Dipl 2 + Event', but tile artwork Investment_14.jpg prints Economic 3 / Diplomacy 2 + Event."
+      "vassal_note": "Vassal entryName reads 'Econ 2/Dipl 2 + Event', but tile artwork Investment_14.jpg prints Economic 3 / Diplomacy 2 + Event.",
+      "image_file": "Assets/Tiles/INV_14.jpg"
     },
     {
       "id": "INV_15",
@@ -263,7 +277,8 @@
       "bonus_effects": [
         "Play Event Card"
       ],
-      "image": "Investment_15.jpg"
+      "image": "Investment_15.jpg",
+      "image_file": "Assets/Tiles/INV_15.jpg"
     },
     {
       "id": "INV_16",
@@ -282,7 +297,8 @@
         "Play Event Card",
         "Military Upgrade"
       ],
-      "image": "Investment_16.jpg"
+      "image": "Investment_16.jpg",
+      "image_file": "Assets/Tiles/INV_16.jpg"
     },
     {
       "id": "INV_17",
@@ -298,7 +314,8 @@
       "major_event": false,
       "allows_military_upgrade": false,
       "bonus_effects": [],
-      "image": "Investment_17.jpg"
+      "image": "Investment_17.jpg",
+      "image_file": "Assets/Tiles/INV_17.jpg"
     },
     {
       "id": "INV_18",
@@ -314,7 +331,8 @@
       "major_event": false,
       "allows_military_upgrade": false,
       "bonus_effects": [],
-      "image": "Investment_18.jpg"
+      "image": "Investment_18.jpg",
+      "image_file": "Assets/Tiles/INV_18.jpg"
     },
     {
       "id": "INV_19",
@@ -332,7 +350,8 @@
       "bonus_effects": [
         "Play Event Card"
       ],
-      "image": "Investment_19.jpg"
+      "image": "Investment_19.jpg",
+      "image_file": "Assets/Tiles/INV_19.jpg"
     },
     {
       "id": "INV_20",
@@ -348,7 +367,8 @@
       "major_event": false,
       "allows_military_upgrade": false,
       "bonus_effects": [],
-      "image": "Investment_20.jpg"
+      "image": "Investment_20.jpg",
+      "image_file": "Assets/Tiles/INV_20.jpg"
     },
     {
       "id": "INV_21",
@@ -364,7 +384,8 @@
       "major_event": false,
       "allows_military_upgrade": false,
       "bonus_effects": [],
-      "image": "Investment_21.jpg"
+      "image": "Investment_21.jpg",
+      "image_file": "Assets/Tiles/INV_21.jpg"
     },
     {
       "id": "INV_22",
@@ -382,7 +403,8 @@
       "bonus_effects": [
         "Play Event Card"
       ],
-      "image": "Investment_22.jpg"
+      "image": "Investment_22.jpg",
+      "image_file": "Assets/Tiles/INV_22.jpg"
     },
     {
       "id": "INV_23",
@@ -401,7 +423,8 @@
         "Play Event Card",
         "Military Upgrade"
       ],
-      "image": "Investment_23.jpg"
+      "image": "Investment_23.jpg",
+      "image_file": "Assets/Tiles/INV_23.jpg"
     },
     {
       "id": "INV_24",
@@ -420,7 +443,8 @@
         "Play Event Card",
         "Military Upgrade"
       ],
-      "image": "Investment_24.jpg"
+      "image": "Investment_24.jpg",
+      "image_file": "Assets/Tiles/INV_24.jpg"
     }
   ],
   "war_tiles": [
@@ -442,7 +466,8 @@
       "bonus_effects": [
         "Opponent unflags 1 Political or Market space in theater"
       ],
-      "image": "WarTile_Basic_BR--1Unflag(x3).png"
+      "image": "WarTile_Basic_BR--1Unflag(x3).png",
+      "image_file": "Assets/Tiles/War/WarTile_Basic_BR_1Unflag_x3.png"
     },
     {
       "id": "WT_BASIC_BR_02",
@@ -462,7 +487,8 @@
       "bonus_effects": [
         "Opponent unflags 1 Political or Market space in theater"
       ],
-      "image": "WarTile_Basic_BR--1Unflag(x3).png"
+      "image": "WarTile_Basic_BR--1Unflag(x3).png",
+      "image_file": "Assets/Tiles/War/WarTile_Basic_BR_1Unflag_x3.png"
     },
     {
       "id": "WT_BASIC_BR_03",
@@ -482,7 +508,8 @@
       "bonus_effects": [
         "Opponent unflags 1 Political or Market space in theater"
       ],
-      "image": "WarTile_Basic_BR--1Unflag(x3).png"
+      "image": "WarTile_Basic_BR--1Unflag(x3).png",
+      "image_file": "Assets/Tiles/War/WarTile_Basic_BR_1Unflag_x3.png"
     },
     {
       "id": "WT_BASIC_BR_04",
@@ -500,7 +527,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_Basic_BR-+1(x4).png"
+      "image": "WarTile_Basic_BR-+1(x4).png",
+      "image_file": "Assets/Tiles/War/WarTile_Basic_BR_1_x4.png"
     },
     {
       "id": "WT_BASIC_BR_05",
@@ -518,7 +546,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_Basic_BR-+1(x4).png"
+      "image": "WarTile_Basic_BR-+1(x4).png",
+      "image_file": "Assets/Tiles/War/WarTile_Basic_BR_1_x4.png"
     },
     {
       "id": "WT_BASIC_BR_06",
@@ -536,7 +565,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_Basic_BR-+1(x4).png"
+      "image": "WarTile_Basic_BR-+1(x4).png",
+      "image_file": "Assets/Tiles/War/WarTile_Basic_BR_1_x4.png"
     },
     {
       "id": "WT_BASIC_BR_07",
@@ -554,7 +584,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_Basic_BR-+1(x4).png"
+      "image": "WarTile_Basic_BR-+1(x4).png",
+      "image_file": "Assets/Tiles/War/WarTile_Basic_BR_1_x4.png"
     },
     {
       "id": "WT_BASIC_BR_08",
@@ -572,7 +603,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_Basic_BR-+2(x3).png"
+      "image": "WarTile_Basic_BR-+2(x3).png",
+      "image_file": "Assets/Tiles/War/WarTile_Basic_BR_2_x3.png"
     },
     {
       "id": "WT_BASIC_BR_09",
@@ -590,7 +622,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_Basic_BR-+2(x3).png"
+      "image": "WarTile_Basic_BR-+2(x3).png",
+      "image_file": "Assets/Tiles/War/WarTile_Basic_BR_2_x3.png"
     },
     {
       "id": "WT_BASIC_BR_10",
@@ -608,7 +641,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_Basic_BR-+2(x3).png"
+      "image": "WarTile_Basic_BR-+2(x3).png",
+      "image_file": "Assets/Tiles/War/WarTile_Basic_BR_2_x3.png"
     },
     {
       "id": "WT_BASIC_BR_11",
@@ -628,7 +662,8 @@
       "bonus_effects": [
         "Damage opponent Fort or return opponent Squadron to Navy Box"
       ],
-      "image": "WarTile_Basic_BR-0+FortFleet(x2).png"
+      "image": "WarTile_Basic_BR-0+FortFleet(x2).png",
+      "image_file": "Assets/Tiles/War/WarTile_Basic_BR_0_FortFleet_x2.png"
     },
     {
       "id": "WT_BASIC_BR_12",
@@ -648,7 +683,8 @@
       "bonus_effects": [
         "Damage opponent Fort or return opponent Squadron to Navy Box"
       ],
-      "image": "WarTile_Basic_BR-0+FortFleet(x2).png"
+      "image": "WarTile_Basic_BR-0+FortFleet(x2).png",
+      "image_file": "Assets/Tiles/War/WarTile_Basic_BR_0_FortFleet_x2.png"
     },
     {
       "id": "WT_BASIC_BR_13",
@@ -668,7 +704,8 @@
       "bonus_effects": [
         "Opponent takes +1 Debt"
       ],
-      "image": "WarTile_Basic_BR-0+Debt(x4).png"
+      "image": "WarTile_Basic_BR-0+Debt(x4).png",
+      "image_file": "Assets/Tiles/War/WarTile_Basic_BR_0_Debt_x4.png"
     },
     {
       "id": "WT_BASIC_BR_14",
@@ -688,7 +725,8 @@
       "bonus_effects": [
         "Opponent takes +1 Debt"
       ],
-      "image": "WarTile_Basic_BR-0+Debt(x4).png"
+      "image": "WarTile_Basic_BR-0+Debt(x4).png",
+      "image_file": "Assets/Tiles/War/WarTile_Basic_BR_0_Debt_x4.png"
     },
     {
       "id": "WT_BASIC_BR_15",
@@ -708,7 +746,8 @@
       "bonus_effects": [
         "Opponent takes +1 Debt"
       ],
-      "image": "WarTile_Basic_BR-0+Debt(x4).png"
+      "image": "WarTile_Basic_BR-0+Debt(x4).png",
+      "image_file": "Assets/Tiles/War/WarTile_Basic_BR_0_Debt_x4.png"
     },
     {
       "id": "WT_BASIC_BR_16",
@@ -728,7 +767,8 @@
       "bonus_effects": [
         "Opponent takes +1 Debt"
       ],
-      "image": "WarTile_Basic_BR-0+Debt(x4).png"
+      "image": "WarTile_Basic_BR-0+Debt(x4).png",
+      "image_file": "Assets/Tiles/War/WarTile_Basic_BR_0_Debt_x4.png"
     },
     {
       "id": "WT_BASIC_FR_01",
@@ -748,7 +788,8 @@
       "bonus_effects": [
         "Opponent unflags 1 Political or Market space in theater"
       ],
-      "image": "WarTile_Basic_FR--1Unflag(x3).png"
+      "image": "WarTile_Basic_FR--1Unflag(x3).png",
+      "image_file": "Assets/Tiles/War/WarTile_Basic_FR_1Unflag_x3.png"
     },
     {
       "id": "WT_BASIC_FR_02",
@@ -768,7 +809,8 @@
       "bonus_effects": [
         "Opponent unflags 1 Political or Market space in theater"
       ],
-      "image": "WarTile_Basic_FR--1Unflag(x3).png"
+      "image": "WarTile_Basic_FR--1Unflag(x3).png",
+      "image_file": "Assets/Tiles/War/WarTile_Basic_FR_1Unflag_x3.png"
     },
     {
       "id": "WT_BASIC_FR_03",
@@ -788,7 +830,8 @@
       "bonus_effects": [
         "Opponent unflags 1 Political or Market space in theater"
       ],
-      "image": "WarTile_Basic_FR--1Unflag(x3).png"
+      "image": "WarTile_Basic_FR--1Unflag(x3).png",
+      "image_file": "Assets/Tiles/War/WarTile_Basic_FR_1Unflag_x3.png"
     },
     {
       "id": "WT_BASIC_FR_04",
@@ -806,7 +849,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_Basic_FR-+1(x4).png"
+      "image": "WarTile_Basic_FR-+1(x4).png",
+      "image_file": "Assets/Tiles/War/WarTile_Basic_FR_1_x4.png"
     },
     {
       "id": "WT_BASIC_FR_05",
@@ -824,7 +868,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_Basic_FR-+1(x4).png"
+      "image": "WarTile_Basic_FR-+1(x4).png",
+      "image_file": "Assets/Tiles/War/WarTile_Basic_FR_1_x4.png"
     },
     {
       "id": "WT_BASIC_FR_06",
@@ -842,7 +887,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_Basic_FR-+1(x4).png"
+      "image": "WarTile_Basic_FR-+1(x4).png",
+      "image_file": "Assets/Tiles/War/WarTile_Basic_FR_1_x4.png"
     },
     {
       "id": "WT_BASIC_FR_07",
@@ -860,7 +906,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_Basic_FR-+1(x4).png"
+      "image": "WarTile_Basic_FR-+1(x4).png",
+      "image_file": "Assets/Tiles/War/WarTile_Basic_FR_1_x4.png"
     },
     {
       "id": "WT_BASIC_FR_08",
@@ -878,7 +925,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_Basic_FR-+2(x3).png"
+      "image": "WarTile_Basic_FR-+2(x3).png",
+      "image_file": "Assets/Tiles/War/WarTile_Basic_FR_2_x3.png"
     },
     {
       "id": "WT_BASIC_FR_09",
@@ -896,7 +944,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_Basic_FR-+2(x3).png"
+      "image": "WarTile_Basic_FR-+2(x3).png",
+      "image_file": "Assets/Tiles/War/WarTile_Basic_FR_2_x3.png"
     },
     {
       "id": "WT_BASIC_FR_10",
@@ -914,7 +963,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_Basic_FR-+2(x3).png"
+      "image": "WarTile_Basic_FR-+2(x3).png",
+      "image_file": "Assets/Tiles/War/WarTile_Basic_FR_2_x3.png"
     },
     {
       "id": "WT_BASIC_FR_11",
@@ -934,7 +984,8 @@
       "bonus_effects": [
         "Damage opponent Fort or return opponent Squadron to Navy Box"
       ],
-      "image": "WarTile_Basic_FR-0+FortFleet(x2).png"
+      "image": "WarTile_Basic_FR-0+FortFleet(x2).png",
+      "image_file": "Assets/Tiles/War/WarTile_Basic_FR_0_FortFleet_x2.png"
     },
     {
       "id": "WT_BASIC_FR_12",
@@ -954,7 +1005,8 @@
       "bonus_effects": [
         "Damage opponent Fort or return opponent Squadron to Navy Box"
       ],
-      "image": "WarTile_Basic_FR-0+FortFleet(x2).png"
+      "image": "WarTile_Basic_FR-0+FortFleet(x2).png",
+      "image_file": "Assets/Tiles/War/WarTile_Basic_FR_0_FortFleet_x2.png"
     },
     {
       "id": "WT_BASIC_FR_13",
@@ -974,7 +1026,8 @@
       "bonus_effects": [
         "Opponent takes +1 Debt"
       ],
-      "image": "WarTile_Basic_FR-0+Debt(x4).png"
+      "image": "WarTile_Basic_FR-0+Debt(x4).png",
+      "image_file": "Assets/Tiles/War/WarTile_Basic_FR_0_Debt_x4.png"
     },
     {
       "id": "WT_BASIC_FR_14",
@@ -994,7 +1047,8 @@
       "bonus_effects": [
         "Opponent takes +1 Debt"
       ],
-      "image": "WarTile_Basic_FR-0+Debt(x4).png"
+      "image": "WarTile_Basic_FR-0+Debt(x4).png",
+      "image_file": "Assets/Tiles/War/WarTile_Basic_FR_0_Debt_x4.png"
     },
     {
       "id": "WT_BASIC_FR_15",
@@ -1014,7 +1068,8 @@
       "bonus_effects": [
         "Opponent takes +1 Debt"
       ],
-      "image": "WarTile_Basic_FR-0+Debt(x4).png"
+      "image": "WarTile_Basic_FR-0+Debt(x4).png",
+      "image_file": "Assets/Tiles/War/WarTile_Basic_FR_0_Debt_x4.png"
     },
     {
       "id": "WT_BASIC_FR_16",
@@ -1034,7 +1089,8 @@
       "bonus_effects": [
         "Opponent takes +1 Debt"
       ],
-      "image": "WarTile_Basic_FR-0+Debt(x4).png"
+      "image": "WarTile_Basic_FR-0+Debt(x4).png",
+      "image_file": "Assets/Tiles/War/WarTile_Basic_FR_0_Debt_x4.png"
     },
     {
       "id": "WT_WSS_BR_01",
@@ -1052,7 +1108,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_WSS_BR-Bonus-UnitedParliament.png"
+      "image": "WarTile_WSS_BR-Bonus-UnitedParliament.png",
+      "image_file": "Assets/Tiles/War/WarTile_WSS_BR_Bonus_UnitedParliament.png"
     },
     {
       "id": "WT_WSS_BR_02",
@@ -1070,7 +1127,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_WSS_BR-Bonus-SavoyDefects.png"
+      "image": "WarTile_WSS_BR-Bonus-SavoyDefects.png",
+      "image_file": "Assets/Tiles/War/WarTile_WSS_BR_Bonus_SavoyDefects.png"
     },
     {
       "id": "WT_WSS_BR_03",
@@ -1088,7 +1146,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_WSS_BR-Bonus-Rooke.png"
+      "image": "WarTile_WSS_BR-Bonus-Rooke.png",
+      "image_file": "Assets/Tiles/War/WarTile_WSS_BR_Bonus_Rooke.png"
     },
     {
       "id": "WT_WSS_BR_04",
@@ -1108,7 +1167,8 @@
       "bonus_effects": [
         "Opponent takes +1 Debt"
       ],
-      "image": "WarTile_WSS_BR-Bonus-PrizeHunting.png"
+      "image": "WarTile_WSS_BR-Bonus-PrizeHunting.png",
+      "image_file": "Assets/Tiles/War/WarTile_WSS_BR_Bonus_PrizeHunting.png"
     },
     {
       "id": "WT_WSS_BR_05",
@@ -1126,7 +1186,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_WSS_BR-Bonus-PrinceEugene.png"
+      "image": "WarTile_WSS_BR-Bonus-PrinceEugene.png",
+      "image_file": "Assets/Tiles/War/WarTile_WSS_BR_Bonus_PrinceEugene.png"
     },
     {
       "id": "WT_WSS_BR_06",
@@ -1144,7 +1205,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_WSS_BR-Bonus-Marlborough.png"
+      "image": "WarTile_WSS_BR-Bonus-Marlborough.png",
+      "image_file": "Assets/Tiles/War/WarTile_WSS_BR_Bonus_Marlborough.png"
     },
     {
       "id": "WT_WSS_BR_07",
@@ -1164,7 +1226,8 @@
       "bonus_effects": [
         "Damage opponent Fort or return opponent Squadron to Navy Box"
       ],
-      "image": "WarTile_WSS_BR-Bonus-LouisWilliam.png"
+      "image": "WarTile_WSS_BR-Bonus-LouisWilliam.png",
+      "image_file": "Assets/Tiles/War/WarTile_WSS_BR_Bonus_LouisWilliam.png"
     },
     {
       "id": "WT_WSS_BR_08",
@@ -1184,7 +1247,8 @@
       "bonus_effects": [
         "Damage opponent Fort or return opponent Squadron to Navy Box"
       ],
-      "image": "WarTile_WSS_BR-Bonus-Leopold.png"
+      "image": "WarTile_WSS_BR-Bonus-Leopold.png",
+      "image_file": "Assets/Tiles/War/WarTile_WSS_BR_Bonus_Leopold.png"
     },
     {
       "id": "WT_WSS_BR_09",
@@ -1204,7 +1268,8 @@
       "bonus_effects": [
         "Opponent takes +1 Debt"
       ],
-      "image": "WarTile_WSS_BR-Bonus-HuguenotRebels.png"
+      "image": "WarTile_WSS_BR-Bonus-HuguenotRebels.png",
+      "image_file": "Assets/Tiles/War/WarTile_WSS_BR_Bonus_HuguenotRebels.png"
     },
     {
       "id": "WT_WSS_BR_10",
@@ -1222,7 +1287,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_WSS_BR-Bonus-Galway.png"
+      "image": "WarTile_WSS_BR-Bonus-Galway.png",
+      "image_file": "Assets/Tiles/War/WarTile_WSS_BR_Bonus_Galway.png"
     },
     {
       "id": "WT_WSS_BR_11",
@@ -1240,7 +1306,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_WSS_BR-Bonus-FootGuards.png"
+      "image": "WarTile_WSS_BR-Bonus-FootGuards.png",
+      "image_file": "Assets/Tiles/War/WarTile_WSS_BR_Bonus_FootGuards.png"
     },
     {
       "id": "WT_WSS_BR_12",
@@ -1258,7 +1325,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_WSS_BR-Bonus-Church.png"
+      "image": "WarTile_WSS_BR-Bonus-Church.png",
+      "image_file": "Assets/Tiles/War/WarTile_WSS_BR_Bonus_Church.png"
     },
     {
       "id": "WT_WSS_FR_01",
@@ -1276,7 +1344,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_WSS_FR-Bonus-Vendome.png"
+      "image": "WarTile_WSS_FR-Bonus-Vendome.png",
+      "image_file": "Assets/Tiles/War/WarTile_WSS_FR_Bonus_Vendome.png"
     },
     {
       "id": "WT_WSS_FR_02",
@@ -1296,7 +1365,8 @@
       "bonus_effects": [
         "Damage opponent Fort or return opponent Squadron to Navy Box"
       ],
-      "image": "WarTile_WSS_FR-Bonus-UltimaRatioRegum.png"
+      "image": "WarTile_WSS_FR-Bonus-UltimaRatioRegum.png",
+      "image_file": "Assets/Tiles/War/WarTile_WSS_FR_Bonus_UltimaRatioRegum.png"
     },
     {
       "id": "WT_WSS_FR_03",
@@ -1314,7 +1384,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_WSS_FR-Bonus-Musketeers.png"
+      "image": "WarTile_WSS_FR-Bonus-Musketeers.png",
+      "image_file": "Assets/Tiles/War/WarTile_WSS_FR_Bonus_Musketeers.png"
     },
     {
       "id": "WT_WSS_FR_04",
@@ -1332,7 +1403,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_WSS_FR-Bonus-MaisonDuRoi.png"
+      "image": "WarTile_WSS_FR-Bonus-MaisonDuRoi.png",
+      "image_file": "Assets/Tiles/War/WarTile_WSS_FR_Bonus_MaisonDuRoi.png"
     },
     {
       "id": "WT_WSS_FR_05",
@@ -1350,7 +1422,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_WSS_FR-Bonus-DeVillars.png"
+      "image": "WarTile_WSS_FR-Bonus-DeVillars.png",
+      "image_file": "Assets/Tiles/War/WarTile_WSS_FR_Bonus_DeVillars.png"
     },
     {
       "id": "WT_WSS_FR_06",
@@ -1370,7 +1443,8 @@
       "bonus_effects": [
         "Opponent takes +1 Debt"
       ],
-      "image": "WarTile_WSS_FR-Bonus-DeTesse.png"
+      "image": "WarTile_WSS_FR-Bonus-DeTesse.png",
+      "image_file": "Assets/Tiles/War/WarTile_WSS_FR_Bonus_DeTesse.png"
     },
     {
       "id": "WT_WSS_FR_07",
@@ -1388,7 +1462,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_WSS_FR-Bonus-D'Estrees.png"
+      "image": "WarTile_WSS_FR-Bonus-D'Estrees.png",
+      "image_file": "Assets/Tiles/War/WarTile_WSS_FR_Bonus_D_Estrees.png"
     },
     {
       "id": "WT_WSS_FR_08",
@@ -1406,7 +1481,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_WSS_FR-Bonus-D'Artagnan.png"
+      "image": "WarTile_WSS_FR-Bonus-D'Artagnan.png",
+      "image_file": "Assets/Tiles/War/WarTile_WSS_FR_Bonus_D_Artagnan.png"
     },
     {
       "id": "WT_WSS_FR_09",
@@ -1426,7 +1502,8 @@
       "bonus_effects": [
         "Damage opponent Fort or return opponent Squadron to Navy Box"
       ],
-      "image": "WarTile_WSS_FR-Bonus-CrackTroops.png"
+      "image": "WarTile_WSS_FR-Bonus-CrackTroops.png",
+      "image_file": "Assets/Tiles/War/WarTile_WSS_FR_Bonus_CrackTroops.png"
     },
     {
       "id": "WT_WSS_FR_10",
@@ -1444,7 +1521,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_WSS_FR-Bonus-CadizRelieved.png"
+      "image": "WarTile_WSS_FR-Bonus-CadizRelieved.png",
+      "image_file": "Assets/Tiles/War/WarTile_WSS_FR_Bonus_CadizRelieved.png"
     },
     {
       "id": "WT_WSS_FR_11",
@@ -1464,7 +1542,8 @@
       "bonus_effects": [
         "Opponent takes +1 Debt"
       ],
-      "image": "WarTile_WSS_FR-Bonus-Boufflers.png"
+      "image": "WarTile_WSS_FR-Bonus-Boufflers.png",
+      "image_file": "Assets/Tiles/War/WarTile_WSS_FR_Bonus_Boufflers.png"
     },
     {
       "id": "WT_WSS_FR_12",
@@ -1482,7 +1561,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_WSS_FR-Bonus-Berwick.png"
+      "image": "WarTile_WSS_FR-Bonus-Berwick.png",
+      "image_file": "Assets/Tiles/War/WarTile_WSS_FR_Bonus_Berwick.png"
     },
     {
       "id": "WT_WAS_BR_01",
@@ -1500,7 +1580,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_WAS_BR-Bonus-Warren.png"
+      "image": "WarTile_WAS_BR-Bonus-Warren.png",
+      "image_file": "Assets/Tiles/War/WarTile_WAS_BR_Bonus_Warren.png"
     },
     {
       "id": "WT_WAS_BR_02",
@@ -1518,7 +1599,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_WAS_BR-Bonus-TreatyOfWarsaw.png"
+      "image": "WarTile_WAS_BR-Bonus-TreatyOfWarsaw.png",
+      "image_file": "Assets/Tiles/War/WarTile_WAS_BR_Bonus_TreatyOfWarsaw.png"
     },
     {
       "id": "WT_WAS_BR_03",
@@ -1536,7 +1618,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_WAS_BR-Bonus-Stair.png"
+      "image": "WarTile_WAS_BR-Bonus-Stair.png",
+      "image_file": "Assets/Tiles/War/WarTile_WAS_BR_Bonus_Stair.png"
     },
     {
       "id": "WT_WAS_BR_04",
@@ -1556,7 +1639,8 @@
       "bonus_effects": [
         "Damage opponent Fort or return opponent Squadron to Navy Box"
       ],
-      "image": "WarTile_WAS_BR-Bonus-Seckendorff.png"
+      "image": "WarTile_WAS_BR-Bonus-Seckendorff.png",
+      "image_file": "Assets/Tiles/War/WarTile_WAS_BR_Bonus_Seckendorff.png"
     },
     {
       "id": "WT_WAS_BR_05",
@@ -1576,7 +1660,8 @@
       "bonus_effects": [
         "Damage opponent Fort or return opponent Squadron to Navy Box"
       ],
-      "image": "WarTile_WAS_BR-Bonus-Lawrence.png"
+      "image": "WarTile_WAS_BR-Bonus-Lawrence.png",
+      "image_file": "Assets/Tiles/War/WarTile_WAS_BR_Bonus_Lawrence.png"
     },
     {
       "id": "WT_WAS_BR_06",
@@ -1594,7 +1679,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_WAS_BR-Bonus-KingGeorge2.png"
+      "image": "WarTile_WAS_BR-Bonus-KingGeorge2.png",
+      "image_file": "Assets/Tiles/War/WarTile_WAS_BR_Bonus_KingGeorge2.png"
     },
     {
       "id": "WT_WAS_BR_07",
@@ -1614,7 +1700,8 @@
       "bonus_effects": [
         "Opponent takes +1 Debt"
       ],
-      "image": "WarTile_WAS_BR-Bonus-HungarianEnthusiasm.png"
+      "image": "WarTile_WAS_BR-Bonus-HungarianEnthusiasm.png",
+      "image_file": "Assets/Tiles/War/WarTile_WAS_BR_Bonus_HungarianEnthusiasm.png"
     },
     {
       "id": "WT_WAS_BR_08",
@@ -1632,7 +1719,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_WAS_BR-Bonus-FrancoisDeBussy.png"
+      "image": "WarTile_WAS_BR-Bonus-FrancoisDeBussy.png",
+      "image_file": "Assets/Tiles/War/WarTile_WAS_BR_Bonus_FrancoisDeBussy.png"
     },
     {
       "id": "WT_WAS_BR_09",
@@ -1650,7 +1738,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_WAS_BR-Bonus-DeLorraine.png"
+      "image": "WarTile_WAS_BR-Bonus-DeLorraine.png",
+      "image_file": "Assets/Tiles/War/WarTile_WAS_BR_Bonus_DeLorraine.png"
     },
     {
       "id": "WT_WAS_BR_10",
@@ -1668,7 +1757,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_WAS_BR-Bonus-Clive.png"
+      "image": "WarTile_WAS_BR-Bonus-Clive.png",
+      "image_file": "Assets/Tiles/War/WarTile_WAS_BR_Bonus_Clive.png"
     },
     {
       "id": "WT_WAS_BR_11",
@@ -1688,7 +1778,8 @@
       "bonus_effects": [
         "Opponent takes +1 Debt"
       ],
-      "image": "WarTile_WAS_BR-Bonus-ChaosInBavaria.png"
+      "image": "WarTile_WAS_BR-Bonus-ChaosInBavaria.png",
+      "image_file": "Assets/Tiles/War/WarTile_WAS_BR_Bonus_ChaosInBavaria.png"
     },
     {
       "id": "WT_WAS_BR_12",
@@ -1706,7 +1797,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_WAS_BR-Bonus-Boscawen.png"
+      "image": "WarTile_WAS_BR-Bonus-Boscawen.png",
+      "image_file": "Assets/Tiles/War/WarTile_WAS_BR_Bonus_Boscawen.png"
     },
     {
       "id": "WT_WAS_FR_01",
@@ -1726,7 +1818,8 @@
       "bonus_effects": [
         "Damage opponent Fort or return opponent Squadron to Navy Box"
       ],
-      "image": "WarTile_WAS_FR-Bonus-VonSchwerin.png"
+      "image": "WarTile_WAS_FR-Bonus-VonSchwerin.png",
+      "image_file": "Assets/Tiles/War/WarTile_WAS_FR_Bonus_VonSchwerin.png"
     },
     {
       "id": "WT_WAS_FR_02",
@@ -1744,7 +1837,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_WAS_FR-Bonus-Saxe.png"
+      "image": "WarTile_WAS_FR-Bonus-Saxe.png",
+      "image_file": "Assets/Tiles/War/WarTile_WAS_FR_Bonus_Saxe.png"
     },
     {
       "id": "WT_WAS_FR_03",
@@ -1762,7 +1856,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_WAS_FR-Bonus-OSullivan.png"
+      "image": "WarTile_WAS_FR-Bonus-OSullivan.png",
+      "image_file": "Assets/Tiles/War/WarTile_WAS_FR_Bonus_OSullivan.png"
     },
     {
       "id": "WT_WAS_FR_04",
@@ -1782,7 +1877,8 @@
       "bonus_effects": [
         "Opponent takes +1 Debt"
       ],
-      "image": "WarTile_WAS_FR-Bonus-Nizam'sFavor.png"
+      "image": "WarTile_WAS_FR-Bonus-Nizam'sFavor.png",
+      "image_file": "Assets/Tiles/War/WarTile_WAS_FR_Bonus_Nizam_sFavor.png"
     },
     {
       "id": "WT_WAS_FR_05",
@@ -1800,7 +1896,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_WAS_FR-Bonus-Murray.png"
+      "image": "WarTile_WAS_FR-Bonus-Murray.png",
+      "image_file": "Assets/Tiles/War/WarTile_WAS_FR_Bonus_Murray.png"
     },
     {
       "id": "WT_WAS_FR_06",
@@ -1820,7 +1917,8 @@
       "bonus_effects": [
         "Damage opponent Fort or return opponent Squadron to Navy Box"
       ],
-      "image": "WarTile_WAS_FR-Bonus-Lowendal.png"
+      "image": "WarTile_WAS_FR-Bonus-Lowendal.png",
+      "image_file": "Assets/Tiles/War/WarTile_WAS_FR_Bonus_Lowendal.png"
     },
     {
       "id": "WT_WAS_FR_07",
@@ -1838,7 +1936,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_WAS_FR-Bonus-Frederick.png"
+      "image": "WarTile_WAS_FR-Bonus-Frederick.png",
+      "image_file": "Assets/Tiles/War/WarTile_WAS_FR_Bonus_Frederick.png"
     },
     {
       "id": "WT_WAS_FR_08",
@@ -1856,7 +1955,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_WAS_FR-Bonus-DeLaBourdonnais.png"
+      "image": "WarTile_WAS_FR-Bonus-DeLaBourdonnais.png",
+      "image_file": "Assets/Tiles/War/WarTile_WAS_FR_Bonus_DeLaBourdonnais.png"
     },
     {
       "id": "WT_WAS_FR_09",
@@ -1876,7 +1976,8 @@
       "bonus_effects": [
         "Opponent takes +1 Debt"
       ],
-      "image": "WarTile_WAS_FR-Bonus-DeCoigny.png"
+      "image": "WarTile_WAS_FR-Bonus-DeCoigny.png",
+      "image_file": "Assets/Tiles/War/WarTile_WAS_FR_Bonus_DeCoigny.png"
     },
     {
       "id": "WT_WAS_FR_10",
@@ -1894,7 +1995,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_WAS_FR-Bonus-Contades.png"
+      "image": "WarTile_WAS_FR-Bonus-Contades.png",
+      "image_file": "Assets/Tiles/War/WarTile_WAS_FR_Bonus_Contades.png"
     },
     {
       "id": "WT_WAS_FR_11",
@@ -1912,7 +2014,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_WAS_FR-Bonus-Castries.png"
+      "image": "WarTile_WAS_FR-Bonus-Castries.png",
+      "image_file": "Assets/Tiles/War/WarTile_WAS_FR_Bonus_Castries.png"
     },
     {
       "id": "WT_WAS_FR_12",
@@ -1930,7 +2033,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_WAS_FR-Bonus-BonnyPrinceCharlie.png"
+      "image": "WarTile_WAS_FR-Bonus-BonnyPrinceCharlie.png",
+      "image_file": "Assets/Tiles/War/WarTile_WAS_FR_Bonus_BonnyPrinceCharlie.png"
     },
     {
       "id": "WT_7YW_BR_01",
@@ -1948,7 +2052,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_7YW_BR-Bonus-Wolfe.png"
+      "image": "WarTile_7YW_BR-Bonus-Wolfe.png",
+      "image_file": "Assets/Tiles/War/WarTile_7YW_BR_Bonus_Wolfe.png"
     },
     {
       "id": "WT_7YW_BR_02",
@@ -1966,7 +2071,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_7YW_BR-Bonus-SepoyVeterans.png"
+      "image": "WarTile_7YW_BR-Bonus-SepoyVeterans.png",
+      "image_file": "Assets/Tiles/War/WarTile_7YW_BR_Bonus_SepoyVeterans.png"
     },
     {
       "id": "WT_7YW_BR_03",
@@ -1984,7 +2090,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_7YW_BR-Bonus-OldFritz.png"
+      "image": "WarTile_7YW_BR-Bonus-OldFritz.png",
+      "image_file": "Assets/Tiles/War/WarTile_7YW_BR_Bonus_OldFritz.png"
     },
     {
       "id": "WT_7YW_BR_04",
@@ -2002,7 +2109,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_7YW_BR-Bonus-MortaLaBestia.png"
+      "image": "WarTile_7YW_BR-Bonus-MortaLaBestia.png",
+      "image_file": "Assets/Tiles/War/WarTile_7YW_BR_Bonus_MortaLaBestia.png"
     },
     {
       "id": "WT_7YW_BR_05",
@@ -2022,7 +2130,8 @@
       "bonus_effects": [
         "Damage opponent Fort or return opponent Squadron to Navy Box"
       ],
-      "image": "WarTile_7YW_BR-Bonus-Monkton.png"
+      "image": "WarTile_7YW_BR-Bonus-Monkton.png",
+      "image_file": "Assets/Tiles/War/WarTile_7YW_BR_Bonus_Monkton.png"
     },
     {
       "id": "WT_7YW_BR_06",
@@ -2042,7 +2151,8 @@
       "bonus_effects": [
         "Opponent takes +1 Debt"
       ],
-      "image": "WarTile_7YW_BR-Bonus-Johnson.png"
+      "image": "WarTile_7YW_BR-Bonus-Johnson.png",
+      "image_file": "Assets/Tiles/War/WarTile_7YW_BR_Bonus_Johnson.png"
     },
     {
       "id": "WT_7YW_BR_07",
@@ -2060,7 +2170,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_7YW_BR-Bonus-Granby.png"
+      "image": "WarTile_7YW_BR-Bonus-Granby.png",
+      "image_file": "Assets/Tiles/War/WarTile_7YW_BR_Bonus_Granby.png"
     },
     {
       "id": "WT_7YW_BR_08",
@@ -2080,7 +2191,8 @@
       "bonus_effects": [
         "Opponent takes +1 Debt"
       ],
-      "image": "WarTile_7YW_BR-Bonus-DamnedAudacity.png"
+      "image": "WarTile_7YW_BR-Bonus-DamnedAudacity.png",
+      "image_file": "Assets/Tiles/War/WarTile_7YW_BR_Bonus_DamnedAudacity.png"
     },
     {
       "id": "WT_7YW_BR_09",
@@ -2098,7 +2210,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_7YW_BR-Bonus-Coote.png"
+      "image": "WarTile_7YW_BR-Bonus-Coote.png",
+      "image_file": "Assets/Tiles/War/WarTile_7YW_BR_Bonus_Coote.png"
     },
     {
       "id": "WT_7YW_BR_10",
@@ -2116,7 +2229,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_7YW_BR-Bonus-Clive.png"
+      "image": "WarTile_7YW_BR-Bonus-Clive.png",
+      "image_file": "Assets/Tiles/War/WarTile_7YW_BR_Bonus_Clive.png"
     },
     {
       "id": "WT_7YW_BR_11",
@@ -2136,7 +2250,8 @@
       "bonus_effects": [
         "Damage opponent Fort or return opponent Squadron to Navy Box"
       ],
-      "image": "WarTile_7YW_BR-Bonus-Bradstreet.png"
+      "image": "WarTile_7YW_BR-Bonus-Bradstreet.png",
+      "image_file": "Assets/Tiles/War/WarTile_7YW_BR_Bonus_Bradstreet.png"
     },
     {
       "id": "WT_7YW_BR_12",
@@ -2154,7 +2269,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_7YW_BR-Bonus-Amherst.png"
+      "image": "WarTile_7YW_BR-Bonus-Amherst.png",
+      "image_file": "Assets/Tiles/War/WarTile_7YW_BR_Bonus_Amherst.png"
     },
     {
       "id": "WT_7YW_FR_01",
@@ -2172,7 +2288,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_7YW_FR-Bonus-Villiers.png"
+      "image": "WarTile_7YW_FR-Bonus-Villiers.png",
+      "image_file": "Assets/Tiles/War/WarTile_7YW_FR_Bonus_Villiers.png"
     },
     {
       "id": "WT_7YW_FR_02",
@@ -2190,7 +2307,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_7YW_FR-Bonus-NawabsRally.png"
+      "image": "WarTile_7YW_FR-Bonus-NawabsRally.png",
+      "image_file": "Assets/Tiles/War/WarTile_7YW_FR_Bonus_NawabsRally.png"
     },
     {
       "id": "WT_7YW_FR_03",
@@ -2208,7 +2326,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_7YW_FR-Bonus-Montcalm.png"
+      "image": "WarTile_7YW_FR-Bonus-Montcalm.png",
+      "image_file": "Assets/Tiles/War/WarTile_7YW_FR_Bonus_Montcalm.png"
     },
     {
       "id": "WT_7YW_FR_04",
@@ -2228,7 +2347,8 @@
       "bonus_effects": [
         "Damage opponent Fort or return opponent Squadron to Navy Box"
       ],
-      "image": "WarTile_7YW_FR-Bonus-MononAmbush.png"
+      "image": "WarTile_7YW_FR-Bonus-MononAmbush.png",
+      "image_file": "Assets/Tiles/War/WarTile_7YW_FR_Bonus_MononAmbush.png"
     },
     {
       "id": "WT_7YW_FR_05",
@@ -2246,7 +2366,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_7YW_FR-Bonus-Lally.png"
+      "image": "WarTile_7YW_FR-Bonus-Lally.png",
+      "image_file": "Assets/Tiles/War/WarTile_7YW_FR_Bonus_Lally.png"
     },
     {
       "id": "WT_7YW_FR_06",
@@ -2266,7 +2387,8 @@
       "bonus_effects": [
         "Opponent takes +1 Debt"
       ],
-      "image": "WarTile_7YW_FR-Bonus-Hadik'sRaid.png"
+      "image": "WarTile_7YW_FR-Bonus-Hadik'sRaid.png",
+      "image_file": "Assets/Tiles/War/WarTile_7YW_FR_Bonus_Hadik_sRaid.png"
     },
     {
       "id": "WT_7YW_FR_07",
@@ -2284,7 +2406,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_7YW_FR-Bonus-CoureursDeBois.png"
+      "image": "WarTile_7YW_FR-Bonus-CoureursDeBois.png",
+      "image_file": "Assets/Tiles/War/WarTile_7YW_FR_Bonus_CoureursDeBois.png"
     },
     {
       "id": "WT_7YW_FR_08",
@@ -2304,7 +2427,8 @@
       "bonus_effects": [
         "Damage opponent Fort or return opponent Squadron to Navy Box"
       ],
-      "image": "WarTile_7YW_FR-Bonus-Chevert.png"
+      "image": "WarTile_7YW_FR-Bonus-Chevert.png",
+      "image_file": "Assets/Tiles/War/WarTile_7YW_FR_Bonus_Chevert.png"
     },
     {
       "id": "WT_7YW_FR_09",
@@ -2322,7 +2446,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_7YW_FR-Bonus-Castries.png"
+      "image": "WarTile_7YW_FR-Bonus-Castries.png",
+      "image_file": "Assets/Tiles/War/WarTile_7YW_FR_Bonus_Castries.png"
     },
     {
       "id": "WT_7YW_FR_10",
@@ -2340,7 +2465,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_7YW_FR-Bonus-Broglie.png"
+      "image": "WarTile_7YW_FR-Bonus-Broglie.png",
+      "image_file": "Assets/Tiles/War/WarTile_7YW_FR_Bonus_Broglie.png"
     },
     {
       "id": "WT_7YW_FR_11",
@@ -2358,7 +2484,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_7YW_FR-Bonus-Bougainville.png"
+      "image": "WarTile_7YW_FR-Bonus-Bougainville.png",
+      "image_file": "Assets/Tiles/War/WarTile_7YW_FR_Bonus_Bougainville.png"
     },
     {
       "id": "WT_7YW_FR_12",
@@ -2378,7 +2505,8 @@
       "bonus_effects": [
         "Opponent takes +1 Debt"
       ],
-      "image": "WarTile_7YW_FR-Bonus-Beaujeu.png"
+      "image": "WarTile_7YW_FR-Bonus-Beaujeu.png",
+      "image_file": "Assets/Tiles/War/WarTile_7YW_FR_Bonus_Beaujeu.png"
     },
     {
       "id": "WT_AWI_BR_01",
@@ -2398,7 +2526,8 @@
       "bonus_effects": [
         "Opponent takes +1 Debt"
       ],
-      "image": "WarTile_AWI_BR-Bonus-Stuart.png"
+      "image": "WarTile_AWI_BR-Bonus-Stuart.png",
+      "image_file": "Assets/Tiles/War/WarTile_AWI_BR_Bonus_Stuart.png"
     },
     {
       "id": "WT_AWI_BR_02",
@@ -2416,7 +2545,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_AWI_BR-Bonus-Rodney.png"
+      "image": "WarTile_AWI_BR-Bonus-Rodney.png",
+      "image_file": "Assets/Tiles/War/WarTile_AWI_BR_Bonus_Rodney.png"
     },
     {
       "id": "WT_AWI_BR_03",
@@ -2434,7 +2564,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_AWI_BR-Bonus-Howe.png"
+      "image": "WarTile_AWI_BR-Bonus-Howe.png",
+      "image_file": "Assets/Tiles/War/WarTile_AWI_BR_Bonus_Howe.png"
     },
     {
       "id": "WT_AWI_BR_04",
@@ -2452,7 +2583,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_AWI_BR-Bonus-Hessians.png"
+      "image": "WarTile_AWI_BR-Bonus-Hessians.png",
+      "image_file": "Assets/Tiles/War/WarTile_AWI_BR_Bonus_Hessians.png"
     },
     {
       "id": "WT_AWI_BR_05",
@@ -2470,7 +2602,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_AWI_BR-Bonus-Cornwallis.png"
+      "image": "WarTile_AWI_BR-Bonus-Cornwallis.png",
+      "image_file": "Assets/Tiles/War/WarTile_AWI_BR_Bonus_Cornwallis.png"
     },
     {
       "id": "WT_AWI_BR_06",
@@ -2488,7 +2621,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_AWI_BR-Bonus-Cornplanter.png"
+      "image": "WarTile_AWI_BR-Bonus-Cornplanter.png",
+      "image_file": "Assets/Tiles/War/WarTile_AWI_BR_Bonus_Cornplanter.png"
     },
     {
       "id": "WT_AWI_BR_07",
@@ -2506,7 +2640,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_AWI_BR-Bonus-Coote.png"
+      "image": "WarTile_AWI_BR-Bonus-Coote.png",
+      "image_file": "Assets/Tiles/War/WarTile_AWI_BR_Bonus_Coote.png"
     },
     {
       "id": "WT_AWI_BR_08",
@@ -2524,7 +2659,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_AWI_BR-Bonus-Carleton.png"
+      "image": "WarTile_AWI_BR-Bonus-Carleton.png",
+      "image_file": "Assets/Tiles/War/WarTile_AWI_BR_Bonus_Carleton.png"
     },
     {
       "id": "WT_AWI_BR_09",
@@ -2544,7 +2680,8 @@
       "bonus_effects": [
         "Opponent takes +1 Debt"
       ],
-      "image": "WarTile_AWI_BR-Bonus-Brant'sVolunteers.png"
+      "image": "WarTile_AWI_BR-Bonus-Brant'sVolunteers.png",
+      "image_file": "Assets/Tiles/War/WarTile_AWI_BR_Bonus_Brant_sVolunteers.png"
     },
     {
       "id": "WT_AWI_BR_10",
@@ -2564,7 +2701,8 @@
       "bonus_effects": [
         "Damage opponent Fort or return opponent Squadron to Navy Box"
       ],
-      "image": "WarTile_AWI_BR-Bonus-Arnold'sTreason.png"
+      "image": "WarTile_AWI_BR-Bonus-Arnold'sTreason.png",
+      "image_file": "Assets/Tiles/War/WarTile_AWI_BR_Bonus_Arnold_sTreason.png"
     },
     {
       "id": "WT_AWI_BR_11",
@@ -2582,7 +2720,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_AWI_BR-Bonus-AngloDutchConflict.png"
+      "image": "WarTile_AWI_BR-Bonus-AngloDutchConflict.png",
+      "image_file": "Assets/Tiles/War/WarTile_AWI_BR_Bonus_AngloDutchConflict.png"
     },
     {
       "id": "WT_AWI_BR_12",
@@ -2602,7 +2741,8 @@
       "bonus_effects": [
         "Damage opponent Fort or return opponent Squadron to Navy Box"
       ],
-      "image": "WarTile_AWI_BR-Bonus-Andre.png"
+      "image": "WarTile_AWI_BR-Bonus-Andre.png",
+      "image_file": "Assets/Tiles/War/WarTile_AWI_BR_Bonus_Andre.png"
     },
     {
       "id": "WT_AWI_FR_01",
@@ -2620,7 +2760,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_AWI_FR-Bonus-Washington.png"
+      "image": "WarTile_AWI_FR-Bonus-Washington.png",
+      "image_file": "Assets/Tiles/War/WarTile_AWI_FR_Bonus_Washington.png"
     },
     {
       "id": "WT_AWI_FR_02",
@@ -2638,7 +2779,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_AWI_FR-Bonus-VonSteuben.png"
+      "image": "WarTile_AWI_FR-Bonus-VonSteuben.png",
+      "image_file": "Assets/Tiles/War/WarTile_AWI_FR_Bonus_VonSteuben.png"
     },
     {
       "id": "WT_AWI_FR_03",
@@ -2656,7 +2798,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_AWI_FR-Bonus-Rochambeau.png"
+      "image": "WarTile_AWI_FR-Bonus-Rochambeau.png",
+      "image_file": "Assets/Tiles/War/WarTile_AWI_FR_Bonus_Rochambeau.png"
     },
     {
       "id": "WT_AWI_FR_04",
@@ -2676,7 +2819,8 @@
       "bonus_effects": [
         "Damage opponent Fort or return opponent Squadron to Navy Box"
       ],
-      "image": "WarTile_AWI_FR-Bonus-MorganRifles.png"
+      "image": "WarTile_AWI_FR-Bonus-MorganRifles.png",
+      "image_file": "Assets/Tiles/War/WarTile_AWI_FR_Bonus_MorganRifles.png"
     },
     {
       "id": "WT_AWI_FR_05",
@@ -2694,7 +2838,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_AWI_FR-Bonus-Lafayette.png"
+      "image": "WarTile_AWI_FR-Bonus-Lafayette.png",
+      "image_file": "Assets/Tiles/War/WarTile_AWI_FR_Bonus_Lafayette.png"
     },
     {
       "id": "WT_AWI_FR_06",
@@ -2712,7 +2857,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_AWI_FR-Bonus-Greene.png"
+      "image": "WarTile_AWI_FR-Bonus-Greene.png",
+      "image_file": "Assets/Tiles/War/WarTile_AWI_FR_Bonus_Greene.png"
     },
     {
       "id": "WT_AWI_FR_07",
@@ -2730,7 +2876,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_AWI_FR-Bonus-ERiverWind.png"
+      "image": "WarTile_AWI_FR-Bonus-ERiverWind.png",
+      "image_file": "Assets/Tiles/War/WarTile_AWI_FR_Bonus_ERiverWind.png"
     },
     {
       "id": "WT_AWI_FR_08",
@@ -2750,7 +2897,8 @@
       "bonus_effects": [
         "Damage opponent Fort or return opponent Squadron to Navy Box"
       ],
-      "image": "WarTile_AWI_FR-Bonus-DeSuffren.png"
+      "image": "WarTile_AWI_FR-Bonus-DeSuffren.png",
+      "image_file": "Assets/Tiles/War/WarTile_AWI_FR_Bonus_DeSuffren.png"
     },
     {
       "id": "WT_AWI_FR_09",
@@ -2768,7 +2916,8 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_AWI_FR-Bonus-DeGrasse.png"
+      "image": "WarTile_AWI_FR-Bonus-DeGrasse.png",
+      "image_file": "Assets/Tiles/War/WarTile_AWI_FR_Bonus_DeGrasse.png"
     },
     {
       "id": "WT_AWI_FR_10",
@@ -2788,7 +2937,8 @@
       "bonus_effects": [
         "Opponent takes +1 Debt"
       ],
-      "image": "WarTile_AWI_FR-Bonus-Castelnau.png"
+      "image": "WarTile_AWI_FR-Bonus-Castelnau.png",
+      "image_file": "Assets/Tiles/War/WarTile_AWI_FR_Bonus_Castelnau.png"
     },
     {
       "id": "WT_AWI_FR_11",
@@ -2808,7 +2958,8 @@
       "bonus_effects": [
         "Opponent takes +1 Debt"
       ],
-      "image": "WarTile_AWI_FR-Bonus-Bunker Hill.png"
+      "image": "WarTile_AWI_FR-Bonus-Bunker Hill.png",
+      "image_file": "Assets/Tiles/War/WarTile_AWI_FR_Bonus_Bunker_Hill.png"
     },
     {
       "id": "WT_AWI_FR_12",
@@ -2826,7 +2977,47 @@
       "economic_ap": 0,
       "major_event": false,
       "bonus_effects": [],
-      "image": "WarTile_AWI_FR-Bonus-Arnold.png"
+      "image": "WarTile_AWI_FR-Bonus-Arnold.png",
+      "image_file": "Assets/Tiles/War/WarTile_AWI_FR_Bonus_Arnold.png"
+    }
+  ],
+  "global_demand_back_image": "Assets/Tiles/GD_Back.png",
+  "global_demand_tiles": [
+    {
+      "id": "GD_Furs",
+      "commodity": "Furs",
+      "image": "Global Demand_Furs.png",
+      "image_file": "Assets/Tiles/GD_Furs.png"
+    },
+    {
+      "id": "GD_Spice",
+      "commodity": "Spice",
+      "image": "Global Demand_Spice.png",
+      "image_file": "Assets/Tiles/GD_Spice.png"
+    },
+    {
+      "id": "GD_Fish",
+      "commodity": "Fish",
+      "image": "Global Demand_Fish.png",
+      "image_file": "Assets/Tiles/GD_Fish.png"
+    },
+    {
+      "id": "GD_Tobacco",
+      "commodity": "Tobacco",
+      "image": "Global Demand_tobacco.png",
+      "image_file": "Assets/Tiles/GD_Tobacco.png"
+    },
+    {
+      "id": "GD_Sugar",
+      "commodity": "Sugar",
+      "image": "Global Demand_Sugar.png",
+      "image_file": "Assets/Tiles/GD_Sugar.png"
+    },
+    {
+      "id": "GD_Cotton",
+      "commodity": "Cotton",
+      "image": "Global Demand_Cotton.png",
+      "image_file": "Assets/Tiles/GD_Cotton.png"
     }
   ]
 }

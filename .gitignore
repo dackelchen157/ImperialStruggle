@@ -1,5 +1,6 @@
-# Vassal extracted source assets (large/copyrighted binary archive)
+# Vassal extracted source assets & copied game artwork (copyright safety)
 vassal_extracted/
+frontend_xaml/Assets/
 
 # Rust build artifacts
 rust_core/target/

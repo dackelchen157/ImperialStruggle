@@ -92,8 +92,8 @@
             <views:GameBoardView Grid.Column="1" />
         </Grid>
 
-        <!-- Bottom Pane: Player Hand & Turn Controls -->
-        <views:PlayerHandView Grid.Row="2" />
+        <!-- Bottom Pane: Player Hand & Turn Controls (higher ZIndex so hover-enlarged cards rise above the board) -->
+        <views:PlayerHandView Grid.Row="2" ZIndex="50" />
 
         <!-- Modal Overlay: Discard / Removed Event Card Pile Viewer -->
         <Border Grid.RowSpan="3"
@@ -132,21 +132,28 @@
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="vm:CardViewModel">
-                                    <Border Width="225"
+                                    <Border Width="170"
+                                            Height="236"
                                             Background="#26241E"
                                             BorderBrush="#7A6845"
-                                            BorderThickness="1"
+                                            BorderThickness="1.5"
                                             CornerRadius="6"
-                                            Padding="9"
-                                            Margin="0,0,10,10">
-                                        <StackPanel Spacing="3">
-                                            <DockPanel>
-                                                <TextBlock Text="{Binding Id}" FontSize="10" Foreground="#B5A178" />
-                                                <TextBlock Text="{Binding Era}" FontSize="10" Foreground="#98B5E8" HorizontalAlignment="Right" />
-                                            </DockPanel>
-                                            <TextBlock Text="{Binding Title}" FontWeight="Bold" FontSize="12.5" Foreground="#FFF2D6" />
-                                            <TextBlock Text="{Binding RulesText}" TextWrapping="Wrap" FontSize="10.5" Foreground="#DDD7CA" />
-                                        </StackPanel>
+                                            Padding="3"
+                                            Margin="0,0,10,10"
+                                            ToolTip.Tip="{Binding RulesText}">
+                                        <Grid>
+                                            <Border IsVisible="{Binding HasCardImage}" CornerRadius="5" ClipToBounds="True">
+                                                <Image Source="{Binding CardImage}" Stretch="Uniform" />
+                                            </Border>
+                                            <StackPanel IsVisible="{Binding ShowFallbackText}" Spacing="3" Margin="6">
+                                                <DockPanel>
+                                                    <TextBlock Text="{Binding Id}" FontSize="10" Foreground="#B5A178" />
+                                                    <TextBlock Text="{Binding Era}" FontSize="10" Foreground="#98B5E8" HorizontalAlignment="Right" />
+                                                </DockPanel>
+                                                <TextBlock Text="{Binding Title}" FontWeight="Bold" FontSize="12" Foreground="#FFF2D6" />
+                                                <TextBlock Text="{Binding RulesText}" TextWrapping="Wrap" FontSize="10" Foreground="#DDD7CA" />
+                                            </StackPanel>
+                                        </Grid>
                                     </Border>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>

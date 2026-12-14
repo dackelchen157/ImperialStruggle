@@ -219,6 +219,9 @@ public sealed class SpacesCatalogFile
 
     [JsonPropertyName("missing_vassal_spaces")]
     public List<MissingVassalSpaceDto> MissingVassalSpaces { get; set; } = new();
+
+    [JsonPropertyName("counter_images")]
+    public Dictionary<string, string> CounterImages { get; set; } = new();
 }
 
 public sealed class SpaceMetaDto
@@ -255,6 +258,9 @@ public sealed class SpaceMetaDto
 
     [JsonPropertyName("polygon_points_local")]
     public List<List<double>>? PolygonPointsLocal { get; set; }
+
+    [JsonPropertyName("image_file")]
+    public string? ImageFile { get; set; }
 }
 
 public sealed class MissingVassalSpaceDto
@@ -273,12 +279,36 @@ public sealed class MissingVassalSpaceDto
 
     [JsonPropertyName("bounds")]
     public BoundsDto? Bounds { get; set; }
+
+    [JsonPropertyName("image_file")]
+    public string? ImageFile { get; set; }
+
+    [JsonPropertyName("exhausted_image_file")]
+    public string? ExhaustedImageFile { get; set; }
 }
 
 public sealed class TilesCatalogFile
 {
     [JsonPropertyName("investment_tiles")]
     public List<InvestmentTileMetaDto> InvestmentTiles { get; set; } = new();
+
+    [JsonPropertyName("global_demand_back_image")]
+    public string? GlobalDemandBackImage { get; set; }
+
+    [JsonPropertyName("global_demand_tiles")]
+    public List<GlobalDemandTileMetaDto> GlobalDemandTiles { get; set; } = new();
+}
+
+public sealed class GlobalDemandTileMetaDto
+{
+    [JsonPropertyName("id")]
+    public string Id { get; set; } = string.Empty;
+
+    [JsonPropertyName("commodity")]
+    public string Commodity { get; set; } = string.Empty;
+
+    [JsonPropertyName("image_file")]
+    public string? ImageFile { get; set; }
 }
 
 public sealed class InvestmentTileMetaDto
@@ -309,10 +339,16 @@ public sealed class InvestmentTileMetaDto
 
     [JsonPropertyName("allows_military_upgrade")]
     public bool AllowsMilitaryUpgrade { get; set; }
+
+    [JsonPropertyName("image_file")]
+    public string? ImageFile { get; set; }
 }
 
 public sealed class CardsCatalogFile
 {
+    [JsonPropertyName("card_back_image")]
+    public string? CardBackImage { get; set; }
+
     [JsonPropertyName("event_cards")]
     public List<EventCardMetaDto> EventCards { get; set; } = new();
 
@@ -345,6 +381,9 @@ public sealed class EventCardMetaDto
 
     [JsonPropertyName("rules_text")]
     public string RulesText { get; set; } = string.Empty;
+
+    [JsonPropertyName("image_file")]
+    public string? ImageFile { get; set; }
 }
 
 public sealed class MinistryCardMetaDto
@@ -369,6 +408,9 @@ public sealed class MinistryCardMetaDto
 
     [JsonPropertyName("rules_text")]
     public string RulesText { get; set; } = string.Empty;
+
+    [JsonPropertyName("image_file")]
+    public string? ImageFile { get; set; }
 }
 
 public sealed class StaticGameCatalog

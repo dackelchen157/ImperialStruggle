@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using System.Windows.Input;
+using Avalonia.Media.Imaging;
 
 namespace ImperialStruggle.UI.ViewModels;
 
@@ -7,6 +9,7 @@ public sealed class TileViewModel : ViewModelBase
     private bool _isAvailable;
     private bool _isSelected;
     private bool _isUsed;
+    private Bitmap? _tileImage;
 
     public int TileIndex { get; init; }
     public string Id { get; init; } = string.Empty;
@@ -18,6 +21,23 @@ public sealed class TileViewModel : ViewModelBase
     public int EconomicAp { get; init; }
     public bool HasEventIcon { get; init; }
     public bool HasMilUpgradeIcon { get; init; }
+    public string ImageFile { get; init; } = string.Empty;
+
+    public Bitmap? TileImage
+    {
+        get => _tileImage;
+        set
+        {
+            if (SetProperty(ref _tileImage, value))
+            {
+                OnPropertyChanged(nameof(HasTileImage));
+                OnPropertyChanged(nameof(ShowFallbackText));
+            }
+        }
+    }
+
+    public bool HasTileImage => _tileImage is not null;
+    public bool ShowFallbackText => _tileImage is null;
 
     public bool HasDiplomacy => DiplomacyAp > 0;
     public bool HasMilitary => MilitaryAp > 0;
@@ -27,11 +47,11 @@ public sealed class TileViewModel : ViewModelBase
     {
         get
         {
-            var parts = new System.Collections.Generic.List<string>();
+            var parts = new List<string>();
             if (DiplomacyAp > 0) parts.Add($"DIP {DiplomacyAp}");
             if (EconomicAp > 0) parts.Add($"ECO {EconomicAp}");
             if (MilitaryAp > 0) parts.Add($"MIL {MilitaryAp}");
-            return string.Join(" / ", parts);
+            return parts.Count > 0 ? string.Join(" / ", parts) : Name;
         }
     }
 

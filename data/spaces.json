@@ -38,7 +38,8 @@
         "width": 144.0,
         "height": 144.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_002",
@@ -86,7 +87,8 @@
           0.0,
           92.0
         ]
-      ]
+      ],
+      "image_file": "Assets/Counters/Control_France.png"
     },
     {
       "id": "Space_003",
@@ -120,7 +122,8 @@
         "width": 148.0,
         "height": 148.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_004",
@@ -157,7 +160,8 @@
         "width": 144.0,
         "height": 144.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": "Assets/Counters/Control_France.png"
     },
     {
       "id": "Space_005",
@@ -191,7 +195,8 @@
         "width": 148.0,
         "height": 148.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_006",
@@ -226,7 +231,8 @@
         "width": 148.0,
         "height": 148.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_007",
@@ -261,7 +267,8 @@
         "width": 140.0,
         "height": 140.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": "Assets/Counters/Control_France.png"
     },
     {
       "id": "Space_008",
@@ -329,7 +336,8 @@
           126.0,
           0.0
         ]
-      ]
+      ],
+      "image_file": null
     },
     {
       "id": "Space_009",
@@ -388,7 +396,8 @@
           126.0,
           0.0
         ]
-      ]
+      ],
+      "image_file": null
     },
     {
       "id": "Space_010",
@@ -458,7 +467,8 @@
           126.0,
           0.0
         ]
-      ]
+      ],
+      "image_file": null
     },
     {
       "id": "Space_011",
@@ -528,7 +538,8 @@
           126.0,
           0.0
         ]
-      ]
+      ],
+      "image_file": null
     },
     {
       "id": "Space_012",
@@ -563,7 +574,8 @@
         "width": 144.0,
         "height": 144.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_013",
@@ -597,7 +609,8 @@
         "width": 148.0,
         "height": 148.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_014",
@@ -631,7 +644,8 @@
         "width": 140.0,
         "height": 140.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": "Assets/Counters/Control_Britain.png"
     },
     {
       "id": "Space_015",
@@ -691,7 +705,8 @@
           126.0,
           0.0
         ]
-      ]
+      ],
+      "image_file": null
     },
     {
       "id": "Space_016",
@@ -726,7 +741,8 @@
         "width": 148.0,
         "height": 148.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_017",
@@ -759,7 +775,8 @@
         "width": 144.0,
         "height": 144.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": "Assets/Counters/Control_France.png"
     },
     {
       "id": "Space_018",
@@ -795,7 +812,8 @@
         "width": 148.0,
         "height": 148.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_019",
@@ -829,7 +847,8 @@
         "width": 144.0,
         "height": 144.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": "Assets/Counters/Control_Britain.png"
     },
     {
       "id": "Space_020",
@@ -866,7 +885,8 @@
         "width": 148.0,
         "height": 148.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_021",
@@ -901,7 +921,8 @@
         "width": 148.0,
         "height": 148.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_022",
@@ -959,7 +980,8 @@
           126.0,
           0.0
         ]
-      ]
+      ],
+      "image_file": null
     },
     {
       "id": "Space_023",
@@ -1026,7 +1048,8 @@
           126.0,
           0.0
         ]
-      ]
+      ],
+      "image_file": null
     },
     {
       "id": "Space_024",
@@ -1076,7 +1099,8 @@
           0.0,
           92.0
         ]
-      ]
+      ],
+      "image_file": null
     },
     {
       "id": "Space_025",
@@ -1124,7 +1148,8 @@
           0.0,
           92.0
         ]
-      ]
+      ],
+      "image_file": null
     },
     {
       "id": "Space_026",
@@ -1172,7 +1197,8 @@
           0.0,
           92.0
         ]
-      ]
+      ],
+      "image_file": null
     },
     {
       "id": "Space_027",
@@ -1208,7 +1234,8 @@
         "width": 148.0,
         "height": 148.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_028",
@@ -1247,7 +1274,8 @@
         "width": 144.0,
         "height": 144.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": "Assets/Counters/Control_Britain.png"
     },
     {
       "id": "Space_029",
@@ -1280,7 +1308,8 @@
         "height": 148.0
       },
       "needs_manual_verification": false,
-      "verification_note": "Chesapeake is a commodity-less Market (linked to Wheat Advantage) per board and Vassal XML."
+      "verification_note": "Chesapeake is a commodity-less Market (linked to Wheat Advantage) per board and Vassal XML.",
+      "image_file": "Assets/Counters/Control_Britain.png"
     },
     {
       "id": "Space_030",
@@ -1328,7 +1357,8 @@
           0.0,
           92.0
         ]
-      ]
+      ],
+      "image_file": null
     },
     {
       "id": "Space_031",
@@ -1380,7 +1410,8 @@
           0.0,
           92.0
         ]
-      ]
+      ],
+      "image_file": null
     },
     {
       "id": "Space_032",
@@ -1431,7 +1462,8 @@
           0.0,
           92.0
         ]
-      ]
+      ],
+      "image_file": null
     },
     {
       "id": "Space_033",
@@ -1479,7 +1511,8 @@
           0.0,
           92.0
         ]
-      ]
+      ],
+      "image_file": null
     },
     {
       "id": "Space_034",
@@ -1530,7 +1563,8 @@
           0.0,
           92.0
         ]
-      ]
+      ],
+      "image_file": null
     },
     {
       "id": "Space_035",
@@ -1581,7 +1615,8 @@
           0.0,
           92.0
         ]
-      ]
+      ],
+      "image_file": "Assets/Counters/Control_France.png"
     },
     {
       "id": "Space_036",
@@ -1629,7 +1664,8 @@
           0.0,
           92.0
         ]
-      ]
+      ],
+      "image_file": null
     },
     {
       "id": "Space_037",
@@ -1680,7 +1716,8 @@
           0.0,
           92.0
         ]
-      ]
+      ],
+      "image_file": null
     },
     {
       "id": "Space_038",
@@ -1728,7 +1765,8 @@
           0.0,
           92.0
         ]
-      ]
+      ],
+      "image_file": null
     },
     {
       "id": "Space_039",
@@ -1781,7 +1819,8 @@
           0.0,
           92.0
         ]
-      ]
+      ],
+      "image_file": null
     },
     {
       "id": "Space_040",
@@ -1829,7 +1868,8 @@
           0.0,
           92.0
         ]
-      ]
+      ],
+      "image_file": "Assets/Counters/Control_Britain.png"
     },
     {
       "id": "Space_041",
@@ -1880,7 +1920,8 @@
           0.0,
           92.0
         ]
-      ]
+      ],
+      "image_file": null
     },
     {
       "id": "Space_042",
@@ -1928,7 +1969,8 @@
           0.0,
           92.0
         ]
-      ]
+      ],
+      "image_file": null
     },
     {
       "id": "Space_043",
@@ -1978,7 +2020,8 @@
           0.0,
           92.0
         ]
-      ]
+      ],
+      "image_file": null
     },
     {
       "id": "Space_044",
@@ -2034,7 +2077,8 @@
           126.0,
           0.0
         ]
-      ]
+      ],
+      "image_file": null
     },
     {
       "id": "Space_045",
@@ -2090,7 +2134,8 @@
           126.0,
           0.0
         ]
-      ]
+      ],
+      "image_file": null
     },
     {
       "id": "Space_046",
@@ -2143,7 +2188,8 @@
           0.0,
           92.0
         ]
-      ]
+      ],
+      "image_file": null
     },
     {
       "id": "Space_047",
@@ -2196,7 +2242,8 @@
           0.0,
           92.0
         ]
-      ]
+      ],
+      "image_file": "Assets/Counters/Control_Britain.png"
     },
     {
       "id": "Space_048",
@@ -2248,7 +2295,8 @@
           0.0,
           92.0
         ]
-      ]
+      ],
+      "image_file": "Assets/Counters/Control_France.png"
     },
     {
       "id": "Space_049",
@@ -2300,7 +2348,8 @@
           0.0,
           92.0
         ]
-      ]
+      ],
+      "image_file": "Assets/Counters/Control_Britain.png"
     },
     {
       "id": "Space_050",
@@ -2348,7 +2397,8 @@
           0.0,
           92.0
         ]
-      ]
+      ],
+      "image_file": null
     },
     {
       "id": "Space_051",
@@ -2401,7 +2451,8 @@
           0.0,
           92.0
         ]
-      ]
+      ],
+      "image_file": "Assets/Counters/Control_France.png"
     },
     {
       "id": "Space_052",
@@ -2449,7 +2500,8 @@
           0.0,
           92.0
         ]
-      ]
+      ],
+      "image_file": null
     },
     {
       "id": "Space_053",
@@ -2501,7 +2553,8 @@
           0.0,
           92.0
         ]
-      ]
+      ],
+      "image_file": null
     },
     {
       "id": "Space_054",
@@ -2549,7 +2602,8 @@
           0.0,
           92.0
         ]
-      ]
+      ],
+      "image_file": "Assets/Counters/Control_France.png"
     },
     {
       "id": "Space_055",
@@ -2599,7 +2653,8 @@
           0.0,
           92.0
         ]
-      ]
+      ],
+      "image_file": null
     },
     {
       "id": "Space_056",
@@ -2629,7 +2684,8 @@
         "width": 144.0,
         "height": 144.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": "Assets/Counters/Control_Spain.png"
     },
     {
       "id": "Space_057",
@@ -2682,7 +2738,8 @@
           0.0,
           92.0
         ]
-      ]
+      ],
+      "image_file": null
     },
     {
       "id": "Space_058",
@@ -2730,7 +2787,8 @@
           0.0,
           92.0
         ]
-      ]
+      ],
+      "image_file": null
     },
     {
       "id": "Space_059",
@@ -2760,7 +2818,8 @@
         "width": 144.0,
         "height": 144.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": "Assets/Counters/Control_Spain.png"
     },
     {
       "id": "Space_060",
@@ -2810,7 +2869,8 @@
           0.0,
           92.0
         ]
-      ]
+      ],
+      "image_file": null
     },
     {
       "id": "Space_061",
@@ -2842,7 +2902,8 @@
         "width": 140.0,
         "height": 140.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": "Assets/Counters/Control_Britain.png"
     },
     {
       "id": "Space_062",
@@ -2875,7 +2936,8 @@
         "width": 144.0,
         "height": 144.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": "Assets/Counters/Control_Britain.png"
     },
     {
       "id": "Space_063",
@@ -2905,7 +2967,8 @@
         "width": 144.0,
         "height": 144.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": "Assets/Counters/Control_Spain.png"
     },
     {
       "id": "Space_064",
@@ -2940,7 +3003,8 @@
         "width": 144.0,
         "height": 144.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": "Assets/Counters/Control_France.png"
     },
     {
       "id": "Space_065",
@@ -2975,7 +3039,8 @@
         "width": 144.0,
         "height": 144.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": "Assets/Counters/Control_Spain.png"
     },
     {
       "id": "Space_066",
@@ -3011,7 +3076,8 @@
         "width": 148.0,
         "height": 148.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_067",
@@ -3044,7 +3110,8 @@
         "width": 148.0,
         "height": 148.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_068",
@@ -3078,7 +3145,8 @@
         "width": 152.0,
         "height": 152.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_069",
@@ -3117,7 +3185,8 @@
         "width": 148.0,
         "height": 148.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_070",
@@ -3177,7 +3246,8 @@
           126.0,
           0.0
         ]
-      ]
+      ],
+      "image_file": null
     },
     {
       "id": "Space_071",
@@ -3237,7 +3307,8 @@
           126.0,
           0.0
         ]
-      ]
+      ],
+      "image_file": null
     },
     {
       "id": "Space_072",
@@ -3273,7 +3344,8 @@
         "width": 148.0,
         "height": 148.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_073",
@@ -3308,7 +3380,8 @@
         "width": 148.0,
         "height": 148.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_074",
@@ -3356,7 +3429,8 @@
           0.0,
           92.0
         ]
-      ]
+      ],
+      "image_file": null
     },
     {
       "id": "Space_075",
@@ -3392,7 +3466,8 @@
         "width": 148.0,
         "height": 148.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": "Assets/Counters/Control_Spain.png"
     },
     {
       "id": "Space_076",
@@ -3428,7 +3503,8 @@
         "width": 144.0,
         "height": 144.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": "Assets/Counters/Control_Spain.png"
     },
     {
       "id": "Space_077",
@@ -3487,7 +3563,8 @@
           126.0,
           0.0
         ]
-      ]
+      ],
+      "image_file": null
     },
     {
       "id": "Space_078",
@@ -3520,7 +3597,8 @@
         "width": 140.0,
         "height": 140.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": "Assets/Counters/Control_France.png"
     },
     {
       "id": "Space_079",
@@ -3555,7 +3633,8 @@
         "width": 144.0,
         "height": 144.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": "Assets/Counters/Control_France.png"
     },
     {
       "id": "Space_080",
@@ -3588,7 +3667,8 @@
         "width": 148.0,
         "height": 148.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_081",
@@ -3623,7 +3703,8 @@
         "width": 148.0,
         "height": 148.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": "Assets/Counters/Control_Spain.png"
     },
     {
       "id": "Space_082",
@@ -3659,7 +3740,8 @@
         "width": 148.0,
         "height": 148.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_083",
@@ -3694,7 +3776,8 @@
         "width": 144.0,
         "height": 144.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": "Assets/Counters/Control_Britain.png"
     },
     {
       "id": "Space_084",
@@ -3729,7 +3812,8 @@
         "width": 148.0,
         "height": 148.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_085",
@@ -3763,7 +3847,8 @@
         "width": 144.0,
         "height": 144.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": "Assets/Counters/Control_France.png"
     },
     {
       "id": "Space_086",
@@ -3823,7 +3908,8 @@
           126.0,
           0.0
         ]
-      ]
+      ],
+      "image_file": null
     },
     {
       "id": "Space_087",
@@ -3858,7 +3944,8 @@
         "width": 140.0,
         "height": 140.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": "Assets/Counters/Control_France.png"
     },
     {
       "id": "Space_088",
@@ -3906,7 +3993,8 @@
           0.0,
           92.0
         ]
-      ]
+      ],
+      "image_file": null
     },
     {
       "id": "Space_089",
@@ -3941,7 +4029,8 @@
         "width": 140.0,
         "height": 140.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": "Assets/Counters/Control_Britain.png"
     },
     {
       "id": "Space_090",
@@ -3975,7 +4064,8 @@
         "width": 144.0,
         "height": 144.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": "Assets/Counters/Control_Britain.png"
     },
     {
       "id": "Space_091",
@@ -4023,7 +4113,8 @@
           0.0,
           92.0
         ]
-      ]
+      ],
+      "image_file": null
     },
     {
       "id": "Space_092",
@@ -4058,7 +4149,8 @@
         "width": 140.0,
         "height": 140.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": "Assets/Counters/Control_France.png"
     },
     {
       "id": "Space_093",
@@ -4093,7 +4185,8 @@
         "width": 148.0,
         "height": 148.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_094",
@@ -4127,7 +4220,8 @@
         "width": 144.0,
         "height": 144.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": "Assets/Counters/Control_France.png"
     },
     {
       "id": "Space_095",
@@ -4191,7 +4285,8 @@
           126.0,
           0.0
         ]
-      ]
+      ],
+      "image_file": null
     },
     {
       "id": "Space_096",
@@ -4225,7 +4320,8 @@
         "width": 148.0,
         "height": 148.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_097",
@@ -4260,7 +4356,8 @@
         "width": 148.0,
         "height": 148.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": "Assets/Counters/Control_Britain.png"
     },
     {
       "id": "Space_098",
@@ -4294,7 +4391,8 @@
         "width": 144.0,
         "height": 144.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_099",
@@ -4328,7 +4426,8 @@
         "width": 144.0,
         "height": 144.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": "Assets/Counters/Control_Britain.png"
     },
     {
       "id": "Space_100",
@@ -4361,7 +4460,8 @@
         "width": 148.0,
         "height": 148.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_101",
@@ -4420,7 +4520,8 @@
           126.0,
           0.0
         ]
-      ]
+      ],
+      "image_file": null
     },
     {
       "id": "Space_102",
@@ -4468,7 +4569,8 @@
           0.0,
           92.0
         ]
-      ]
+      ],
+      "image_file": null
     },
     {
       "id": "Space_103",
@@ -4503,7 +4605,8 @@
         "width": 148.0,
         "height": 148.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_104",
@@ -4570,7 +4673,8 @@
           126.0,
           0.0
         ]
-      ]
+      ],
+      "image_file": null
     },
     {
       "id": "Space_105",
@@ -4607,7 +4711,8 @@
         "width": 140.0,
         "height": 140.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": "Assets/Counters/Control_Britain.png"
     },
     {
       "id": "Space_106",
@@ -4642,7 +4747,8 @@
         "width": 144.0,
         "height": 144.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": "Assets/Counters/Control_Britain.png"
     },
     {
       "id": "Space_107",
@@ -4676,7 +4782,8 @@
         "width": 148.0,
         "height": 148.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_108",
@@ -4743,7 +4850,8 @@
           126.0,
           0.0
         ]
-      ]
+      ],
+      "image_file": null
     },
     {
       "id": "Space_109",
@@ -4778,7 +4886,8 @@
         "width": 144.0,
         "height": 144.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": "Assets/Counters/Control_France.png"
     },
     {
       "id": "Space_110",
@@ -4826,7 +4935,8 @@
           0.0,
           92.0
         ]
-      ]
+      ],
+      "image_file": null
     },
     {
       "id": "Space_111",
@@ -4862,7 +4972,8 @@
         "width": 148.0,
         "height": 148.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_112",
@@ -4897,7 +5008,8 @@
         "width": 140.0,
         "height": 140.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": "Assets/Counters/Control_France.png"
     },
     {
       "id": "Space_113",
@@ -4927,7 +5039,8 @@
         "width": 115.0,
         "height": 119.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_114",
@@ -4957,7 +5070,8 @@
         "width": 115.0,
         "height": 119.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_115",
@@ -4987,7 +5101,8 @@
         "width": 115.0,
         "height": 119.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_116",
@@ -5017,7 +5132,8 @@
         "width": 115.0,
         "height": 119.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_117",
@@ -5047,7 +5163,8 @@
         "width": 115.0,
         "height": 119.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_118",
@@ -5077,7 +5194,8 @@
         "width": 115.0,
         "height": 119.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_119",
@@ -5107,7 +5225,8 @@
         "width": 115.0,
         "height": 119.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_120",
@@ -5137,7 +5256,8 @@
         "width": 115.0,
         "height": 119.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_121",
@@ -5167,7 +5287,8 @@
         "width": 115.0,
         "height": 119.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_122",
@@ -5197,7 +5318,8 @@
         "width": 115.0,
         "height": 119.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_123",
@@ -5227,7 +5349,8 @@
         "width": 115.0,
         "height": 119.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_124",
@@ -5257,7 +5380,8 @@
         "width": 115.0,
         "height": 119.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_125",
@@ -5287,7 +5411,8 @@
         "width": 115.0,
         "height": 119.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_126",
@@ -5317,7 +5442,8 @@
         "width": 115.0,
         "height": 119.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_127",
@@ -5347,7 +5473,8 @@
         "width": 115.0,
         "height": 119.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_128",
@@ -5377,7 +5504,8 @@
         "width": 115.0,
         "height": 119.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_129",
@@ -5407,7 +5535,8 @@
         "width": 115.0,
         "height": 119.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_130",
@@ -5437,7 +5566,8 @@
         "width": 115.0,
         "height": 119.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_131",
@@ -5467,7 +5597,8 @@
         "width": 115.0,
         "height": 119.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_132",
@@ -5497,7 +5628,8 @@
         "width": 115.0,
         "height": 119.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_133",
@@ -5527,7 +5659,8 @@
         "width": 115.0,
         "height": 119.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_134",
@@ -5557,7 +5690,8 @@
         "width": 115.0,
         "height": 119.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_135",
@@ -5587,7 +5721,8 @@
         "width": 115.0,
         "height": 119.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_136",
@@ -5617,7 +5752,8 @@
         "width": 115.0,
         "height": 119.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_137",
@@ -5647,7 +5783,8 @@
         "width": 115.0,
         "height": 119.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_138",
@@ -5677,7 +5814,8 @@
         "width": 115.0,
         "height": 119.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_139",
@@ -5707,7 +5845,8 @@
         "width": 115.0,
         "height": 119.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_140",
@@ -5737,7 +5876,8 @@
         "width": 115.0,
         "height": 119.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_141",
@@ -5767,7 +5907,8 @@
         "width": 115.0,
         "height": 119.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_142",
@@ -5797,7 +5938,8 @@
         "width": 115.0,
         "height": 119.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_143",
@@ -5827,7 +5969,8 @@
         "width": 115.0,
         "height": 119.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_144",
@@ -5857,7 +6000,8 @@
         "width": 125.0,
         "height": 104.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_145",
@@ -5887,7 +6031,8 @@
         "width": 125.0,
         "height": 102.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_146",
@@ -5917,7 +6062,8 @@
         "width": 125.0,
         "height": 200.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_147",
@@ -5947,7 +6093,8 @@
         "width": 125.0,
         "height": 198.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_148",
@@ -5977,7 +6124,8 @@
         "width": 125.0,
         "height": 180.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_149",
@@ -6007,7 +6155,8 @@
         "width": 125.0,
         "height": 192.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": null
     },
     {
       "id": "Space_150",
@@ -6051,7 +6200,8 @@
           0.0,
           180.0
         ]
-      ]
+      ],
+      "image_file": null
     },
     {
       "id": "Space_151",
@@ -6095,7 +6245,8 @@
           8.0,
           174.0
         ]
-      ]
+      ],
+      "image_file": null
     },
     {
       "id": "Space_152",
@@ -6139,7 +6290,8 @@
           0.0,
           176.0
         ]
-      ]
+      ],
+      "image_file": null
     },
     {
       "id": "Space_153",
@@ -6183,7 +6335,8 @@
           0.0,
           180.0
         ]
-      ]
+      ],
+      "image_file": null
     },
     {
       "id": "Space_154",
@@ -6213,7 +6366,8 @@
         "width": 208.0,
         "height": 212.0
       },
-      "needs_manual_verification": false
+      "needs_manual_verification": false,
+      "image_file": "Assets/Counters/Control_France.png"
     },
     {
       "id": "Space_155",
@@ -6244,7 +6398,8 @@
         "height": 36.2
       },
       "needs_manual_verification": true,
-      "verification_note": "Vassal buildFile.xml defines 3 header slots (Global Demand 1/2/3) rather than the 18 printed table cells; mapped directly to the 6-commodity x 3-era grid."
+      "verification_note": "Vassal buildFile.xml defines 3 header slots (Global Demand 1/2/3) rather than the 18 printed table cells; mapped directly to the 6-commodity x 3-era grid.",
+      "image_file": null
     },
     {
       "id": "Space_156",
@@ -6275,7 +6430,8 @@
         "height": 36.2
       },
       "needs_manual_verification": true,
-      "verification_note": "Vassal buildFile.xml defines 3 header slots (Global Demand 1/2/3) rather than the 18 printed table cells; mapped directly to the 6-commodity x 3-era grid."
+      "verification_note": "Vassal buildFile.xml defines 3 header slots (Global Demand 1/2/3) rather than the 18 printed table cells; mapped directly to the 6-commodity x 3-era grid.",
+      "image_file": null
     },
     {
       "id": "Space_157",
@@ -6306,7 +6462,8 @@
         "height": 36.2
       },
       "needs_manual_verification": true,
-      "verification_note": "Vassal buildFile.xml defines 3 header slots (Global Demand 1/2/3) rather than the 18 printed table cells; mapped directly to the 6-commodity x 3-era grid."
+      "verification_note": "Vassal buildFile.xml defines 3 header slots (Global Demand 1/2/3) rather than the 18 printed table cells; mapped directly to the 6-commodity x 3-era grid.",
+      "image_file": null
     },
     {
       "id": "Space_158",
@@ -6337,7 +6494,8 @@
         "height": 36.2
       },
       "needs_manual_verification": true,
-      "verification_note": "Vassal buildFile.xml defines 3 header slots (Global Demand 1/2/3) rather than the 18 printed table cells; mapped directly to the 6-commodity x 3-era grid."
+      "verification_note": "Vassal buildFile.xml defines 3 header slots (Global Demand 1/2/3) rather than the 18 printed table cells; mapped directly to the 6-commodity x 3-era grid.",
+      "image_file": null
     },
     {
       "id": "Space_159",
@@ -6368,7 +6526,8 @@
         "height": 36.2
       },
       "needs_manual_verification": true,
-      "verification_note": "Vassal buildFile.xml defines 3 header slots (Global Demand 1/2/3) rather than the 18 printed table cells; mapped directly to the 6-commodity x 3-era grid."
+      "verification_note": "Vassal buildFile.xml defines 3 header slots (Global Demand 1/2/3) rather than the 18 printed table cells; mapped directly to the 6-commodity x 3-era grid.",
+      "image_file": null
     },
     {
       "id": "Space_160",
@@ -6399,7 +6558,8 @@
         "height": 36.2
       },
       "needs_manual_verification": true,
-      "verification_note": "Vassal buildFile.xml defines 3 header slots (Global Demand 1/2/3) rather than the 18 printed table cells; mapped directly to the 6-commodity x 3-era grid."
+      "verification_note": "Vassal buildFile.xml defines 3 header slots (Global Demand 1/2/3) rather than the 18 printed table cells; mapped directly to the 6-commodity x 3-era grid.",
+      "image_file": null
     },
     {
       "id": "Space_161",
@@ -6430,7 +6590,8 @@
         "height": 36.2
       },
       "needs_manual_verification": true,
-      "verification_note": "Vassal buildFile.xml defines 3 header slots (Global Demand 1/2/3) rather than the 18 printed table cells; mapped directly to the 6-commodity x 3-era grid."
+      "verification_note": "Vassal buildFile.xml defines 3 header slots (Global Demand 1/2/3) rather than the 18 printed table cells; mapped directly to the 6-commodity x 3-era grid.",
+      "image_file": null
     },
     {
       "id": "Space_162",
@@ -6461,7 +6622,8 @@
         "height": 36.2
       },
       "needs_manual_verification": true,
-      "verification_note": "Vassal buildFile.xml defines 3 header slots (Global Demand 1/2/3) rather than the 18 printed table cells; mapped directly to the 6-commodity x 3-era grid."
+      "verification_note": "Vassal buildFile.xml defines 3 header slots (Global Demand 1/2/3) rather than the 18 printed table cells; mapped directly to the 6-commodity x 3-era grid.",
+      "image_file": null
     },
     {
       "id": "Space_163",
@@ -6492,7 +6654,8 @@
         "height": 36.2
       },
       "needs_manual_verification": true,
-      "verification_note": "Vassal buildFile.xml defines 3 header slots (Global Demand 1/2/3) rather than the 18 printed table cells; mapped directly to the 6-commodity x 3-era grid."
+      "verification_note": "Vassal buildFile.xml defines 3 header slots (Global Demand 1/2/3) rather than the 18 printed table cells; mapped directly to the 6-commodity x 3-era grid.",
+      "image_file": null
     },
     {
       "id": "Space_164",
@@ -6523,7 +6686,8 @@
         "height": 36.2
       },
       "needs_manual_verification": true,
-      "verification_note": "Vassal buildFile.xml defines 3 header slots (Global Demand 1/2/3) rather than the 18 printed table cells; mapped directly to the 6-commodity x 3-era grid."
+      "verification_note": "Vassal buildFile.xml defines 3 header slots (Global Demand 1/2/3) rather than the 18 printed table cells; mapped directly to the 6-commodity x 3-era grid.",
+      "image_file": null
     },
     {
       "id": "Space_165",
@@ -6554,7 +6718,8 @@
         "height": 36.2
       },
       "needs_manual_verification": true,
-      "verification_note": "Vassal buildFile.xml defines 3 header slots (Global Demand 1/2/3) rather than the 18 printed table cells; mapped directly to the 6-commodity x 3-era grid."
+      "verification_note": "Vassal buildFile.xml defines 3 header slots (Global Demand 1/2/3) rather than the 18 printed table cells; mapped directly to the 6-commodity x 3-era grid.",
+      "image_file": null
     },
     {
       "id": "Space_166",
@@ -6585,7 +6750,8 @@
         "height": 36.2
       },
       "needs_manual_verification": true,
-      "verification_note": "Vassal buildFile.xml defines 3 header slots (Global Demand 1/2/3) rather than the 18 printed table cells; mapped directly to the 6-commodity x 3-era grid."
+      "verification_note": "Vassal buildFile.xml defines 3 header slots (Global Demand 1/2/3) rather than the 18 printed table cells; mapped directly to the 6-commodity x 3-era grid.",
+      "image_file": null
     },
     {
       "id": "Space_167",
@@ -6616,7 +6782,8 @@
         "height": 36.2
       },
       "needs_manual_verification": true,
-      "verification_note": "Vassal buildFile.xml defines 3 header slots (Global Demand 1/2/3) rather than the 18 printed table cells; mapped directly to the 6-commodity x 3-era grid."
+      "verification_note": "Vassal buildFile.xml defines 3 header slots (Global Demand 1/2/3) rather than the 18 printed table cells; mapped directly to the 6-commodity x 3-era grid.",
+      "image_file": null
     },
     {
       "id": "Space_168",
@@ -6647,7 +6814,8 @@
         "height": 36.2
       },
       "needs_manual_verification": true,
-      "verification_note": "Vassal buildFile.xml defines 3 header slots (Global Demand 1/2/3) rather than the 18 printed table cells; mapped directly to the 6-commodity x 3-era grid."
+      "verification_note": "Vassal buildFile.xml defines 3 header slots (Global Demand 1/2/3) rather than the 18 printed table cells; mapped directly to the 6-commodity x 3-era grid.",
+      "image_file": null
     },
     {
       "id": "Space_169",
@@ -6678,7 +6846,8 @@
         "height": 36.2
       },
       "needs_manual_verification": true,
-      "verification_note": "Vassal buildFile.xml defines 3 header slots (Global Demand 1/2/3) rather than the 18 printed table cells; mapped directly to the 6-commodity x 3-era grid."
+      "verification_note": "Vassal buildFile.xml defines 3 header slots (Global Demand 1/2/3) rather than the 18 printed table cells; mapped directly to the 6-commodity x 3-era grid.",
+      "image_file": null
     },
     {
       "id": "Space_170",
@@ -6709,7 +6878,8 @@
         "height": 36.2
       },
       "needs_manual_verification": true,
-      "verification_note": "Vassal buildFile.xml defines 3 header slots (Global Demand 1/2/3) rather than the 18 printed table cells; mapped directly to the 6-commodity x 3-era grid."
+      "verification_note": "Vassal buildFile.xml defines 3 header slots (Global Demand 1/2/3) rather than the 18 printed table cells; mapped directly to the 6-commodity x 3-era grid.",
+      "image_file": null
     },
     {
       "id": "Space_171",
@@ -6740,7 +6910,8 @@
         "height": 36.2
       },
       "needs_manual_verification": true,
-      "verification_note": "Vassal buildFile.xml defines 3 header slots (Global Demand 1/2/3) rather than the 18 printed table cells; mapped directly to the 6-commodity x 3-era grid."
+      "verification_note": "Vassal buildFile.xml defines 3 header slots (Global Demand 1/2/3) rather than the 18 printed table cells; mapped directly to the 6-commodity x 3-era grid.",
+      "image_file": null
     },
     {
       "id": "Space_172",
@@ -6771,7 +6942,8 @@
         "height": 36.2
       },
       "needs_manual_verification": true,
-      "verification_note": "Vassal buildFile.xml defines 3 header slots (Global Demand 1/2/3) rather than the 18 printed table cells; mapped directly to the 6-commodity x 3-era grid."
+      "verification_note": "Vassal buildFile.xml defines 3 header slots (Global Demand 1/2/3) rather than the 18 printed table cells; mapped directly to the 6-commodity x 3-era grid.",
+      "image_file": null
     }
   ],
   "missing_vassal_spaces": [
@@ -6789,7 +6961,8 @@
         "width": 607,
         "height": 320
       },
-      "note": "Defined as a Zone polygon in Vassal buildFile.xml; holds reserve/built Naval Squadrons."
+      "note": "Defined as a Zone polygon in Vassal buildFile.xml; holds reserve/built Naval Squadrons.",
+      "image_file": "Assets/Counters/Squadron_Britain.png"
     },
     {
       "name": "Global Demand 1",
@@ -6942,7 +7115,9 @@
       "center": {
         "x": 168,
         "y": 572
-      }
+      },
+      "image_file": "Assets/Counters/Adv_Algonquin_Raids.jpg",
+      "exhausted_image_file": "Assets/Counters/Adv_Algonquin_Raids_Exhausted.jpg"
     },
     {
       "name": "Fur Trade (Advantage)",
@@ -6951,7 +7126,9 @@
       "center": {
         "x": 527,
         "y": 165
-      }
+      },
+      "image_file": "Assets/Counters/Adv_Fur_Trade.jpg",
+      "exhausted_image_file": "Assets/Counters/Adv_Fur_Trade_Exhausted.jpg"
     },
     {
       "name": "Iroquois Raids (Advantage)",
@@ -6960,7 +7137,9 @@
       "center": {
         "x": 173,
         "y": 2091
-      }
+      },
+      "image_file": "Assets/Counters/Adv_Iroquois_Raids.jpg",
+      "exhausted_image_file": "Assets/Counters/Adv_Iroquois_Raids_Exhausted.jpg"
     },
     {
       "name": "Wheat (Advantage)",
@@ -6969,7 +7148,9 @@
       "center": {
         "x": 351,
         "y": 1671
-      }
+      },
+      "image_file": "Assets/Counters/Adv_Wheat.jpg",
+      "exhausted_image_file": "Assets/Counters/Adv_Wheat_Exhausted.jpg"
     },
     {
       "name": "Patriot Agitation (Advantage)",
@@ -6978,7 +7159,9 @@
       "center": {
         "x": 820,
         "y": 1456
-      }
+      },
+      "image_file": "Assets/Counters/Adv_Patriot_Agitation.jpg",
+      "exhausted_image_file": "Assets/Counters/Adv_Patriot_Agitation_Exhausted.jpg"
     },
     {
       "name": "North America Award",
@@ -6987,7 +7170,8 @@
       "center": {
         "x": 1454,
         "y": 187
-      }
+      },
+      "image_file": "Assets/Counters/Award_Back.png"
     },
     {
       "name": "Fruit (Advantage)",
@@ -6996,7 +7180,9 @@
       "center": {
         "x": 967,
         "y": 1643
-      }
+      },
+      "image_file": "Assets/Counters/Adv_Fruit.jpg",
+      "exhausted_image_file": "Assets/Counters/Adv_Fruit_Exhausted.jpg"
     },
     {
       "name": "Slaving Contracts (Advantage)",
@@ -7005,7 +7191,9 @@
       "center": {
         "x": 1813,
         "y": 1512
-      }
+      },
+      "image_file": "Assets/Counters/Adv_Slaving_Contracts.jpg",
+      "exhausted_image_file": "Assets/Counters/Adv_Slaving_Contracts_Exhausted.jpg"
     },
     {
       "name": "Rum (Advantage)",
@@ -7014,7 +7202,9 @@
       "center": {
         "x": 2051,
         "y": 2555
-      }
+      },
+      "image_file": "Assets/Counters/Adv_Rum.jpg",
+      "exhausted_image_file": "Assets/Counters/Adv_Rum_Exhausted.jpg"
     },
     {
       "name": "Pirate Havens (Advantage)",
@@ -7023,7 +7213,9 @@
       "center": {
         "x": 1408,
         "y": 3183
-      }
+      },
+      "image_file": "Assets/Counters/Adv_Pirate_Havens.jpg",
+      "exhausted_image_file": "Assets/Counters/Adv_Pirate_Havens_Exhausted.jpg"
     },
     {
       "name": "Letters of Marque (Advantage)",
@@ -7032,7 +7224,9 @@
       "center": {
         "x": 2246,
         "y": 2271
-      }
+      },
+      "image_file": "Assets/Counters/Adv_Letters_of_Marque.jpg",
+      "exhausted_image_file": "Assets/Counters/Adv_Letters_of_Marque_Exhausted.jpg"
     },
     {
       "name": "Caribbean Award",
@@ -7041,7 +7235,8 @@
       "center": {
         "x": 2317,
         "y": 2577
-      }
+      },
+      "image_file": "Assets/Counters/Award_Back.png"
     },
     {
       "name": "Raids & Incursions (Advantage)",
@@ -7050,7 +7245,9 @@
       "center": {
         "x": 3483,
         "y": 1723
-      }
+      },
+      "image_file": "Assets/Counters/Adv_Raids_Incursions.jpg",
+      "exhausted_image_file": "Assets/Counters/Adv_Raids_Incursions_Exhausted.jpg"
     },
     {
       "name": "Silk (Advantage)",
@@ -7059,7 +7256,9 @@
       "center": {
         "x": 3614,
         "y": 1975
-      }
+      },
+      "image_file": "Assets/Counters/Adv_Silk.jpg",
+      "exhausted_image_file": "Assets/Counters/Adv_Silk_Exhausted.jpg"
     },
     {
       "name": "Textiles (Advantage)",
@@ -7068,7 +7267,9 @@
       "center": {
         "x": 3485,
         "y": 3151
-      }
+      },
+      "image_file": "Assets/Counters/Adv_Textiles.jpg",
+      "exhausted_image_file": "Assets/Counters/Adv_Textiles_Exhausted.jpg"
     },
     {
       "name": "Power Struggle (Advantage)",
@@ -7077,7 +7278,9 @@
       "center": {
         "x": 3146,
         "y": 3162
-      }
+      },
+      "image_file": "Assets/Counters/Adv_Power_Struggle.jpg",
+      "exhausted_image_file": "Assets/Counters/Adv_Power_Struggle_Exhausted.jpg"
     },
     {
       "name": "Separatist Wars (Advantage)",
@@ -7086,7 +7289,9 @@
       "center": {
         "x": 3053,
         "y": 2708
-      }
+      },
+      "image_file": "Assets/Counters/Adv_Separatist_Wars.jpg",
+      "exhausted_image_file": "Assets/Counters/Adv_Separatist_Wars_Exhausted.jpg"
     },
     {
       "name": "India Award",
@@ -7095,7 +7300,8 @@
       "center": {
         "x": 2991,
         "y": 1869
-      }
+      },
+      "image_file": "Assets/Counters/Award_Back.png"
     },
     {
       "name": "Baltic Trade (Advantage)",
@@ -7104,7 +7310,9 @@
       "center": {
         "x": 3897,
         "y": 308
-      }
+      },
+      "image_file": "Assets/Counters/Adv_Baltic_Trade.jpg",
+      "exhausted_image_file": "Assets/Counters/Adv_Baltic_Trade_Exhausted.jpg"
     },
     {
       "name": "German Diplomacy (Advantage)",
@@ -7113,7 +7321,9 @@
       "center": {
         "x": 4656,
         "y": 597
-      }
+      },
+      "image_file": "Assets/Counters/Adv_German_Diplomacy.jpg",
+      "exhausted_image_file": "Assets/Counters/Adv_German_Diplomacy_Exhausted.jpg"
     },
     {
       "name": "Central Europe Conflict (Advantage)",
@@ -7122,7 +7332,9 @@
       "center": {
         "x": 4642,
         "y": 801
-      }
+      },
+      "image_file": "Assets/Counters/Adv_Central_Europe_Conflict.jpg",
+      "exhausted_image_file": "Assets/Counters/Adv_Central_Europe_Conflict_Exhausted.jpg"
     },
     {
       "name": "Silesia Negotiations (Advantage)",
@@ -7131,7 +7343,9 @@
       "center": {
         "x": 4916,
         "y": 835
-      }
+      },
+      "image_file": "Assets/Counters/Adv_Silesia_Negotiations.jpg",
+      "exhausted_image_file": "Assets/Counters/Adv_Silesia_Negotiations_Exhausted.jpg"
     },
     {
       "name": "Italy Influence (Advantage)",
@@ -7140,7 +7354,9 @@
       "center": {
         "x": 4434,
         "y": 1364
-      }
+      },
+      "image_file": "Assets/Counters/Adv_Italy_Influence.jpg",
+      "exhausted_image_file": "Assets/Counters/Adv_Italy_Influence_Exhausted.jpg"
     },
     {
       "name": "Mediterranean Intrigue (Advantage)",
@@ -7149,7 +7365,9 @@
       "center": {
         "x": 3656,
         "y": 1256
-      }
+      },
+      "image_file": "Assets/Counters/Adv_Mediterranean_Intrigue.jpg",
+      "exhausted_image_file": "Assets/Counters/Adv_Mediterranean_Intrigue_Exhausted.jpg"
     },
     {
       "name": "Naval Bastion (Advantage)",
@@ -7158,7 +7376,9 @@
       "center": {
         "x": 2892,
         "y": 1395
-      }
+      },
+      "image_file": "Assets/Counters/Adv_Naval_Bastion.jpg",
+      "exhausted_image_file": "Assets/Counters/Adv_Naval_Bastion_Exhausted.jpg"
     },
     {
       "name": "Europe Award",
@@ -7167,7 +7387,8 @@
       "center": {
         "x": 2730,
         "y": 1164
-      }
+      },
+      "image_file": "Assets/Counters/Award_Back.png"
     }
   ],
   "verification_flags": [
@@ -7279,5 +7500,28 @@
       "region": "Track_Global_Demand",
       "note": "Vassal buildFile.xml defines 3 header slots (Global Demand 1/2/3) rather than the 18 printed table cells; mapped directly to the 6-commodity x 3-era grid."
     }
-  ]
+  ],
+  "counter_images": {
+    "control_britain": "Assets/Counters/Control_Britain.png",
+    "control_france": "Assets/Counters/Control_France.png",
+    "control_spain": "Assets/Counters/Control_Spain.png",
+    "control_usa": "Assets/Counters/Control_USA.png",
+    "fort_damaged": "Assets/Counters/Fort_Damaged.png",
+    "squadron_britain": "Assets/Counters/Squadron_Britain.png",
+    "squadron_france": "Assets/Counters/Squadron_France.png",
+    "conflict": "Assets/Counters/Conflict.png",
+    "exhausted": "Assets/Counters/Exhausted.png",
+    "huguenot": "Assets/Counters/Huguenot.png",
+    "vp": "Assets/Counters/VP.png",
+    "game_turn": "Assets/Counters/GameTurn.png",
+    "initiative_britain": "Assets/Counters/Initiative_Britain.png",
+    "initiative_france": "Assets/Counters/Initiative_France.png",
+    "debt_britain": "Assets/Counters/Debt_Britain.png",
+    "debt_france": "Assets/Counters/Debt_France.png",
+    "debt_limit_britain": "Assets/Counters/DebtLimit_Britain.png",
+    "debt_limit_france": "Assets/Counters/DebtLimit_France.png",
+    "tp_britain": "Assets/Counters/TP_Britain.png",
+    "tp_france": "Assets/Counters/TP_France.png",
+    "award_back": "Assets/Counters/Award_Back.png"
+  }
 }

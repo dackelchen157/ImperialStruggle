@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Windows.Input;
 using Avalonia;
+using Avalonia.Media.Imaging;
 
 namespace ImperialStruggle.UI.ViewModels;
 
@@ -15,6 +16,12 @@ public sealed class BoardSpaceViewModel : ViewModelBase
     private string _legalActionHint = string.Empty;
     private string _statusBadge = string.Empty;
 
+    private Bitmap? _controlFlagImage;
+    private Bitmap? _fortImage;
+    private Bitmap? _squadronImage;
+    private Bitmap? _advantageImage;
+    private Bitmap? _conflictImage;
+
     public string Id { get; init; } = string.Empty;
     public int? SpaceIndex { get; init; }
     public int? AdvantageIndex { get; init; }
@@ -28,6 +35,8 @@ public sealed class BoardSpaceViewModel : ViewModelBase
     public string Shape { get; init; } = "Square";
     public int? ControlCost { get; init; }
     public string? Commodity { get; init; }
+    public string? AdvantageActiveImageFile { get; init; }
+    public string? AdvantageExhaustedImageFile { get; init; }
 
     public double Left { get; init; }
     public double Top { get; init; }
@@ -42,6 +51,65 @@ public sealed class BoardSpaceViewModel : ViewModelBase
     public bool IsRectangle => !IsCircle && !IsPolygon;
     public bool IsTrack => Category == "Track";
     public bool IsFort => Category == "Fort";
+
+    // --- Real Vassal Artwork Counter Overlays (null-safe fallback for Design Mode / missing files) ---
+
+    public Bitmap? ControlFlagImage
+    {
+        get => _controlFlagImage;
+        set
+        {
+            if (SetProperty(ref _controlFlagImage, value))
+                OnPropertyChanged(nameof(HasControlFlagImage));
+        }
+    }
+    public bool HasControlFlagImage => _controlFlagImage is not null;
+
+    public Bitmap? FortImage
+    {
+        get => _fortImage;
+        set
+        {
+            if (SetProperty(ref _fortImage, value))
+                OnPropertyChanged(nameof(HasFortImage));
+        }
+    }
+    public bool HasFortImage => _fortImage is not null;
+
+    public Bitmap? SquadronImage
+    {
+        get => _squadronImage;
+        set
+        {
+            if (SetProperty(ref _squadronImage, value))
+                OnPropertyChanged(nameof(HasSquadronImage));
+        }
+    }
+    public bool HasSquadronImage => _squadronImage is not null;
+
+    public Bitmap? AdvantageImage
+    {
+        get => _advantageImage;
+        set
+        {
+            if (SetProperty(ref _advantageImage, value))
+                OnPropertyChanged(nameof(HasAdvantageImage));
+        }
+    }
+    public bool HasAdvantageImage => _advantageImage is not null;
+
+    public Bitmap? ConflictImage
+    {
+        get => _conflictImage;
+        set
+        {
+            if (SetProperty(ref _conflictImage, value))
+                OnPropertyChanged(nameof(HasConflictImage));
+        }
+    }
+    public bool HasConflictImage => _conflictImage is not null;
+
+    // --- Logical Space States ---
 
     public string Alignment
     {

@@ -26,18 +26,18 @@
             <Setter Property="Cursor" Value="Hand" />
         </Style>
 
-        <!-- Faction Control Borders -->
+        <!-- Faction Control Borders (subtle fill so counter artwork shines cleanly underneath) -->
         <Style Selector=":is(Shape).BoardSpace.britain">
             <Setter Property="Stroke" Value="#E63946" />
-            <Setter Property="Fill" Value="#1EE63946" />
+            <Setter Property="Fill" Value="#10E63946" />
         </Style>
         <Style Selector=":is(Shape).BoardSpace.france">
             <Setter Property="Stroke" Value="#3A86FF" />
-            <Setter Property="Fill" Value="#1E3A86FF" />
+            <Setter Property="Fill" Value="#103A86FF" />
         </Style>
         <Style Selector=":is(Shape).BoardSpace.spain">
             <Setter Property="Stroke" Value="#F4C430" />
-            <Setter Property="Fill" Value="#1AF4C430" />
+            <Setter Property="Fill" Value="#10F4C430" />
         </Style>
         <Style Selector=":is(Shape).BoardSpace.neutral">
             <Setter Property="Stroke" Value="Transparent" />
@@ -52,8 +52,8 @@
         </Style>
         <Style Selector=":is(Shape).BoardSpace.squadron">
             <Setter Property="Stroke" Value="#00E5FF" />
-            <Setter Property="StrokeThickness" Value="10" />
-            <Setter Property="Fill" Value="#2A00E5FF" />
+            <Setter Property="StrokeThickness" Value="9" />
+            <Setter Property="Fill" Value="#1400E5FF" />
         </Style>
 
         <!-- Legal Move Highlight (glowing bright gold pulse) -->
@@ -128,6 +128,25 @@
                                   ToolTip.Tip="{Binding ToolTipText}"
                                   PointerPressed="OnSpacePointerPressed">
 
+                                <!-- Real Board Counter Overlays (IsHitTestVisible=False so clicks/hovers hit vector shapes cleanly) -->
+                                <Image Source="{Binding AdvantageImage}"
+                                       IsVisible="{Binding HasAdvantageImage}"
+                                       IsHitTestVisible="False"
+                                       Stretch="Uniform"
+                                       Margin="8" />
+
+                                <Image Source="{Binding ControlFlagImage}"
+                                       IsVisible="{Binding HasControlFlagImage}"
+                                       IsHitTestVisible="False"
+                                       Stretch="Uniform"
+                                       Margin="14" />
+
+                                <Image Source="{Binding SquadronImage}"
+                                       IsVisible="{Binding HasSquadronImage}"
+                                       IsHitTestVisible="False"
+                                       Stretch="Uniform"
+                                       Margin="10" />
+
                                 <!-- Circle Hitbox (Markets) -->
                                 <Ellipse IsVisible="{Binding IsCircle}"
                                          Width="{Binding Width}"
@@ -170,7 +189,28 @@
                                            Classes.squadron="{Binding HasSquadron}"
                                            Classes.legal="{Binding IsLegalTarget}" />
 
-                                <!-- Live Status Badge (Faction / Fort Damage / Squadron / Conflict / Navy Box Count) -->
+                                <!-- Corner Counter Badges (Damaged Fort / Conflict Marker) -->
+                                <Image Source="{Binding FortImage}"
+                                       IsVisible="{Binding HasFortImage}"
+                                       IsHitTestVisible="False"
+                                       Width="54"
+                                       Height="54"
+                                       Stretch="Uniform"
+                                       HorizontalAlignment="Right"
+                                       VerticalAlignment="Top"
+                                       Margin="4" />
+
+                                <Image Source="{Binding ConflictImage}"
+                                       IsVisible="{Binding HasConflictImage}"
+                                       IsHitTestVisible="False"
+                                       Width="50"
+                                       Height="50"
+                                       Stretch="Uniform"
+                                       HorizontalAlignment="Left"
+                                       VerticalAlignment="Top"
+                                       Margin="4" />
+
+                                <!-- Live Status Badge (Multi-Conflict / Navy Box Count / Fallback) -->
                                 <Border IsVisible="{Binding HasStatusBadge}"
                                         IsHitTestVisible="False"
                                         HorizontalAlignment="Center"

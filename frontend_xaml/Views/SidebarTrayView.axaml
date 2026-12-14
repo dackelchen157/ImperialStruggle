@@ -88,10 +88,17 @@
                     <StackPanel Spacing="6">
                         <TextBlock Text="CARD MAINTENANCE" Classes="SectionHeader" />
                         <UniformGrid Columns="3">
-                            <Border Background="#252936" CornerRadius="4" Padding="6" Margin="0,0,4,0">
-                                <StackPanel HorizontalAlignment="Center">
-                                    <TextBlock Text="DECK" FontSize="10" Foreground="#A5AEBF" HorizontalAlignment="Center" />
-                                    <TextBlock Text="{Binding DrawDeckCount}" FontSize="16" FontWeight="Bold" Foreground="#F5F0E6" HorizontalAlignment="Center" />
+                            <Border Background="#252936" CornerRadius="4" Padding="5" Margin="0,0,4,0">
+                                <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <Image Source="{Binding CardBackImage}"
+                                           IsVisible="{Binding HasCardBackImage}"
+                                           Width="26"
+                                           Height="36"
+                                           Stretch="Uniform" />
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="DECK" FontSize="9.5" Foreground="#A5AEBF" HorizontalAlignment="Center" />
+                                        <TextBlock Text="{Binding DrawDeckCount}" FontSize="16" FontWeight="Bold" Foreground="#F5F0E6" HorizontalAlignment="Center" />
+                                    </StackPanel>
                                 </StackPanel>
                             </Border>
                             <Button Command="{Binding OpenDiscardPileCommand}" Margin="2,0" Padding="4" HorizontalAlignment="Stretch" Cursor="Hand">
@@ -109,10 +116,22 @@
                         </UniformGrid>
 
                         <Border Background="#161922" BorderBrush="#33384A" BorderThickness="1" CornerRadius="4" Padding="7">
-                            <StackPanel Spacing="2">
-                                <TextBlock Text="LAST PLAYED EVENT" FontSize="10" FontWeight="SemiBold" Foreground="#9AA4B8" />
-                                <TextBlock Text="{Binding LastPlayedEventSummary}" TextWrapping="Wrap" FontSize="11" Foreground="#E4DED2" />
-                            </StackPanel>
+                            <DockPanel>
+                                <Border DockPanel.Dock="Left"
+                                        IsVisible="{Binding HasLastPlayedEventImage}"
+                                        CornerRadius="4"
+                                        ClipToBounds="True"
+                                        Margin="0,0,8,0">
+                                    <Image Source="{Binding LastPlayedEventImage}"
+                                           Width="64"
+                                           Height="90"
+                                           Stretch="Uniform" />
+                                </Border>
+                                <StackPanel Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="LAST PLAYED EVENT" FontSize="10" FontWeight="SemiBold" Foreground="#9AA4B8" />
+                                    <TextBlock Text="{Binding LastPlayedEventSummary}" TextWrapping="Wrap" FontSize="11" Foreground="#E4DED2" />
+                                </StackPanel>
+                            </DockPanel>
                         </Border>
                     </StackPanel>
                 </Border>
@@ -126,16 +145,30 @@
                         <StackPanel IsVisible="{Binding IsMinistrySelectionPhase}" Spacing="5">
                             <TextBlock Text="Choose 2 Ministries for this Turn:" FontSize="11" Foreground="#FFD700" FontWeight="SemiBold" />
                             <ItemsControl ItemsSource="{Binding SelectableMinistries}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <UniformGrid Columns="2" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="vm:CardViewModel">
-                                        <Button Command="{Binding PlayCommand}" Classes="TileBtn available" Margin="0,0,0,5">
-                                            <StackPanel Spacing="2">
-                                                <DockPanel>
-                                                    <TextBlock Text="{Binding Title}" FontWeight="Bold" FontSize="12" Foreground="#FFF2D6" />
-                                                    <TextBlock Text="{Binding KeywordsText}" FontSize="10" Foreground="#8CC4FF" HorizontalAlignment="Right" />
-                                                </DockPanel>
-                                                <TextBlock Text="{Binding RulesText}" TextWrapping="Wrap" FontSize="10.5" Foreground="#C8C2B5" />
-                                            </StackPanel>
+                                        <Button Command="{Binding PlayCommand}"
+                                                Classes="TileBtn available"
+                                                Padding="3"
+                                                Margin="3"
+                                                ToolTip.Tip="{Binding RulesText}">
+                                            <Grid>
+                                                <Border IsVisible="{Binding HasCardImage}" CornerRadius="4" ClipToBounds="True">
+                                                    <Image Source="{Binding CardImage}" Stretch="Uniform" MaxHeight="195" />
+                                                </Border>
+                                                <StackPanel IsVisible="{Binding ShowFallbackText}" Spacing="2" Margin="4">
+                                                    <DockPanel>
+                                                        <TextBlock Text="{Binding Title}" FontWeight="Bold" FontSize="11.5" Foreground="#FFF2D6" />
+                                                        <TextBlock Text="{Binding KeywordsText}" FontSize="9.5" Foreground="#8CC4FF" HorizontalAlignment="Right" />
+                                                    </DockPanel>
+                                                    <TextBlock Text="{Binding RulesText}" TextWrapping="Wrap" FontSize="10" Foreground="#C8C2B5" />
+                                                </StackPanel>
+                                            </Grid>
                                         </Button>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
@@ -144,16 +177,32 @@
 
                         <!-- Active selected Ministries -->
                         <ItemsControl ItemsSource="{Binding ActiveMinistries}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <UniformGrid Columns="2" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="vm:CardViewModel">
-                                    <Border Background="#232836" BorderBrush="#6E6248" BorderThickness="1" CornerRadius="5" Padding="7" Margin="0,0,0,5">
-                                        <StackPanel Spacing="2">
-                                            <DockPanel>
-                                                <TextBlock Text="{Binding Title}" FontWeight="Bold" FontSize="12" Foreground="#F6E6C2" />
-                                                <TextBlock Text="{Binding KeywordsText}" FontSize="10" Foreground="#A5D4FF" HorizontalAlignment="Right" />
-                                            </DockPanel>
-                                            <TextBlock Text="{Binding RulesText}" TextWrapping="Wrap" FontSize="10.5" Foreground="#C7C2B6" />
-                                        </StackPanel>
+                                    <Border Background="#232836"
+                                            BorderBrush="#6E6248"
+                                            BorderThickness="1.5"
+                                            CornerRadius="5"
+                                            Padding="3"
+                                            Margin="3"
+                                            ToolTip.Tip="{Binding RulesText}">
+                                        <Grid>
+                                            <Border IsVisible="{Binding HasCardImage}" CornerRadius="4" ClipToBounds="True">
+                                                <Image Source="{Binding CardImage}" Stretch="Uniform" MaxHeight="190" />
+                                            </Border>
+                                            <StackPanel IsVisible="{Binding ShowFallbackText}" Spacing="2" Margin="4">
+                                                <DockPanel>
+                                                    <TextBlock Text="{Binding Title}" FontWeight="Bold" FontSize="11.5" Foreground="#F6E6C2" />
+                                                    <TextBlock Text="{Binding KeywordsText}" FontSize="9.5" Foreground="#A5D4FF" HorizontalAlignment="Right" />
+                                                </DockPanel>
+                                                <TextBlock Text="{Binding RulesText}" TextWrapping="Wrap" FontSize="10" Foreground="#C7C2B6" />
+                                            </StackPanel>
+                                        </Grid>
                                     </Border>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
@@ -166,23 +215,35 @@
                     <StackPanel Spacing="6">
                         <TextBlock Text="INVESTMENT TILE DISPLAY" Classes="SectionHeader" />
                         <ItemsControl ItemsSource="{Binding AvailableTiles}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <UniformGrid Columns="2" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="vm:TileViewModel">
                                     <Button Command="{Binding DraftCommand}"
                                             Classes="TileBtn"
                                             Classes.available="{Binding IsAvailable}"
-                                            Margin="0,0,0,5">
-                                        <DockPanel>
-                                            <StackPanel>
-                                                <TextBlock Text="{Binding ApSummary}" FontWeight="Bold" FontSize="13" Foreground="#FFF3D6" />
-                                                <TextBlock Text="{Binding IconsSummary}" FontSize="10.5" Foreground="#B9C2D4" />
-                                            </StackPanel>
-                                            <TextBlock Text="{Binding Id}"
-                                                       VerticalAlignment="Center"
-                                                       HorizontalAlignment="Right"
-                                                       FontSize="10"
-                                                       Foreground="#8E96A8" />
-                                        </DockPanel>
+                                            Padding="3"
+                                            Margin="3"
+                                            ToolTip.Tip="{Binding Name}">
+                                        <Grid>
+                                            <Border IsVisible="{Binding HasTileImage}" CornerRadius="4" ClipToBounds="True">
+                                                <Image Source="{Binding TileImage}" Stretch="Uniform" MaxHeight="104" />
+                                            </Border>
+                                            <DockPanel IsVisible="{Binding ShowFallbackText}" Margin="5,4">
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding ApSummary}" FontWeight="Bold" FontSize="12" Foreground="#FFF3D6" />
+                                                    <TextBlock Text="{Binding IconsSummary}" FontSize="10" Foreground="#B9C2D4" />
+                                                </StackPanel>
+                                                <TextBlock Text="{Binding Id}"
+                                                           VerticalAlignment="Center"
+                                                           HorizontalAlignment="Right"
+                                                           FontSize="9.5"
+                                                           Foreground="#8E96A8" />
+                                            </DockPanel>
+                                        </Grid>
                                     </Button>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
@@ -190,13 +251,30 @@
 
                         <TextBlock Text="USED / ACTIVE THIS TURN" FontSize="10" FontWeight="SemiBold" Foreground="#8892A6" Margin="0,4,0,0" />
                         <ItemsControl ItemsSource="{Binding UsedTiles}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <UniformGrid Columns="3" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="vm:TileViewModel">
-                                    <Border Background="#181B23" BorderBrush="#333849" BorderThickness="1" CornerRadius="4" Padding="6,4" Margin="0,0,0,3" Opacity="0.78">
-                                        <DockPanel>
-                                            <TextBlock Text="{Binding ApSummary}" FontSize="11" FontWeight="SemiBold" Foreground="#D4CEBE" />
-                                            <TextBlock Text="{Binding IconsSummary}" FontSize="10" Foreground="#8B94A6" HorizontalAlignment="Right" />
-                                        </DockPanel>
+                                    <Border Background="#181B23"
+                                            BorderBrush="#333849"
+                                            BorderThickness="1"
+                                            CornerRadius="4"
+                                            Padding="2"
+                                            Margin="2"
+                                            Opacity="0.65"
+                                            ToolTip.Tip="{Binding Name}">
+                                        <Grid>
+                                            <Border IsVisible="{Binding HasTileImage}" CornerRadius="3" ClipToBounds="True">
+                                                <Image Source="{Binding TileImage}" Stretch="Uniform" MaxHeight="72" />
+                                            </Border>
+                                            <StackPanel IsVisible="{Binding ShowFallbackText}" Margin="3,2">
+                                                <TextBlock Text="{Binding ApSummary}" FontSize="10" FontWeight="SemiBold" Foreground="#D4CEBE" />
+                                                <TextBlock Text="{Binding IconsSummary}" FontSize="9" Foreground="#8B94A6" />
+                                            </StackPanel>
+                                        </Grid>
                                     </Border>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>

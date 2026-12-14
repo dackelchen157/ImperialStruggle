@@ -7,6 +7,8 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Media.Imaging;
+using ImperialStruggle.UI.Helpers;
 using ImperialStruggle.UI.Interop;
 using ImperialStruggle.UI.Models;
 
@@ -55,6 +57,8 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
     private bool _isPileModalOpen;
     private string _pileModalTitle = string.Empty;
+    private Bitmap? _cardBackImage;
+    private Bitmap? _lastPlayedEventImage;
 
     public MainWindowViewModel() : this(Design.IsDesignMode ? null : ResolveDataDir())
     {
@@ -88,6 +92,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         }
 
         _catalog = StaticGameCatalog.Load(_dataDir);
+        CardBackImage = AssetImageLoader.TryLoad(_catalog.Cards.CardBackImage ?? "Assets/Cards/Card_Back.png");
         InitializeBoardHitboxes();
     }
 
@@ -113,6 +118,8 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         RemovedPileCount = 3;
         OpponentHandCount = 4;
         LastPlayedEventSummary = "EV_02 Acts of Union: Unified Parliament reduces Scottish intrigue in Europe.";
+        LastPlayedEventImage = AssetImageLoader.TryLoad("Assets/Cards/EV_02.png");
+        CardBackImage = AssetImageLoader.TryLoad("Assets/Cards/Card_Back.png");
         StatusBanner = "[Design Preview] AR 3/8 — Spend AP (DIP 3 / ECO 2 / MIL 1) on highlighted board spaces.";
 
         _brTp = 2; _brDebt = 1; _brDebtLimit = 6; _brNavyBox = 2; _brBonusWarTiles = 1;
@@ -120,17 +127,24 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(BritainSummary));
         OnPropertyChanged(nameof(FranceSummary));
 
+        // Sample Global Demand Tiles
+        ActiveGlobalDemandTiles.Add(new TileViewModel { Id = "GD_Furs", Name = "Furs", ImageFile = "Assets/Tiles/GD_Furs.png", TileImage = AssetImageLoader.TryLoad("Assets/Tiles/GD_Furs.png") });
+        ActiveGlobalDemandTiles.Add(new TileViewModel { Id = "GD_Sugar", Name = "Sugar", ImageFile = "Assets/Tiles/GD_Sugar.png", TileImage = AssetImageLoader.TryLoad("Assets/Tiles/GD_Sugar.png") });
+        ActiveGlobalDemandTiles.Add(new TileViewModel { Id = "GD_Cotton", Name = "Cotton", ImageFile = "Assets/Tiles/GD_Cotton.png", TileImage = AssetImageLoader.TryLoad("Assets/Tiles/GD_Cotton.png") });
+
         // Sample Active Ministries
         ActiveMinistries.Add(new CardViewModel
         {
             Index = 0, Id = "M-5", Title = "Robert Walpole", CardType = "Ministry", Era = "Succession",
             Faction = "Britain", KeywordsText = "Governance",
+            ImageFile = "Assets/Cards/M-5.jpg", CardImage = AssetImageLoader.TryLoad("Assets/Cards/M-5.jpg"),
             RulesText = "Once per turn, you may draw one Event card, then discard one Event card."
         });
         ActiveMinistries.Add(new CardViewModel
         {
             Index = 1, Id = "M-7", Title = "East India Company", CardType = "Ministry", Era = "Succession",
             Faction = "Britain", KeywordsText = "Mercantilism",
+            ImageFile = "Assets/Cards/M-7.png", CardImage = AssetImageLoader.TryLoad("Assets/Cards/M-7.png"),
             RulesText = "During Scoring, score 1 VP per unexhausted trade Advantage (max 3)."
         });
 
@@ -139,24 +153,35 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         {
             TileIndex = 0, Id = "INV_01", Name = "Diplomacy 4 / Military 2",
             MajorAction = "Diplomacy", MinorAction = "Military", DiplomacyAp = 4, MilitaryAp = 2,
+            ImageFile = "Assets/Tiles/INV_01.jpg", TileImage = AssetImageLoader.TryLoad("Assets/Tiles/INV_01.jpg"),
             IsAvailable = true
         });
         AvailableTiles.Add(new TileViewModel
         {
             TileIndex = 5, Id = "INV_06", Name = "Diplomacy 3 / Economic 2 + Event",
             MajorAction = "Diplomacy", MinorAction = "Economic", DiplomacyAp = 3, EconomicAp = 2,
+            ImageFile = "Assets/Tiles/INV_06.jpg", TileImage = AssetImageLoader.TryLoad("Assets/Tiles/INV_06.jpg"),
             HasEventIcon = true, IsAvailable = true
         });
         AvailableTiles.Add(new TileViewModel
         {
             TileIndex = 12, Id = "INV_13", Name = "Economic 2 / Military 2 + Event + Military Upgrade",
             MajorAction = "Economic", MinorAction = "Military", EconomicAp = 2, MilitaryAp = 2,
+            ImageFile = "Assets/Tiles/INV_13.jpg", TileImage = AssetImageLoader.TryLoad("Assets/Tiles/INV_13.jpg"),
             HasEventIcon = true, HasMilUpgradeIcon = true, IsAvailable = true
+        });
+        AvailableTiles.Add(new TileViewModel
+        {
+            TileIndex = 16, Id = "INV_17", Name = "Military 4 / Economic 2",
+            MajorAction = "Military", MinorAction = "Economic", MilitaryAp = 4, EconomicAp = 2,
+            ImageFile = "Assets/Tiles/INV_17.jpg", TileImage = AssetImageLoader.TryLoad("Assets/Tiles/INV_17.jpg"),
+            IsAvailable = true
         });
         UsedTiles.Add(new TileViewModel
         {
             TileIndex = 1, Id = "INV_02", Name = "Diplomacy 4 / Economic 2",
             MajorAction = "Diplomacy", MinorAction = "Economic", DiplomacyAp = 4, EconomicAp = 2,
+            ImageFile = "Assets/Tiles/INV_02.jpg", TileImage = AssetImageLoader.TryLoad("Assets/Tiles/INV_02.jpg"),
             IsUsed = true
         });
 
@@ -165,38 +190,50 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         {
             Index = 0, Id = "EV_01", Title = "Carnatic War", Era = "Succession", Faction = "Neutral",
             BonusCondition = "Mercantilism", IsPlayable = true,
+            ImageFile = "Assets/Cards/EV_01.png", CardImage = AssetImageLoader.TryLoad("Assets/Cards/EV_01.png"),
             RulesText = "Place 1 Conflict marker in India for each Local Alliance you control there. Bonus: Damage an enemy Fort or shift a Cotton market in India."
         });
         PlayerHand.Add(new CardViewModel
         {
             Index = 4, Id = "EV_05", Title = "War of Jenkins' Ear", Era = "Succession", Faction = "Both",
             TileMatchIcon = "Military", BonusCondition = "Mercantilism", IsPlayable = true, RequiresTp = true,
+            ImageFile = "Assets/Cards/EV_05.png", CardImage = AssetImageLoader.TryLoad("Assets/Cards/EV_05.png"),
             RulesText = "Britain — Reduce your Debt by 2. Bonus: Add 1 FR Debt. | France — Place a Conflict marker in a BR-flagged Market in the Caribbean."
         });
         PlayerHand.Add(new CardViewModel
         {
             Index = 7, Id = "EV_08", Title = "Tax Reform", Era = "Succession", Faction = "Neutral",
             TileMatchIcon = "Economic", BonusCondition = "Finance",
+            ImageFile = "Assets/Cards/EV_08.png", CardImage = AssetImageLoader.TryLoad("Assets/Cards/EV_08.png"),
             RulesText = "Reduce your Debt by 2. Bonus: Reduce your Debt by an additional 1."
         });
         PlayerHand.Add(new CardViewModel
         {
             Index = 10, Id = "EV_11", Title = "Calico Acts", Era = "Succession", Faction = "Both",
             TileMatchIcon = "Economic", BonusCondition = "Mercantilism",
+            ImageFile = "Assets/Cards/EV_11.png", CardImage = AssetImageLoader.TryLoad("Assets/Cards/EV_11.png"),
             RulesText = "Britain — 2 Economic AP to unflag Markets. Bonus: Score Cotton. | France — Unflag a Cotton Market."
         });
 
-        // Sample Board Hitboxes (Britain, France, Spain, Legal Target, Navy Box, Advantage Pentagon)
+        // Sample Board Hitboxes (Britain, France, Spain, Squadron, Legal Target, Navy Box, Advantage Pentagon)
         BoardSpaces.Add(new BoardSpaceViewModel
         {
             Id = "Space_004", Name = "Québec & Montreal", Region = "North_America", Category = "Fort", Shape = "Square",
-            Left = 862, Top = 218, Width = 144, Height = 144, Alignment = "France", StatusBadge = "FR"
+            Left = 862, Top = 218, Width = 144, Height = 144, Alignment = "France",
+            ControlFlagImage = AssetImageLoader.TryLoad("Assets/Counters/Control_France.png")
         });
         BoardSpaces.Add(new BoardSpaceViewModel
         {
             Id = "Space_014", Name = "Mass. Bay", Region = "North_America", Category = "Market", Shape = "Circle",
             Commodity = "Fish", ControlCost = 3, Left = 947, Top = 800, Width = 148, Height = 148,
-            Alignment = "Britain", StatusBadge = "BR"
+            Alignment = "Britain", ControlFlagImage = AssetImageLoader.TryLoad("Assets/Counters/Control_Britain.png")
+        });
+        BoardSpaces.Add(new BoardSpaceViewModel
+        {
+            Id = "Space_015", Name = "Gulf of Maine", Region = "North_America", Category = "Naval", Shape = "Hexagon",
+            Left = 1220, Top = 862, Width = 168, Height = 146,
+            PolygonPoints = new[] { new Point(168, 73), new Point(126, 146), new Point(42, 146), new Point(0, 73), new Point(42, 0), new Point(126, 0) },
+            SquadronOwner = "Britain", SquadronImage = AssetImageLoader.TryLoad("Assets/Counters/Squadron_Britain.png")
         });
         BoardSpaces.Add(new BoardSpaceViewModel
         {
@@ -208,7 +245,8 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         BoardSpaces.Add(new BoardSpaceViewModel
         {
             Id = "Space_056", Name = "Gibraltar", Region = "Europe", Category = "Fort", Shape = "Square",
-            ControlCost = 1, Left = 2619, Top = 1349, Width = 144, Height = 144, Alignment = "Spain", StatusBadge = "SP"
+            ControlCost = 1, Left = 2619, Top = 1349, Width = 144, Height = 144, Alignment = "Spain",
+            ControlFlagImage = AssetImageLoader.TryLoad("Assets/Counters/Control_Spain.png")
         });
         BoardSpaces.Add(new BoardSpaceViewModel
         {
@@ -220,7 +258,8 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         {
             Id = "Adv_01", AdvantageIndex = 0, Name = "Fur Trade", Region = "North_America", Category = "Advantage",
             Shape = "Pentagon", Left = 527 - pw / 2, Top = 165 - ph / 2, Width = pw, Height = ph,
-            PolygonPoints = pentPts, Alignment = "Britain", IsLegalTarget = true, StatusBadge = "BR"
+            PolygonPoints = pentPts, Alignment = "Britain", IsLegalTarget = true,
+            AdvantageImage = AssetImageLoader.TryLoad("Assets/Counters/Adv_Fur_Trade.jpg")
         });
 
         ActionLog.Add("[T2 AR3] Britain: Shifted Scotland (Alliance) (Diplomacy)");
@@ -316,6 +355,28 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     public bool IsPileModalOpen { get => _isPileModalOpen; set => SetProperty(ref _isPileModalOpen, value); }
     public string PileModalTitle { get => _pileModalTitle; private set => SetProperty(ref _pileModalTitle, value); }
 
+    public Bitmap? CardBackImage
+    {
+        get => _cardBackImage;
+        private set
+        {
+            if (SetProperty(ref _cardBackImage, value))
+                OnPropertyChanged(nameof(HasCardBackImage));
+        }
+    }
+    public bool HasCardBackImage => _cardBackImage is not null;
+
+    public Bitmap? LastPlayedEventImage
+    {
+        get => _lastPlayedEventImage;
+        private set
+        {
+            if (SetProperty(ref _lastPlayedEventImage, value))
+                OnPropertyChanged(nameof(HasLastPlayedEventImage));
+        }
+    }
+    public bool HasLastPlayedEventImage => _lastPlayedEventImage is not null;
+
     // --- Observable Collections for 3-Pane Views ---
     public ObservableCollection<BoardSpaceViewModel> BoardSpaces { get; } = new();
     public ObservableCollection<CardViewModel> PlayerHand { get; } = new();
@@ -323,6 +384,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     public ObservableCollection<CardViewModel> SelectableMinistries { get; } = new();
     public ObservableCollection<TileViewModel> AvailableTiles { get; } = new();
     public ObservableCollection<TileViewModel> UsedTiles { get; } = new();
+    public ObservableCollection<TileViewModel> ActiveGlobalDemandTiles { get; } = new();
     public ObservableCollection<CardViewModel> DiscardPileCards { get; } = new();
     public ObservableCollection<CardViewModel> RemovedPileCards { get; } = new();
     public ObservableCollection<CardViewModel> PileModalCards { get; } = new();
@@ -440,6 +502,9 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                     Width = w,
                     Height = h,
                     PolygonPoints = pentPts,
+                    AdvantageActiveImageFile = mv.ImageFile,
+                    AdvantageExhaustedImageFile = mv.ExhaustedImageFile,
+                    AdvantageImage = AssetImageLoader.TryLoad(mv.ImageFile),
                     ClickCommand = new AsyncRelayCommand(() => OnSpaceClickedAsync(null, capturedAdv))
                 });
             }
@@ -502,6 +567,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
         ActionLog.Clear();
         LastPlayedEventSummary = "None yet";
+        LastPlayedEventImage = null;
         AddLog($"New game started: Human = {SelectedHumanFaction}, AI = {OpponentFaction} ({SelectedDifficulty})");
 
         string json = _bridge.GetUiStateJson();
@@ -636,6 +702,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         {
             var c = _catalog.Cards.EventCards[ci];
             LastPlayedEventSummary = $"{c.Id} {c.Title}: {c.RulesText}";
+            LastPlayedEventImage = AssetImageLoader.TryLoad(c.ImageFile);
         }
     }
 
@@ -661,6 +728,19 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         MilAp = st.MilAp;
         EconAp = st.EconAp;
         GlobalDemandText = st.GlobalDemand.Count > 0 ? string.Join(" • ", st.GlobalDemand) : "-";
+        ActiveGlobalDemandTiles.Clear();
+        foreach (string comm in st.GlobalDemand)
+        {
+            var gdMeta = _catalog.Tiles.GlobalDemandTiles.FirstOrDefault(g =>
+                string.Equals(g.Commodity, comm, StringComparison.OrdinalIgnoreCase));
+            ActiveGlobalDemandTiles.Add(new TileViewModel
+            {
+                Id = gdMeta?.Id ?? $"GD_{comm}",
+                Name = comm,
+                ImageFile = gdMeta?.ImageFile ?? string.Empty,
+                TileImage = AssetImageLoader.TryLoad(gdMeta?.ImageFile)
+            });
+        }
         DrawDeckCount = st.DrawDeckOrder.Count;
 
         if (st.Factions.Count >= 2)
@@ -715,6 +795,15 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             }
         }
 
+        // Resolve reusable counter Bitmaps once from cached AssetImageLoader
+        Bitmap? flagBr = LoadCounter("control_britain");
+        Bitmap? flagFr = LoadCounter("control_france");
+        Bitmap? flagSp = LoadCounter("control_spain");
+        Bitmap? fortDmg = LoadCounter("fort_damaged");
+        Bitmap? sqBr = LoadCounter("squadron_britain");
+        Bitmap? sqFr = LoadCounter("squadron_france");
+        Bitmap? conflictImg = LoadCounter("conflict");
+
         // Update BoardSpaceViewModels in-place (preserves XAML visual tree & smooth transitions!)
         foreach (var vm in BoardSpaces)
         {
@@ -727,10 +816,29 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                 vm.ConflictMarkers = ss.ConflictMarkers;
                 vm.SquadronOwner = ss.Squadron;
 
+                vm.ControlFlagImage = ss.Alignment switch
+                {
+                    "Britain" => flagBr,
+                    "France" => flagFr,
+                    "Spain" => flagSp,
+                    _ => null
+                };
+                vm.FortImage = (vm.IsFort && ss.FortDamaged) ? fortDmg : null;
+                vm.SquadronImage = ss.Squadron switch
+                {
+                    "Britain" => sqBr,
+                    "France" => sqFr,
+                    _ => null
+                };
+                vm.ConflictImage = ss.ConflictMarkers > 0 ? conflictImg : null;
+
                 bool legal = _legalSpaceActions.TryGetValue(sIdx, out var acts) && acts.Count > 0;
                 vm.IsLegalTarget = legal;
                 vm.LegalActionHint = legal ? string.Join(" / ", acts!.Select(a => a.Type)) : string.Empty;
-                vm.StatusBadge = BuildSpaceBadge(ss, vm.IsFort);
+                // Only show text badge when counter art isn't loaded or for multi-conflict count
+                vm.StatusBadge = (vm.HasControlFlagImage || vm.HasSquadronImage)
+                    ? (ss.ConflictMarkers > 1 ? $"!{ss.ConflictMarkers}" : string.Empty)
+                    : BuildSpaceBadge(ss, vm.IsFort);
             }
             else if (vm.AdvantageIndex is int aIdx && aIdx < st.Advantages.Count)
             {
@@ -739,7 +847,11 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                 vm.IsExhausted = ast.Exhausted;
                 vm.IsLegalTarget = _legalAdvantageActions.ContainsKey(aIdx);
                 vm.LegalActionHint = vm.IsLegalTarget ? "Activate Advantage" : string.Empty;
-                vm.StatusBadge = ast.Owner is not null ? (ast.Exhausted ? "EXH" : ast.Owner[..2].ToUpperInvariant()) : string.Empty;
+                vm.AdvantageImage = AssetImageLoader.TryLoad(
+                    ast.Exhausted ? vm.AdvantageExhaustedImageFile : vm.AdvantageActiveImageFile);
+                vm.StatusBadge = vm.HasAdvantageImage
+                    ? string.Empty
+                    : (ast.Owner is not null ? (ast.Exhausted ? "EXH" : ast.Owner[..2].ToUpperInvariant()) : string.Empty);
             }
             else if (vm.IsNavyBox)
             {
@@ -813,6 +925,15 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         RaiseCommandStates();
     }
 
+    private Bitmap? LoadCounter(string key)
+    {
+        if (_catalog is null)
+            return null;
+        return _catalog.Spaces.CounterImages.TryGetValue(key, out string? relPath)
+            ? AssetImageLoader.TryLoad(relPath)
+            : null;
+    }
+
     private TileViewModel CreateTileVm(int tileIdx, bool isAvailable, bool isSelected, bool isUsed)
     {
         var t = _catalog!.Tiles.InvestmentTiles[tileIdx];
@@ -828,6 +949,8 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             EconomicAp = t.EconomicAp,
             HasEventIcon = t.MajorEvent,
             HasMilUpgradeIcon = t.AllowsMilitaryUpgrade,
+            ImageFile = t.ImageFile ?? string.Empty,
+            TileImage = AssetImageLoader.TryLoad(t.ImageFile),
             IsAvailable = isAvailable,
             IsSelected = isSelected,
             IsUsed = isUsed,
@@ -851,6 +974,8 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             TileMatchIcon = c.TileMatchIcon ?? string.Empty,
             BonusCondition = c.BonusCondition ?? string.Empty,
             RulesText = c.RulesText,
+            ImageFile = c.ImageFile ?? string.Empty,
+            CardImage = AssetImageLoader.TryLoad(c.ImageFile),
             Zone = zone,
             IsPlayable = isPlayable,
             RequiresTp = requiresTp,
@@ -873,6 +998,8 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             Faction = m.Faction,
             KeywordsText = m.Keywords.Count > 0 ? string.Join(" • ", m.Keywords) : "None",
             RulesText = m.RulesText,
+            ImageFile = m.ImageFile ?? string.Empty,
+            CardImage = AssetImageLoader.TryLoad(m.ImageFile),
             IsPlayable = selectable,
             PlayCommand = new AsyncRelayCommand(
                 () => ExecuteHumanActionAsync(new ActionDto { Type = "SelectMinistry", MinistryIdx = minIdx }),
