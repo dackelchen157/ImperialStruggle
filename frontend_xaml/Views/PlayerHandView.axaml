@@ -53,13 +53,18 @@
             <Setter Property="ZIndex" Value="100" />
             <Setter Property="BorderBrush" Value="#FFD700" />
         </Style>
+
+        <!-- Anchor the leftmost card at bottom-left (0%,100%) so hover scaling expands upward & rightward without left-edge cropping -->
+        <Style Selector="ItemsControl#HandCardsControl > ContentPresenter:nth-child(1) Border.EventCardFrame">
+            <Setter Property="RenderTransformOrigin" Value="0%,100%" />
+        </Style>
     </UserControl.Styles>
 
     <Border Background="#401449" BorderBrush="#6B3178" BorderThickness="0,1.5,0,0" Padding="10,5" ClipToBounds="False">
         <Grid ColumnDefinitions="*,Auto,265,180" ClipToBounds="False">
 
             <!-- Column 0: Human Player Event Hand (no ScrollViewer clipping so hovered cards float over map) -->
-            <DockPanel Grid.Column="0" Margin="0,0,10,0" ClipToBounds="False">
+            <DockPanel Grid.Column="0" Margin="16,0,10,0" ClipToBounds="False">
                 <TextBlock DockPanel.Dock="Top"
                            Text="YOUR EVENT HAND (HOVER CARD TO ENLARGE)"
                            FontSize="11"

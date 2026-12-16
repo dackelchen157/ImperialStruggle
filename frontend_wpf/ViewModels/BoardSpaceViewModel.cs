@@ -1,0 +1,467 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Linq;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+
+namespace ImperialStruggle.WPF.ViewModels;
+
+/// <summary>
+/// A single live counter positioned inside a track or box space on BoardCanvas
+/// (General Records 0-30, Turn Track, Initiative Box, or Navy Box squadrons).
+/// </summary>
+public sealed class TrackMarkerViewModel
+{
+    public string Label { get; init; } = string.Empty;
+    public BitmapImage? Image { get; init; }
+    public double Left { get; init; }
+    public double Top { get; init; }
+    public double Width { get; init; }
+    public double Height { get; init; }
+    public bool ShowFrame { get; init; } = true;
+}
+
+public sealed class BoardSpaceViewModel : ViewModelBase
+{
+    private string _alignment = "Neutral";
+    private bool _isExhausted;
+    private bool _isFortDamaged;
+    private int _conflictMarkers;
+    private string? _squadronOwner;
+    private bool _isLegalTarget;
+    private string _legalActionHint = string.Empty;
+    private string _statusBadge = string.Empty;
+
+    private BitmapImage? _controlFlagImage;
+    private BitmapImage? _fortImage;
+    private BitmapImage? _squadronImage;
+    private BitmapImage? _advantageImage;
+    private BitmapImage? _conflictImage;
+
+    public string Id { get; init; } = string.Empty;
+    public int? SpaceIndex { get; init; }
+    public int? AdvantageIndex { get; init; }
+    public int? GeneralRecordsValue { get; init; }
+    public int? PeaceTurnNumber { get; init; }
+    public string? WarTurnCode { get; init; }
+    public bool IsInitiativeBox { get; init; }
+    public bool IsNavyBox { get; init; }
+    public bool IsAwardBox { get; init; }
+
+    public string Name { get; init; } = string.Empty;
+    public string Region { get; init; } = string.Empty;
+    public string Category { get; init; } = string.Empty;
+    public string SubCategory { get; init; } = string.Empty;
+    public string Shape { get; init; } = "Square";
+    public int? ControlCost { get; init; }
+    public string? Commodity { get; init; }
+    public string? AdvantageActiveImageFile { get; init; }
+    public string? AdvantageExhaustedImageFile { get; init; }
+
+    public double Left { get; init; }
+    public double Top { get; init; }
+    public double Width { get; init; }
+    public double Height { get; init; }
+
+    /// <summary>Local polygon coordinates (relative to Left/Top) for Diamond, Hexagon, Pentagon, Triangle hitboxes.</summary>
+    public PointCollection PolygonPoints { get; init; } = new();
+
+    public bool IsCircle => Shape == "Circle";
+    public bool IsPolygon => Shape is "Diamond" or "Hexagon" or "Pentagon" or "Triangle";
+    public bool IsRectangle => !IsCircle && !IsPolygon;
+    public bool IsTrack => Category == "Track";
+    public bool IsFort => Category == "Fort";
+
+    // --- Real Vassal Artwork Counter Overlays (null-safe fallback for Design Mode / missing files) ---
+
+    public BitmapImage? ControlFlagImage
+    {
+        get => _controlFlagImage;
+        set
+        {
+            if (SetProperty(ref _controlFlagImage, value))
+                OnPropertyChanged(nameof(HasControlFlagImage));
+        }
+    }
+    public bool HasControlFlagImage => _controlFlagImage is not null;
+
+    public BitmapImage? FortImage
+    {
+        get => _fortImage;
+        set
+        {
+            if (SetProperty(ref _fortImage, value))
+                OnPropertyChanged(nameof(HasFortImage));
+        }
+    }
+    public bool HasFortImage => _fortImage is not null;
+
+    public BitmapImage? SquadronImage
+    {
+        get => _squadronImage;
+        set
+        {
+            if (SetProperty(ref _squadronImage, value))
+                OnPropertyChanged(nameof(HasSquadronImage));
+        }
+    }
+    public bool HasSquadronImage => _squadronImage is not null;
+
+    public BitmapImage? AdvantageImage
+    {
+        get => _advantageImage;
+        set
+        {
+            if (SetProperty(ref _advantageImage, value))
+                OnPropertyChanged(nameof(HasAdvantageImage));
+        }
+    }
+    public bool HasAdvantageImage => _advantageImage is not null;
+
+    public BitmapImage? ConflictImage
+    {
+        get => _conflictImage;
+        set
+        {
+            if (SetProperty(ref _conflictImage, value))
+                OnPropertyChanged(nameof(HasConflictImage));
+        }
+    }
+    public bool HasConflictImage => _conflictImage is not null;
+
+    // --- Live General Records Track Markers (VP, Debt, Debt Limit, Treaty Points on 0-30) ---
+    public ObservableCollection<TrackMarkerViewModel> TrackMarkers { get; } = new();
+    public bool HasTrackMarkers => TrackMarkers.Count > 0;
+
+    /// <summary>
+    /// Arranges 1..7 track markers cleanly inside this General Records cell (115 x 119)
+    /// using adaptive corner/grid offsets so stacked markers remain clearly distinguishable.
+    /// </summary>
+    public void SetTrackMarkers(IReadOnlyList<(string Label, BitmapImage? Image)> items)
+    {
+        TrackMarkers.Clear();
+        int count = items.Count;
+        if (count == 0)
+        {
+            OnPropertyChanged(nameof(HasTrackMarkers));
+            OnPropertyChanged(nameof(ToolTipText));
+            return;
+        }
+
+        double w = Width > 0 ? Width : 115.0;
+        double h = Height > 0 ? Height : 119.0;
+
+        if (count == 1)
+        {
+            const double size = 76.0;
+            TrackMarkers.Add(new TrackMarkerViewModel
+            {
+                Label = items[0].Label,
+                Image = items[0].Image,
+                Left = (w - size) / 2.0,
+                Top = (h - size) / 2.0,
+                Width = size,
+                Height = size
+            });
+        }
+        else if (count == 2)
+        {
+            const double size = 58.0;
+            var slots = new (double X, double Y)[]
+            {
+                (5.0, 7.0),
+                (w - size - 5.0, h - size - 7.0)
+            };
+            for (int i = 0; i < 2; i++)
+            {
+                TrackMarkers.Add(new TrackMarkerViewModel
+                {
+                    Label = items[i].Label,
+                    Image = items[i].Image,
+                    Left = slots[i].X,
+                    Top = slots[i].Y,
+                    Width = size,
+                    Height = size
+                });
+            }
+        }
+        else if (count <= 4)
+        {
+            const double size = 52.0;
+            var slots = new (double X, double Y)[]
+            {
+                (4.0, 5.0),
+                (w - size - 4.0, 5.0),
+                (4.0, h - size - 5.0),
+                (w - size - 4.0, h - size - 5.0)
+            };
+            for (int i = 0; i < count; i++)
+            {
+                TrackMarkers.Add(new TrackMarkerViewModel
+                {
+                    Label = items[i].Label,
+                    Image = items[i].Image,
+                    Left = slots[i].X,
+                    Top = slots[i].Y,
+                    Width = size,
+                    Height = size
+                });
+            }
+        }
+        else
+        {
+            // 5..7 markers: crisp 3-column grid across up to 3 rows
+            const double size = 36.0;
+            double colStep = (w - size - 6.0) / 2.0;
+            double rowStep = (h - size - 6.0) / 2.0;
+            for (int i = 0; i < count; i++)
+            {
+                int row = i / 3;
+                int col = i % 3;
+                TrackMarkers.Add(new TrackMarkerViewModel
+                {
+                    Label = items[i].Label,
+                    Image = items[i].Image,
+                    Left = 3.0 + col * colStep,
+                    Top = 3.0 + row * rowStep,
+                    Width = size,
+                    Height = size
+                });
+            }
+        }
+
+        OnPropertyChanged(nameof(HasTrackMarkers));
+        OnPropertyChanged(nameof(ToolTipText));
+    }
+
+    /// <summary>
+    /// Places a single square marker (Game Turn / War marker or Initiative counter) inside this box/triangle.
+    /// </summary>
+    public void SetSingleBoxMarker(string? label, BitmapImage? image, double size, double? leftOverride = null, double? topOverride = null)
+    {
+        TrackMarkers.Clear();
+        if (image is not null && !string.IsNullOrEmpty(label))
+        {
+            double w = Width > 0 ? Width : size;
+            double h = Height > 0 ? Height : size;
+            TrackMarkers.Add(new TrackMarkerViewModel
+            {
+                Label = label,
+                Image = image,
+                Left = leftOverride ?? (w - size) / 2.0,
+                Top = topOverride ?? (h - size) / 2.0,
+                Width = size,
+                Height = size,
+                ShowFrame = true
+            });
+        }
+        OnPropertyChanged(nameof(HasTrackMarkers));
+        OnPropertyChanged(nameof(ToolTipText));
+    }
+
+    /// <summary>
+    /// Arranges British (top row) and French (bottom row) hexagonal naval squadron counters
+    /// cleanly inside the Navy Box (607 x 320).
+    /// </summary>
+    public void SetNavyBoxSquadrons(int britainCount, BitmapImage? brImg, int franceCount, BitmapImage? frImg)
+    {
+        TrackMarkers.Clear();
+        double w = Width > 0 ? Width : 607.0;
+
+        void AddRow(int count, BitmapImage? img, string faction, double y)
+        {
+            if (count <= 0 || img is null)
+                return;
+
+            const double counterW = 114.0;
+            const double counterH = 98.0;
+            const double padX = 18.0;
+            double maxSpan = w - 2.0 * padX - counterW;
+            double step = count <= 1 ? 0.0 : Math.Min(counterW + 6.0, maxSpan / (count - 1));
+            double totalW = counterW + step * (count - 1);
+            double startX = (w - totalW) / 2.0;
+
+            for (int i = 0; i < count; i++)
+            {
+                TrackMarkers.Add(new TrackMarkerViewModel
+                {
+                    Label = $"{faction} Squadron ({i + 1}/{count})",
+                    Image = img,
+                    Left = startX + i * step,
+                    Top = y,
+                    Width = counterW,
+                    Height = counterH,
+                    ShowFrame = false
+                });
+            }
+        }
+
+        // Top row: Britain Squadrons; Bottom row: France Squadrons (below printed "NAVY BOX" header)
+        AddRow(britainCount, brImg, "Britain", 56.0);
+        AddRow(franceCount, frImg, "France", 184.0);
+
+        OnPropertyChanged(nameof(HasTrackMarkers));
+        OnPropertyChanged(nameof(ToolTipText));
+    }
+
+    // --- Logical Space States ---
+
+    public string Alignment
+    {
+        get => _alignment;
+        set
+        {
+            if (SetProperty(ref _alignment, value))
+            {
+                OnPropertyChanged(nameof(IsBritain));
+                OnPropertyChanged(nameof(IsFrance));
+                OnPropertyChanged(nameof(IsSpain));
+                OnPropertyChanged(nameof(IsNeutral));
+                OnPropertyChanged(nameof(ToolTipText));
+            }
+        }
+    }
+
+    public bool IsBritain => _alignment == "Britain";
+    public bool IsFrance => _alignment == "France";
+    public bool IsSpain => _alignment == "Spain";
+    public bool IsNeutral => _alignment == "Neutral";
+
+    public bool IsExhausted
+    {
+        get => _isExhausted;
+        set
+        {
+            if (SetProperty(ref _isExhausted, value))
+                OnPropertyChanged(nameof(ToolTipText));
+        }
+    }
+
+    public bool IsFortDamaged
+    {
+        get => _isFortDamaged;
+        set
+        {
+            if (SetProperty(ref _isFortDamaged, value))
+                OnPropertyChanged(nameof(ToolTipText));
+        }
+    }
+
+    public int ConflictMarkers
+    {
+        get => _conflictMarkers;
+        set
+        {
+            if (SetProperty(ref _conflictMarkers, value))
+            {
+                OnPropertyChanged(nameof(HasConflict));
+                OnPropertyChanged(nameof(ToolTipText));
+            }
+        }
+    }
+
+    public bool HasConflict => _conflictMarkers > 0;
+
+    public string? SquadronOwner
+    {
+        get => _squadronOwner;
+        set
+        {
+            if (SetProperty(ref _squadronOwner, value))
+            {
+                OnPropertyChanged(nameof(HasSquadron));
+                OnPropertyChanged(nameof(IsBritainSquadron));
+                OnPropertyChanged(nameof(IsFranceSquadron));
+                OnPropertyChanged(nameof(ToolTipText));
+            }
+        }
+    }
+
+    public bool HasSquadron => !string.IsNullOrEmpty(_squadronOwner);
+    public bool IsBritainSquadron => _squadronOwner == "Britain";
+    public bool IsFranceSquadron => _squadronOwner == "France";
+
+    public bool IsLegalTarget
+    {
+        get => _isLegalTarget;
+        set
+        {
+            if (SetProperty(ref _isLegalTarget, value))
+                OnPropertyChanged(nameof(ToolTipText));
+        }
+    }
+
+    public string LegalActionHint
+    {
+        get => _legalActionHint;
+        set
+        {
+            if (SetProperty(ref _legalActionHint, value))
+                OnPropertyChanged(nameof(ToolTipText));
+        }
+    }
+
+    public string StatusBadge
+    {
+        get => _statusBadge;
+        set
+        {
+            if (SetProperty(ref _statusBadge, value))
+                OnPropertyChanged(nameof(HasStatusBadge));
+        }
+    }
+
+    public bool HasStatusBadge => !string.IsNullOrEmpty(_statusBadge);
+
+    public string ToolTipText
+    {
+        get
+        {
+            if (GeneralRecordsValue.HasValue)
+            {
+                if (TrackMarkers.Count == 0)
+                    return $"{Name} (General Records Track)";
+                return $"{Name} (General Records Track)\nMarkers: {string.Join(", ", TrackMarkers.Select(m => m.Label))}";
+            }
+
+            if (PeaceTurnNumber.HasValue || !string.IsNullOrEmpty(WarTurnCode))
+            {
+                return TrackMarkers.Count > 0
+                    ? $"{Name} (Turn Track)\nActive: {TrackMarkers[0].Label}"
+                    : $"{Name} (Turn Track)";
+            }
+
+            if (IsInitiativeBox)
+            {
+                return TrackMarkers.Count > 0
+                    ? $"Initiative Box\n{TrackMarkers[0].Label}"
+                    : "Initiative Box";
+            }
+
+            if (IsNavyBox)
+            {
+                int brSq = TrackMarkers.Count(m => m.Label.StartsWith("Britain"));
+                int frSq = TrackMarkers.Count(m => m.Label.StartsWith("France"));
+                var navyHint = IsLegalTarget && !string.IsNullOrEmpty(LegalActionHint)
+                    ? $"\nClick: {LegalActionHint}"
+                    : "";
+                return $"Navy Box\nBritain: {brSq} Squadron(s) | France: {frSq} Squadron(s){navyHint}";
+            }
+
+            var costStr = ControlCost.HasValue ? $" | Cost: {ControlCost.Value}" : "";
+            var commStr = !string.IsNullOrEmpty(Commodity) ? $" | {Commodity}" : "";
+            var sqStr = HasSquadron ? $" | Squadron: {SquadronOwner}" : "";
+            var cfStr = HasConflict ? $" | Conflict: {ConflictMarkers}" : "";
+            var dmgStr = IsFortDamaged ? " | DAMAGED" : "";
+            var exStr = IsExhausted ? " | Exhausted" : "";
+            var hintStr = IsLegalTarget && !string.IsNullOrEmpty(LegalActionHint)
+                ? $"\nClick: {LegalActionHint}"
+                : "";
+            return $"{Name} ({Category}){costStr}{commStr}\nControl: {Alignment}{sqStr}{cfStr}{dmgStr}{exStr}{hintStr}";
+        }
+    }
+
+    public ICommand? ClickCommand { get; init; }
+}

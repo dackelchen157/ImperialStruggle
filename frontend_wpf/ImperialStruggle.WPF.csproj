@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <RootNamespace>ImperialStruggle.WPF</RootNamespace>
+    <AssemblyName>ImperialStruggle.WPF</AssemblyName>
+  </PropertyGroup>
+
+  <!-- Embed artwork as WPF pack://application:,,,/Assets/... resources (works in Runtime & Blend) -->
+  <ItemGroup>
+    <Resource Include="Assets\**" />
+  </ItemGroup>
+
+  <!-- Automatically copy the compiled Rust core DLL into output directory -->
+  <ItemGroup>
+    <None Include="..\rust_core\target\release\imperial_struggle_core.dll" Condition="Exists('..\rust_core\target\release\imperial_struggle_core.dll')">
+      <Link>imperial_struggle_core.dll</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Include="..\rust_core\target\debug\imperial_struggle_core.dll" Condition="!Exists('..\rust_core\target\release\imperial_struggle_core.dll') and Exists('..\rust_core\target\debug\imperial_struggle_core.dll')">
+      <Link>imperial_struggle_core.dll</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
+  <!-- Automatically copy data/*.json into output data/ directory -->
+  <ItemGroup>
+    <None Include="..\data\*.json">
+      <Link>data\%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+</Project>

@@ -1,0 +1,1411 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using ImperialStruggle.UI.Interop;
+using ImperialStruggle.WPF.Helpers;
+using ImperialStruggle.WPF.Models;
+
+namespace ImperialStruggle.WPF.ViewModels;
+
+public sealed class MainWindowViewModel : ViewModelBase, IDisposable
+{
+    private static readonly JsonSerializerOptions JsonOpts = new()
+    {
+        PropertyNameCaseInsensitive = true
+    };
+
+    private static bool IsInDesignMode => DesignerProperties.GetIsInDesignMode(new DependencyObject());
+
+    private readonly string _dataDir;
+    private readonly StaticGameCatalog? _catalog;
+    private RustEngineBridge? _bridge;
+    private UiStateSnapshotDto _snapshot = new();
+    private readonly Dictionary<int, List<ActionDto>> _legalSpaceActions = new();
+    private readonly Dictionary<int, ActionDto> _legalAdvantageActions = new();
+
+    private string _selectedHumanFaction = "Britain";
+    private string _selectedDifficulty = "Normal";
+    private bool _isAiThinking;
+    private string _statusBanner = "Ready. Choose your faction and click New Game.";
+
+    private int _vp = 15;
+    private int _turn = 1;
+    private string _era = "Succession";
+    private string _phase = "TurnSetup";
+    private string _initiative = "France";
+    private string _activePlayer = "France";
+    private int _actionRound;
+    private string? _winner;
+    private string? _pendingWar;
+
+    private int _dipAp;
+    private int _milAp;
+    private int _econAp;
+    private string _globalDemandText = "-";
+    private int _drawDeckCount;
+    private int _discardPileCount;
+    private int _removedPileCount;
+    private int _opponentHandCount;
+    private string _lastPlayedEventSummary = "None yet";
+
+    private int _brTp, _brDebt, _brDebtLimit = 6, _brNavyBox = 2, _brBonusWarTiles;
+    private int _frTp, _frDebt, _frDebtLimit = 6, _frNavyBox = 1, _frBonusWarTiles;
+
+    private bool _isPileModalOpen;
+    private string _pileModalTitle = string.Empty;
+    private BitmapImage? _boardMapImage;
+    private BitmapImage? _cardBackImage;
+    private BitmapImage? _lastPlayedEventImage;
+
+    public MainWindowViewModel() : this(IsInDesignMode ? null : ResolveDataDir())
+    {
+    }
+
+    public MainWindowViewModel(string? dataDir)
+    {
+        _dataDir = dataDir ?? string.Empty;
+
+        FactionOptions = new[] { "Britain", "France" };
+        DifficultyOptions = new[] { "Easy", "Normal", "Hard" };
+
+        NewGameCommand = new AsyncRelayCommand(() => StartNewGameAsync());
+        EndActionRoundCommand = new AsyncRelayCommand(() => ExecuteHumanActionAsync(new ActionDto { Type = "EndActionRound" }), () => CanEndActionRound);
+        SkipEventCommand = new AsyncRelayCommand(() => ExecuteHumanActionAsync(new ActionDto { Type = "SkipEvent" }), () => CanSkipEvent);
+        ConstructSquadronCommand = new AsyncRelayCommand(() => ExecuteHumanActionAsync(new ActionDto { Type = "ConstructSquadron" }), () => CanConstructSquadron);
+        BuyBonusWarTileCommand = new AsyncRelayCommand(() => ExecuteHumanActionAsync(new ActionDto { Type = "BuyBonusWarTile" }), () => CanBuyBonusWarTile);
+        ReduceDebtCommand = new AsyncRelayCommand(ReduceDebtAsync, () => CanReduceDebt);
+        TakeDebtCommand = new AsyncRelayCommand(TakeDebtAsync, () => CanTakeDebt);
+
+        OpenDiscardPileCommand = new RelayCommand(() => OpenPileModal("Event Discard Pile", DiscardPileCards));
+        OpenRemovedPileCommand = new RelayCommand(() => OpenPileModal("Removed From Game", RemovedPileCards));
+        ClosePileModalCommand = new RelayCommand(() => IsPileModalOpen = false);
+
+        BoardMapImage = AssetImageLoader.TryLoad("Assets/board_map.png");
+
+        // In Blend for Visual Studio / XAML Designer (or if data JSONs are unavailable), populate
+        // lightweight in-memory mock data and never touch disk or Rust FFI.
+        if (IsInDesignMode || string.IsNullOrEmpty(_dataDir) || !File.Exists(Path.Combine(_dataDir, "spaces.json")))
+        {
+            LoadDesignTimeSampleData();
+            return;
+        }
+
+        _catalog = StaticGameCatalog.Load(_dataDir);
+        CardBackImage = AssetImageLoader.TryLoad(_catalog.Cards.CardBackImage ?? "Assets/Cards/Card_Back.png");
+        InitializeBoardHitboxes();
+    }
+
+    /// <summary>
+    /// Populates realistic in-memory sample cards, investment tiles, tracks, and board spaces
+    /// for Blend for Visual Studio's native WPF XAML Designer with zero disk I/O or native DLL calls.
+    /// </summary>
+    private void LoadDesignTimeSampleData()
+    {
+        Vp = 17;
+        Turn = 2;
+        Era = "Succession";
+        Phase = "ActionRoundSpendAp";
+        Initiative = "France";
+        ActivePlayer = "Britain";
+        ActionRound = 3;
+        DipAp = 3;
+        EconAp = 2;
+        MilAp = 1;
+        GlobalDemandText = "Furs • Sugar • Cotton";
+        DrawDeckCount = 7;
+        DiscardPileCount = 2;
+        RemovedPileCount = 3;
+        OpponentHandCount = 4;
+        LastPlayedEventSummary = "EV_02 Acts of Union: Unified Parliament reduces Scottish intrigue in Europe.";
+        LastPlayedEventImage = AssetImageLoader.TryLoad("Assets/Cards/EV_02.png");
+        CardBackImage = AssetImageLoader.TryLoad("Assets/Cards/Card_Back.png");
+        StatusBanner = "[Design Preview] AR 3/8 — Spend AP (DIP 3 / ECO 2 / MIL 1) on highlighted board spaces.";
+
+        _brTp = 2; _brDebt = 1; _brDebtLimit = 6; _brNavyBox = 2; _brBonusWarTiles = 1;
+        _frTp = 1; _frDebt = 2; _frDebtLimit = 6; _frNavyBox = 1; _frBonusWarTiles = 2;
+        OnPropertyChanged(nameof(BritainSummary));
+        OnPropertyChanged(nameof(FranceSummary));
+
+        // Sample Global Demand Tiles
+        ActiveGlobalDemandTiles.Add(new TileViewModel { Id = "GD_Furs", Name = "Furs", ImageFile = "Assets/Tiles/GD_Furs.png", TileImage = AssetImageLoader.TryLoad("Assets/Tiles/GD_Furs.png") });
+        ActiveGlobalDemandTiles.Add(new TileViewModel { Id = "GD_Sugar", Name = "Sugar", ImageFile = "Assets/Tiles/GD_Sugar.png", TileImage = AssetImageLoader.TryLoad("Assets/Tiles/GD_Sugar.png") });
+        ActiveGlobalDemandTiles.Add(new TileViewModel { Id = "GD_Cotton", Name = "Cotton", ImageFile = "Assets/Tiles/GD_Cotton.png", TileImage = AssetImageLoader.TryLoad("Assets/Tiles/GD_Cotton.png") });
+
+        // Sample Active Ministries
+        ActiveMinistries.Add(new CardViewModel
+        {
+            Index = 0, Id = "M-5", Title = "Robert Walpole", CardType = "Ministry", Era = "Succession",
+            Faction = "Britain", KeywordsText = "Governance",
+            ImageFile = "Assets/Cards/M-5.jpg", CardImage = AssetImageLoader.TryLoad("Assets/Cards/M-5.jpg"),
+            RulesText = "Once per turn, you may draw one Event card, then discard one Event card."
+        });
+        ActiveMinistries.Add(new CardViewModel
+        {
+            Index = 1, Id = "M-7", Title = "East India Company", CardType = "Ministry", Era = "Succession",
+            Faction = "Britain", KeywordsText = "Mercantilism",
+            ImageFile = "Assets/Cards/M-7.png", CardImage = AssetImageLoader.TryLoad("Assets/Cards/M-7.png"),
+            RulesText = "During Scoring, score 1 VP per unexhausted trade Advantage (max 3)."
+        });
+
+        // Sample Investment Tiles (Available & Used)
+        AvailableTiles.Add(new TileViewModel
+        {
+            TileIndex = 0, Id = "INV_01", Name = "Diplomacy 4 / Military 2",
+            MajorAction = "Diplomacy", MinorAction = "Military", DiplomacyAp = 4, MilitaryAp = 2,
+            ImageFile = "Assets/Tiles/INV_01.jpg", TileImage = AssetImageLoader.TryLoad("Assets/Tiles/INV_01.jpg"),
+            IsAvailable = true
+        });
+        AvailableTiles.Add(new TileViewModel
+        {
+            TileIndex = 5, Id = "INV_06", Name = "Diplomacy 3 / Economic 2 + Event",
+            MajorAction = "Diplomacy", MinorAction = "Economic", DiplomacyAp = 3, EconomicAp = 2,
+            ImageFile = "Assets/Tiles/INV_06.jpg", TileImage = AssetImageLoader.TryLoad("Assets/Tiles/INV_06.jpg"),
+            HasEventIcon = true, IsAvailable = true
+        });
+        AvailableTiles.Add(new TileViewModel
+        {
+            TileIndex = 12, Id = "INV_13", Name = "Economic 2 / Military 2 + Event + Military Upgrade",
+            MajorAction = "Economic", MinorAction = "Military", EconomicAp = 2, MilitaryAp = 2,
+            ImageFile = "Assets/Tiles/INV_13.jpg", TileImage = AssetImageLoader.TryLoad("Assets/Tiles/INV_13.jpg"),
+            HasEventIcon = true, HasMilUpgradeIcon = true, IsAvailable = true
+        });
+        AvailableTiles.Add(new TileViewModel
+        {
+            TileIndex = 16, Id = "INV_17", Name = "Military 4 / Economic 2",
+            MajorAction = "Military", MinorAction = "Economic", MilitaryAp = 4, EconomicAp = 2,
+            ImageFile = "Assets/Tiles/INV_17.jpg", TileImage = AssetImageLoader.TryLoad("Assets/Tiles/INV_17.jpg"),
+            IsAvailable = true
+        });
+        UsedTiles.Add(new TileViewModel
+        {
+            TileIndex = 1, Id = "INV_02", Name = "Diplomacy 4 / Economic 2",
+            MajorAction = "Diplomacy", MinorAction = "Economic", DiplomacyAp = 4, EconomicAp = 2,
+            ImageFile = "Assets/Tiles/INV_02.jpg", TileImage = AssetImageLoader.TryLoad("Assets/Tiles/INV_02.jpg"),
+            IsUsed = true
+        });
+
+        // Sample Player Event Hand (4 cards; leftmost card is anchored at bottom-left for unclipped hover-zoom)
+        PlayerHand.Add(new CardViewModel
+        {
+            Index = 0, Id = "EV_01", Title = "Carnatic War", Era = "Succession", Faction = "Neutral",
+            BonusCondition = "Mercantilism", IsPlayable = true, IsFirstInHand = true,
+            ImageFile = "Assets/Cards/EV_01.png", CardImage = AssetImageLoader.TryLoad("Assets/Cards/EV_01.png"),
+            RulesText = "Place 1 Conflict marker in India for each Local Alliance you control there. Bonus: Damage an enemy Fort or shift a Cotton market in India."
+        });
+        PlayerHand.Add(new CardViewModel
+        {
+            Index = 4, Id = "EV_05", Title = "War of Jenkins' Ear", Era = "Succession", Faction = "Both",
+            TileMatchIcon = "Military", BonusCondition = "Mercantilism", IsPlayable = true, RequiresTp = true,
+            ImageFile = "Assets/Cards/EV_05.png", CardImage = AssetImageLoader.TryLoad("Assets/Cards/EV_05.png"),
+            RulesText = "Britain — Reduce your Debt by 2. Bonus: Add 1 FR Debt. | France — Place a Conflict marker in a BR-flagged Market in the Caribbean."
+        });
+        PlayerHand.Add(new CardViewModel
+        {
+            Index = 7, Id = "EV_08", Title = "Tax Reform", Era = "Succession", Faction = "Neutral",
+            TileMatchIcon = "Economic", BonusCondition = "Finance",
+            ImageFile = "Assets/Cards/EV_08.png", CardImage = AssetImageLoader.TryLoad("Assets/Cards/EV_08.png"),
+            RulesText = "Reduce your Debt by 2. Bonus: Reduce your Debt by an additional 1."
+        });
+        PlayerHand.Add(new CardViewModel
+        {
+            Index = 10, Id = "EV_11", Title = "Calico Acts", Era = "Succession", Faction = "Both",
+            TileMatchIcon = "Economic", BonusCondition = "Mercantilism",
+            ImageFile = "Assets/Cards/EV_11.png", CardImage = AssetImageLoader.TryLoad("Assets/Cards/EV_11.png"),
+            RulesText = "Britain — 2 Economic AP to unflag Markets. Bonus: Score Cotton. | France — Unflag a Cotton Market."
+        });
+
+        // Sample Board Hitboxes (Britain, France, Spain, Squadron, Legal Target, Navy Box, Advantage Pentagon)
+        BoardSpaces.Add(new BoardSpaceViewModel
+        {
+            Id = "Space_004", Name = "Québec & Montreal", Region = "North_America", Category = "Fort", Shape = "Square",
+            Left = 862, Top = 218, Width = 144, Height = 144, Alignment = "France",
+            ControlFlagImage = AssetImageLoader.TryLoad("Assets/Counters/Control_France.png")
+        });
+        BoardSpaces.Add(new BoardSpaceViewModel
+        {
+            Id = "Space_014", Name = "Mass. Bay", Region = "North_America", Category = "Market", Shape = "Circle",
+            Commodity = "Fish", ControlCost = 3, Left = 947, Top = 800, Width = 148, Height = 148,
+            Alignment = "Britain", ControlFlagImage = AssetImageLoader.TryLoad("Assets/Counters/Control_Britain.png")
+        });
+        BoardSpaces.Add(new BoardSpaceViewModel
+        {
+            Id = "Space_015", Name = "Gulf of Maine", Region = "North_America", Category = "Naval", Shape = "Hexagon",
+            Left = 1220, Top = 862, Width = 168, Height = 146,
+            PolygonPoints = CreateFrozenPoints(new[] { new Point(168, 73), new Point(126, 146), new Point(42, 146), new Point(0, 73), new Point(42, 0), new Point(126, 0) }),
+            SquadronOwner = "Britain", SquadronImage = AssetImageLoader.TryLoad("Assets/Counters/Squadron_Britain.png")
+        });
+        BoardSpaces.Add(new BoardSpaceViewModel
+        {
+            Id = "Space_032", Name = "Scotland (Alliance)", Region = "Europe", Category = "Political", Shape = "Diamond",
+            ControlCost = 2, Left = 3362, Top = 226, Width = 184, Height = 184,
+            PolygonPoints = CreateFrozenPoints(new[] { new Point(92, 0), new Point(184, 92), new Point(92, 184), new Point(0, 92) }),
+            Alignment = "Neutral", IsLegalTarget = true, LegalActionHint = "ShiftSpace (Diplomacy)"
+        });
+        BoardSpaces.Add(new BoardSpaceViewModel
+        {
+            Id = "Space_056", Name = "Gibraltar", Region = "Europe", Category = "Fort", Shape = "Square",
+            ControlCost = 1, Left = 2619, Top = 1349, Width = 144, Height = 144, Alignment = "Spain",
+            ControlFlagImage = AssetImageLoader.TryLoad("Assets/Counters/Control_Spain.png")
+        });
+        BoardSpaces.Add(new BoardSpaceViewModel
+        {
+            Id = "Navy_Box", IsNavyBox = true, Name = "Navy Box", Region = "Global", Category = "Naval", Shape = "Square",
+            Left = 1752, Top = 1646, Width = 607, Height = 320
+        });
+        var pentPts = BuildRegularPentagonLocal(64.0, out double pw, out double ph);
+        BoardSpaces.Add(new BoardSpaceViewModel
+        {
+            Id = "Adv_01", AdvantageIndex = 0, Name = "Fur Trade", Region = "North_America", Category = "Advantage",
+            Shape = "Pentagon", Left = 527 - pw / 2, Top = 165 - ph / 2, Width = pw, Height = ph,
+            PolygonPoints = pentPts, Alignment = "Britain", IsLegalTarget = true,
+            AdvantageImage = AssetImageLoader.TryLoad("Assets/Counters/Adv_Fur_Trade.jpg")
+        });
+
+        // Sample Turn Track & Initiative Box spaces for Blend Designer
+        BoardSpaces.Add(new BoardSpaceViewModel
+        {
+            Id = "Space_145", Name = "Turn 2", Region = "Track_Turn", Category = "Track",
+            SubCategory = "Peace_Turn", Shape = "Square", PeaceTurnNumber = 2,
+            Left = 246, Top = 2980, Width = 125, Height = 102
+        });
+        BoardSpaces.Add(new BoardSpaceViewModel
+        {
+            Id = "Space_154", Name = "Initiative Box", Region = "Track_Turn", Category = "Track",
+            SubCategory = "Initiative", Shape = "Square", IsInitiativeBox = true,
+            Left = 442, Top = 2976, Width = 208, Height = 212
+        });
+
+        // Sample General Records Track boxes (1, 2, 6, 17) with live markers for Blend Designer
+        var gr1 = new BoardSpaceViewModel
+        {
+            Id = "Space_114", Name = "General Records 1", Region = "Track_General_Records", Category = "Track",
+            SubCategory = "General_Records", Shape = "Square", GeneralRecordsValue = 1,
+            Left = 4287, Top = 2605, Width = 115, Height = 119
+        };
+        var gr2 = new BoardSpaceViewModel
+        {
+            Id = "Space_115", Name = "General Records 2", Region = "Track_General_Records", Category = "Track",
+            SubCategory = "General_Records", Shape = "Square", GeneralRecordsValue = 2,
+            Left = 4404.5, Top = 2605, Width = 115, Height = 119
+        };
+        var gr6 = new BoardSpaceViewModel
+        {
+            Id = "Space_119", Name = "General Records 6", Region = "Track_General_Records", Category = "Track",
+            SubCategory = "General_Records", Shape = "Square", GeneralRecordsValue = 6,
+            Left = 4874.5, Top = 2605, Width = 115, Height = 119
+        };
+        var gr17 = new BoardSpaceViewModel
+        {
+            Id = "Space_130", Name = "General Records 17", Region = "Track_General_Records", Category = "Track",
+            SubCategory = "General_Records", Shape = "Square", GeneralRecordsValue = 17,
+            Left = 4757, Top = 2850, Width = 115, Height = 119
+        };
+        BoardSpaces.Add(gr1);
+        BoardSpaces.Add(gr2);
+        BoardSpaces.Add(gr6);
+        BoardSpaces.Add(gr17);
+        UpdateGeneralRecordsTrackMarkers();
+        UpdateTurnInitiativeAndNavyMarkers();
+
+        ActionLog.Add("[T2 AR3] Britain: Shifted Scotland (Alliance) (Diplomacy)");
+        ActionLog.Add("[T2 AR2] AI (France): Drafted Tile [Diplomacy 4 / Economic 2]");
+        ActionLog.Add("[T2 AR1] Engine: SetupTurn (Global Demand: Furs • Sugar • Cotton)");
+    }
+
+    public static string ResolveDataDir()
+    {
+        var baseDir = AppContext.BaseDirectory;
+        var candidates = new[]
+        {
+            Path.Combine(baseDir, "data"),
+            Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", "..", "data")),
+            Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(), "data")),
+            Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(), "..", "data")),
+        };
+        foreach (var c in candidates)
+        {
+            if (File.Exists(Path.Combine(c, "spaces.json")))
+                return c;
+        }
+        return Path.Combine(baseDir, "data");
+    }
+
+    // --- Setup & Status Properties ---
+    public IReadOnlyList<string> FactionOptions { get; }
+    public IReadOnlyList<string> DifficultyOptions { get; }
+
+    public string SelectedHumanFaction
+    {
+        get => _selectedHumanFaction;
+        set => SetProperty(ref _selectedHumanFaction, value);
+    }
+
+    public string SelectedDifficulty
+    {
+        get => _selectedDifficulty;
+        set => SetProperty(ref _selectedDifficulty, value);
+    }
+
+    public uint DifficultyLevel => SelectedDifficulty switch
+    {
+        "Easy" => 0,
+        "Normal" => 1,
+        _ => 2
+    };
+
+    public bool IsAiThinking
+    {
+        get => _isAiThinking;
+        private set
+        {
+            if (SetProperty(ref _isAiThinking, value))
+                RaiseCommandStates();
+        }
+    }
+
+    public string StatusBanner
+    {
+        get => _statusBanner;
+        private set => SetProperty(ref _statusBanner, value);
+    }
+
+    public int Vp { get => _vp; private set { if (SetProperty(ref _vp, value)) OnPropertyChanged(nameof(VpSummary)); } }
+    public string VpSummary => $"VP: {Vp} / 30";
+    public string VpToolTip => "Victory Points (0 = France Sudden Death Win  |  30 = Britain Sudden Death Win)";
+    public int Turn
+    {
+        get => _turn;
+        private set
+        {
+            if (SetProperty(ref _turn, value))
+                OnPropertyChanged(nameof(TurnPhaseScriptLabel));
+        }
+    }
+    public string Era { get => _era; private set => SetProperty(ref _era, value); }
+    public string Phase
+    {
+        get => _phase;
+        private set
+        {
+            if (SetProperty(ref _phase, value))
+            {
+                OnPropertyChanged(nameof(IsMinistrySelectionPhase));
+                OnPropertyChanged(nameof(IsPlayEventPhase));
+                OnPropertyChanged(nameof(IsSpendApPhase));
+                OnPropertyChanged(nameof(TurnPhaseScriptLabel));
+            }
+        }
+    }
+    public string? PendingWar
+    {
+        get => _pendingWar;
+        private set
+        {
+            if (SetProperty(ref _pendingWar, value))
+                OnPropertyChanged(nameof(TurnPhaseScriptLabel));
+        }
+    }
+
+    /// <summary>
+    /// 18th-century script banner text displayed beneath IMPERIAL STRUGGLE in the top-left HUD.
+    /// Shows "Turn N – Peace" during Peace turns and the official historical War title during War turns.
+    /// </summary>
+    public string TurnPhaseScriptLabel => FormatTurnPhaseScript(Turn, Phase, PendingWar);
+
+    public static string FormatTurnPhaseScript(int turn, string phase, string? pendingWar)
+    {
+        if (phase == "WarResolution" || !string.IsNullOrWhiteSpace(pendingWar))
+        {
+            if (!string.IsNullOrWhiteSpace(pendingWar))
+            {
+                return pendingWar.Trim().ToUpperInvariant() switch
+                {
+                    "WSS" => "War of the Spanish Succession",
+                    "WAS" => "War of the Austrian Succession",
+                    "SEVENYEARS" or "7YW" => "Seven Years' War",
+                    "AWI" => "American War of Independence",
+                    _ => pendingWar
+                };
+            }
+
+            return turn switch
+            {
+                <= 1 => "War of the Spanish Succession",
+                2 or 3 => "War of the Austrian Succession",
+                4 or 5 => "Seven Years' War",
+                _ => "American War of Independence"
+            };
+        }
+
+        return $"Turn {Math.Max(1, turn)} \u2013 Peace";
+    }
+    public string Initiative { get => _initiative; private set => SetProperty(ref _initiative, value); }
+    public string ActivePlayer { get => _activePlayer; private set => SetProperty(ref _activePlayer, value); }
+    public int ActionRound { get => _actionRound; private set => SetProperty(ref _actionRound, value); }
+    public string? Winner { get => _winner; private set => SetProperty(ref _winner, value); }
+
+    public bool IsMinistrySelectionPhase => _phase == "MinistrySelection" && _activePlayer == _selectedHumanFaction && !_isAiThinking;
+    public bool IsPlayEventPhase => _phase == "ActionRoundPlayEvent" && _activePlayer == _selectedHumanFaction && !_isAiThinking;
+    public bool IsSpendApPhase => _phase == "ActionRoundSpendAp" && _activePlayer == _selectedHumanFaction && !_isAiThinking;
+
+    public int DipAp { get => _dipAp; private set => SetProperty(ref _dipAp, value); }
+    public int MilAp { get => _milAp; private set => SetProperty(ref _milAp, value); }
+    public int EconAp { get => _econAp; private set => SetProperty(ref _econAp, value); }
+    public string GlobalDemandText { get => _globalDemandText; private set => SetProperty(ref _globalDemandText, value); }
+
+    public int DrawDeckCount { get => _drawDeckCount; private set => SetProperty(ref _drawDeckCount, value); }
+    public int DiscardPileCount { get => _discardPileCount; private set => SetProperty(ref _discardPileCount, value); }
+    public int RemovedPileCount { get => _removedPileCount; private set => SetProperty(ref _removedPileCount, value); }
+    public int OpponentHandCount { get => _opponentHandCount; private set => SetProperty(ref _opponentHandCount, value); }
+    public string LastPlayedEventSummary { get => _lastPlayedEventSummary; private set => SetProperty(ref _lastPlayedEventSummary, value); }
+
+    public string BritainSummary => $"BR  TP:{_brTp}  Debt:{_brDebt}/{_brDebtLimit}  Navy:{_brNavyBox}  WarT:{_brBonusWarTiles}";
+    public string FranceSummary => $"FR  TP:{_frTp}  Debt:{_frDebt}/{_frDebtLimit}  Navy:{_frNavyBox}  WarT:{_frBonusWarTiles}";
+
+    public bool IsPileModalOpen { get => _isPileModalOpen; set => SetProperty(ref _isPileModalOpen, value); }
+    public string PileModalTitle { get => _pileModalTitle; private set => SetProperty(ref _pileModalTitle, value); }
+
+    public BitmapImage? BoardMapImage
+    {
+        get => _boardMapImage;
+        private set => SetProperty(ref _boardMapImage, value);
+    }
+
+    public BitmapImage? CardBackImage
+    {
+        get => _cardBackImage;
+        private set
+        {
+            if (SetProperty(ref _cardBackImage, value))
+                OnPropertyChanged(nameof(HasCardBackImage));
+        }
+    }
+    public bool HasCardBackImage => _cardBackImage is not null;
+
+    public BitmapImage? LastPlayedEventImage
+    {
+        get => _lastPlayedEventImage;
+        private set
+        {
+            if (SetProperty(ref _lastPlayedEventImage, value))
+                OnPropertyChanged(nameof(HasLastPlayedEventImage));
+        }
+    }
+    public bool HasLastPlayedEventImage => _lastPlayedEventImage is not null;
+
+    // --- Observable Collections for 3-Pane Views ---
+    public ObservableCollection<BoardSpaceViewModel> BoardSpaces { get; } = new();
+    public ObservableCollection<CardViewModel> PlayerHand { get; } = new();
+    public ObservableCollection<CardViewModel> ActiveMinistries { get; } = new();
+    public ObservableCollection<CardViewModel> SelectableMinistries { get; } = new();
+    public ObservableCollection<TileViewModel> AvailableTiles { get; } = new();
+    public ObservableCollection<TileViewModel> UsedTiles { get; } = new();
+    public ObservableCollection<TileViewModel> ActiveGlobalDemandTiles { get; } = new();
+    public ObservableCollection<CardViewModel> DiscardPileCards { get; } = new();
+    public ObservableCollection<CardViewModel> RemovedPileCards { get; } = new();
+    public ObservableCollection<CardViewModel> PileModalCards { get; } = new();
+    public ObservableCollection<string> ActionLog { get; } = new();
+
+    // --- Commands ---
+    public AsyncRelayCommand NewGameCommand { get; }
+    public AsyncRelayCommand EndActionRoundCommand { get; }
+    public AsyncRelayCommand SkipEventCommand { get; }
+    public AsyncRelayCommand ConstructSquadronCommand { get; }
+    public AsyncRelayCommand BuyBonusWarTileCommand { get; }
+    public AsyncRelayCommand ReduceDebtCommand { get; }
+    public AsyncRelayCommand TakeDebtCommand { get; }
+    public RelayCommand OpenDiscardPileCommand { get; }
+    public RelayCommand OpenRemovedPileCommand { get; }
+    public RelayCommand ClosePileModalCommand { get; }
+
+    public bool CanEndActionRound => !_isAiThinking && HasLegalAction("EndActionRound");
+    public bool CanSkipEvent => !_isAiThinking && HasLegalAction("SkipEvent");
+    public bool CanConstructSquadron => !_isAiThinking && HasLegalAction("ConstructSquadron");
+    public bool CanBuyBonusWarTile => !_isAiThinking && HasLegalAction("BuyBonusWarTile");
+    public bool CanReduceDebt => !_isAiThinking && HasLegalAction("ReduceDebt");
+    public bool CanTakeDebt => !_isAiThinking && HasLegalAction("TakeDebtForAp");
+
+    private bool HasLegalAction(string type)
+        => _activePlayer == _selectedHumanFaction && _snapshot.LegalActions.Any(a => a.Type == type);
+
+    // -----------------------------------------------------------------------
+    // Board Hitbox Construction (172 board spaces + Navy Box + 22 Advantages + 4 Awards)
+    // -----------------------------------------------------------------------
+
+    private void InitializeBoardHitboxes()
+    {
+        BoardSpaces.Clear();
+        if (_catalog is null)
+            return;
+
+        // 1. All 172 detected spaces from data/spaces.json
+        for (int i = 0; i < _catalog.Spaces.Spaces.Count; i++)
+        {
+            var meta = _catalog.Spaces.Spaces[i];
+            int capturedIdx = i;
+            var pts = new PointCollection();
+            if (meta.PolygonPointsLocal is not null)
+            {
+                foreach (var pair in meta.PolygonPointsLocal)
+                {
+                    if (pair.Count >= 2)
+                        pts.Add(new Point(pair[0], pair[1]));
+                }
+            }
+            pts.Freeze();
+
+            int? generalRecordsVal = null;
+            int? peaceTurnNum = null;
+            string? warTurnCode = null;
+            bool isInitiativeBox = false;
+
+            if (meta.SubCategory == "General_Records")
+            {
+                var parts = meta.Name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length > 0 && int.TryParse(parts[^1], out int parsedGr))
+                    generalRecordsVal = parsedGr;
+                else if (meta.Id.StartsWith("Space_") && int.TryParse(meta.Id["Space_".Length..], out int spaceNum) && spaceNum >= 113 && spaceNum <= 143)
+                    generalRecordsVal = spaceNum - 113;
+            }
+            else if (meta.SubCategory == "Peace_Turn")
+            {
+                var parts = meta.Name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length > 0 && int.TryParse(parts[^1], out int parsedTurn))
+                    peaceTurnNum = parsedTurn;
+                else if (meta.Id.StartsWith("Space_") && int.TryParse(meta.Id["Space_".Length..], out int spaceNum) && spaceNum >= 144 && spaceNum <= 149)
+                    peaceTurnNum = spaceNum - 143;
+            }
+            else if (meta.SubCategory == "War_Turn")
+            {
+                warTurnCode = meta.Id switch
+                {
+                    "Space_150" => "WSS",
+                    "Space_151" => "WAS",
+                    "Space_152" => "SEVENYEARS",
+                    "Space_153" => "AWI",
+                    _ => meta.Name.Contains("Spanish", StringComparison.OrdinalIgnoreCase) ? "WSS"
+                       : meta.Name.Contains("Austrian", StringComparison.OrdinalIgnoreCase) ? "WAS"
+                       : meta.Name.Contains("Seven", StringComparison.OrdinalIgnoreCase) ? "SEVENYEARS"
+                       : "AWI"
+                };
+            }
+            else if (meta.SubCategory == "Initiative" || meta.Id == "Space_154")
+            {
+                isInitiativeBox = true;
+            }
+
+            BoardSpaces.Add(new BoardSpaceViewModel
+            {
+                Id = meta.Id,
+                SpaceIndex = capturedIdx,
+                GeneralRecordsValue = generalRecordsVal,
+                PeaceTurnNumber = peaceTurnNum,
+                WarTurnCode = warTurnCode,
+                IsInitiativeBox = isInitiativeBox,
+                Name = meta.Name,
+                Region = meta.Region,
+                Category = meta.Category,
+                SubCategory = meta.SubCategory,
+                Shape = meta.Shape,
+                ControlCost = meta.ControlCost,
+                Commodity = meta.Commodity,
+                Left = meta.Bounds.Left,
+                Top = meta.Bounds.Top,
+                Width = meta.Bounds.Width,
+                Height = meta.Bounds.Height,
+                PolygonPoints = pts,
+                ClickCommand = new AsyncRelayCommand(() => OnSpaceClickedAsync(capturedIdx, null))
+            });
+        }
+
+        // 2. Missing Vassal spaces: Navy Box, 22 Advantage Pentagons, 4 Region Award Boxes
+        int advIndex = 0;
+        foreach (var mv in _catalog.Spaces.MissingVassalSpaces)
+        {
+            if (mv.Type == "Box" && mv.Name == "Navy Box" && mv.Bounds is not null)
+            {
+                BoardSpaces.Add(new BoardSpaceViewModel
+                {
+                    Id = "Navy_Box",
+                    IsNavyBox = true,
+                    Name = "Navy Box",
+                    Region = "Global",
+                    Category = "Naval",
+                    SubCategory = "NavyBox",
+                    Shape = "Square",
+                    Left = mv.Bounds.Left,
+                    Top = mv.Bounds.Top,
+                    Width = mv.Bounds.Width,
+                    Height = mv.Bounds.Height,
+                    ClickCommand = new AsyncRelayCommand(() =>
+                    {
+                        if (CanConstructSquadron) return ExecuteHumanActionAsync(new ActionDto { Type = "ConstructSquadron" });
+                        return Task.CompletedTask;
+                    })
+                });
+            }
+            else if (mv.Type == "Advantage_Pentagon")
+            {
+                int capturedAdv = advIndex++;
+                const double r = 64.0; // Pointy-top pentagon radius on 5100x3300 canvas
+                var pentPts = BuildRegularPentagonLocal(r, out double w, out double h);
+                BoardSpaces.Add(new BoardSpaceViewModel
+                {
+                    Id = $"Adv_{capturedAdv + 1:00}",
+                    AdvantageIndex = capturedAdv,
+                    Name = mv.Name.Replace(" (Advantage)", "").Trim(),
+                    Region = mv.Region,
+                    Category = "Advantage",
+                    SubCategory = "Advantage",
+                    Shape = "Pentagon",
+                    Left = mv.Center.X - w / 2.0,
+                    Top = mv.Center.Y - h / 2.0,
+                    Width = w,
+                    Height = h,
+                    PolygonPoints = pentPts,
+                    AdvantageActiveImageFile = mv.ImageFile,
+                    AdvantageExhaustedImageFile = mv.ExhaustedImageFile,
+                    AdvantageImage = AssetImageLoader.TryLoad(mv.ImageFile),
+                    ClickCommand = new AsyncRelayCommand(() => OnSpaceClickedAsync(null, capturedAdv))
+                });
+            }
+            else if (mv.Type == "Region_Award_Box")
+            {
+                const double aw = 216.0;
+                const double ah = 216.0;
+                BoardSpaces.Add(new BoardSpaceViewModel
+                {
+                    Id = $"Award_{mv.Region}",
+                    IsAwardBox = true,
+                    Name = mv.Name,
+                    Region = mv.Region,
+                    Category = "Award",
+                    SubCategory = "Award",
+                    Shape = "Square",
+                    Left = mv.Center.X - aw / 2.0,
+                    Top = mv.Center.Y - ah / 2.0,
+                    Width = aw,
+                    Height = ah,
+                    ClickCommand = new RelayCommand(() => StatusBanner = $"{mv.Name}: scored at end of Peace Turn.")
+                });
+            }
+        }
+    }
+
+    private static PointCollection CreateFrozenPoints(IEnumerable<Point> points)
+    {
+        var col = new PointCollection(points);
+        col.Freeze();
+        return col;
+    }
+
+    private static PointCollection BuildRegularPentagonLocal(double radius, out double width, out double height)
+    {
+        var raw = new List<Point>(5);
+        double minX = double.MaxValue, maxX = double.MinValue;
+        double minY = double.MaxValue, maxY = double.MinValue;
+        for (int i = 0; i < 5; i++)
+        {
+            double rad = (-90.0 + i * 72.0) * Math.PI / 180.0;
+            double x = radius * Math.Cos(rad);
+            double y = radius * Math.Sin(rad);
+            raw.Add(new Point(x, y));
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+        }
+        width = maxX - minX;
+        height = maxY - minY;
+        return CreateFrozenPoints(raw.Select(p => new Point(p.X - minX, p.Y - minY)));
+    }
+
+    // -----------------------------------------------------------------------
+    // Game Loop & Async AI Orchestration
+    // -----------------------------------------------------------------------
+
+    public async Task StartNewGameAsync(ulong? seedOverride = null)
+    {
+        if (IsInDesignMode || _catalog is null)
+            return;
+
+        _bridge?.Dispose();
+        ulong seed = seedOverride ?? (ulong)DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        _bridge = new RustEngineBridge(_dataDir, seed);
+
+        ActionLog.Clear();
+        LastPlayedEventSummary = "None yet";
+        LastPlayedEventImage = null;
+        AddLog($"New game started: Human = {SelectedHumanFaction}, AI = {OpponentFaction} ({SelectedDifficulty})");
+
+        string json = _bridge.GetUiStateJson();
+        ApplySnapshot(json);
+        await AdvanceEngineAndAiTurnsAsync();
+    }
+
+    public string OpponentFaction => SelectedHumanFaction == "Britain" ? "France" : "Britain";
+
+    public async Task ExecuteHumanActionAsync(ActionDto action)
+    {
+        if (_bridge is null || _isAiThinking)
+            return;
+
+        try
+        {
+            string actionJson = JsonSerializer.Serialize(action, JsonOpts);
+            string nextJson = _bridge.ApplyActionJson(actionJson);
+            AddLog($"{SelectedHumanFaction}: {DescribeAction(action)}");
+            RecordEventIfPlayed(action);
+            ApplySnapshot(nextJson);
+            await AdvanceEngineAndAiTurnsAsync();
+        }
+        catch (Exception ex)
+        {
+            StatusBanner = $"Action failed: {ex.Message}";
+        }
+    }
+
+    private async Task OnSpaceClickedAsync(int? spaceIdx, int? advantageIdx)
+    {
+        if (_isAiThinking || _activePlayer != _selectedHumanFaction)
+            return;
+
+        if (advantageIdx.HasValue && _legalAdvantageActions.TryGetValue(advantageIdx.Value, out var advAction))
+        {
+            await ExecuteHumanActionAsync(advAction);
+            return;
+        }
+
+        if (spaceIdx.HasValue && _legalSpaceActions.TryGetValue(spaceIdx.Value, out var list) && list.Count > 0)
+        {
+            // Prioritize ShiftSpace / BuildOrRepairFort / DeploySquadron / RemoveConflict
+            var preferred = list.FirstOrDefault(a => a.Type == "ShiftSpace")
+                ?? list.FirstOrDefault(a => a.Type == "BuildOrRepairFort")
+                ?? list.FirstOrDefault(a => a.Type == "DeploySquadron")
+                ?? list[0];
+            await ExecuteHumanActionAsync(preferred);
+        }
+    }
+
+    private async Task ReduceDebtAsync()
+    {
+        var act = _snapshot.LegalActions.FirstOrDefault(a => a.Type == "ReduceDebt");
+        if (act is not null)
+            await ExecuteHumanActionAsync(act);
+    }
+
+    private async Task TakeDebtAsync()
+    {
+        var act = _snapshot.LegalActions.FirstOrDefault(a => a.Type == "TakeDebtForAp");
+        if (act is not null)
+            await ExecuteHumanActionAsync(act);
+    }
+
+    /// <summary>
+    /// Automatically steps forced engine transitions (TurnSetup, Scoring, WarResolution)
+    /// and asynchronously runs Rust IS-MCTS turns on a background thread whenever it is the AI's turn.
+    /// </summary>
+    public async Task AdvanceEngineAndAiTurnsAsync(uint? difficultyOverride = null)
+    {
+        if (_bridge is null)
+            return;
+
+        uint diff = difficultyOverride ?? DifficultyLevel;
+
+        while (_snapshot.State.Phase != "GameOver")
+        {
+            var phase = _snapshot.State.Phase;
+            if (phase is "TurnSetup" or "Scoring" or "WarResolution")
+            {
+                string stepType = phase switch
+                {
+                    "TurnSetup" => "SetupTurn",
+                    "Scoring" => "ResolveScoring",
+                    _ => "ResolveWar"
+                };
+                string nextJson = _bridge.ApplyActionJson(JsonSerializer.Serialize(new ActionDto { Type = stepType }, JsonOpts));
+                AddLog($"Engine: {stepType} (Turn {_snapshot.State.Turn})");
+                ApplySnapshot(nextJson);
+                continue;
+            }
+
+            if (_snapshot.State.ActivePlayer == _selectedHumanFaction)
+            {
+                StatusBanner = BuildHumanPromptBanner();
+                break;
+            }
+
+            // AI's turn -> execute IS-MCTS asynchronously off the UI thread
+            IsAiThinking = true;
+            StatusBanner = $"AI Thinking... ({_snapshot.State.ActivePlayer} — {SelectedDifficulty})";
+            try
+            {
+                string aiActionJson = await Task.Run(() => _bridge.ComputeAiMoveJson(diff));
+                var aiAction = JsonSerializer.Deserialize<ActionDto>(aiActionJson, JsonOpts);
+                string nextJson = _bridge.ApplyActionJson(aiActionJson);
+                if (aiAction is not null)
+                {
+                    AddLog($"AI ({_snapshot.State.ActivePlayer}): {DescribeAction(aiAction)}");
+                    RecordEventIfPlayed(aiAction);
+                }
+                ApplySnapshot(nextJson);
+            }
+            finally
+            {
+                IsAiThinking = false;
+            }
+        }
+
+        if (_snapshot.State.Phase == "GameOver")
+        {
+            StatusBanner = $"GAME OVER — Winner: {_snapshot.State.Winner} (Final VP: {_snapshot.State.Vp})";
+        }
+    }
+
+    private void RecordEventIfPlayed(ActionDto act)
+    {
+        if (_catalog is null)
+            return;
+        if (act.Type == "PlayEventCard" && act.CardIdx is int ci && ci >= 0 && ci < _catalog.Cards.EventCards.Count)
+        {
+            var c = _catalog.Cards.EventCards[ci];
+            LastPlayedEventSummary = $"{c.Id} {c.Title}: {c.RulesText}";
+            LastPlayedEventImage = AssetImageLoader.TryLoad(c.ImageFile);
+        }
+    }
+
+    private void ApplySnapshot(string json)
+    {
+        if (_catalog is null)
+            return;
+        var snap = JsonSerializer.Deserialize<UiStateSnapshotDto>(json, JsonOpts)
+            ?? throw new InvalidOperationException("Failed to deserialize Rust UI state JSON.");
+        _snapshot = snap;
+        var st = snap.State;
+
+        Vp = st.Vp;
+        Turn = st.Turn;
+        Era = st.Era;
+        Phase = st.Phase;
+        PendingWar = st.PendingWar;
+        Initiative = st.Initiative;
+        ActivePlayer = st.ActivePlayer;
+        ActionRound = st.ActionRound;
+        Winner = st.Winner;
+
+        DipAp = st.DipAp;
+        MilAp = st.MilAp;
+        EconAp = st.EconAp;
+        GlobalDemandText = st.GlobalDemand.Count > 0 ? string.Join(" • ", st.GlobalDemand) : "-";
+        ActiveGlobalDemandTiles.Clear();
+        foreach (string comm in st.GlobalDemand)
+        {
+            var gdMeta = _catalog.Tiles.GlobalDemandTiles.FirstOrDefault(g =>
+                string.Equals(g.Commodity, comm, StringComparison.OrdinalIgnoreCase));
+            ActiveGlobalDemandTiles.Add(new TileViewModel
+            {
+                Id = gdMeta?.Id ?? $"GD_{comm}",
+                Name = comm,
+                ImageFile = gdMeta?.ImageFile ?? string.Empty,
+                TileImage = AssetImageLoader.TryLoad(gdMeta?.ImageFile)
+            });
+        }
+        DrawDeckCount = st.DrawDeckOrder.Count;
+
+        if (st.Factions.Count >= 2)
+        {
+            var br = st.Factions[0];
+            var fr = st.Factions[1];
+            _brTp = br.TreatyPoints; _brDebt = br.Debt; _brDebtLimit = br.DebtLimit;
+            _brNavyBox = br.NavyBoxSquadrons; _brBonusWarTiles = br.BonusWarTilesAssigned;
+            _frTp = fr.TreatyPoints; _frDebt = fr.Debt; _frDebtLimit = fr.DebtLimit;
+            _frNavyBox = fr.NavyBoxSquadrons; _frBonusWarTiles = fr.BonusWarTilesAssigned;
+            OnPropertyChanged(nameof(BritainSummary));
+            OnPropertyChanged(nameof(FranceSummary));
+        }
+
+        // Index legal actions for human turn highlighting
+        _legalSpaceActions.Clear();
+        _legalAdvantageActions.Clear();
+        var legalTileIds = new HashSet<int>();
+        var legalEventPlay = new Dictionary<int, bool>();
+        var legalMinistryIds = new HashSet<int>();
+
+        bool isHumanTurn = st.ActivePlayer == _selectedHumanFaction;
+        if (isHumanTurn)
+        {
+            foreach (var act in snap.LegalActions)
+            {
+                if (act.SpaceIdx is int sIdx)
+                {
+                    if (!_legalSpaceActions.TryGetValue(sIdx, out var list))
+                    {
+                        list = new List<ActionDto>();
+                        _legalSpaceActions[sIdx] = list;
+                    }
+                    list.Add(act);
+                }
+                else if (act.AdvantageIdx is int aIdx)
+                {
+                    _legalAdvantageActions[aIdx] = act;
+                }
+                else if (act.Type == "DraftInvestmentTile" && act.TileIdx is int tIdx)
+                {
+                    legalTileIds.Add(tIdx);
+                }
+                else if (act.Type == "PlayEventCard" && act.CardIdx is int cIdx)
+                {
+                    legalEventPlay[cIdx] = act.PayTp ?? false;
+                }
+                else if (act.Type == "SelectMinistry" && act.MinistryIdx is int mIdx)
+                {
+                    legalMinistryIds.Add(mIdx);
+                }
+            }
+        }
+
+        // Resolve reusable counter BitmapImages once from cached AssetImageLoader
+        BitmapImage? flagBr = LoadCounter("control_britain");
+        BitmapImage? flagFr = LoadCounter("control_france");
+        BitmapImage? flagSp = LoadCounter("control_spain");
+        BitmapImage? fortDmg = LoadCounter("fort_damaged");
+        BitmapImage? sqBr = LoadCounter("squadron_britain");
+        BitmapImage? sqFr = LoadCounter("squadron_france");
+        BitmapImage? conflictImg = LoadCounter("conflict");
+
+        // Update BoardSpaceViewModels in-place (preserves XAML visual tree & smooth transitions)
+        foreach (var vm in BoardSpaces)
+        {
+            if (vm.SpaceIndex is int sIdx && sIdx < st.Spaces.Count)
+            {
+                // Track spaces (General Records, Turn Track, Initiative Box) render dedicated track markers instead of faction control flags
+                if (vm.IsTrack)
+                {
+                    vm.Alignment = "Neutral";
+                    vm.ControlFlagImage = null;
+                    vm.FortImage = null;
+                    vm.SquadronImage = null;
+                    vm.ConflictImage = null;
+                    vm.IsLegalTarget = false;
+                    vm.LegalActionHint = string.Empty;
+                    vm.StatusBadge = string.Empty;
+                    continue;
+                }
+
+                var ss = st.Spaces[sIdx];
+                vm.Alignment = ss.Alignment;
+                vm.IsExhausted = ss.Exhausted;
+                vm.IsFortDamaged = ss.FortDamaged;
+                vm.ConflictMarkers = ss.ConflictMarkers;
+                vm.SquadronOwner = ss.Squadron;
+
+                vm.ControlFlagImage = ss.Alignment switch
+                {
+                    "Britain" => flagBr,
+                    "France" => flagFr,
+                    "Spain" => flagSp,
+                    _ => null
+                };
+                vm.FortImage = (vm.IsFort && ss.FortDamaged) ? fortDmg : null;
+                vm.SquadronImage = ss.Squadron switch
+                {
+                    "Britain" => sqBr,
+                    "France" => sqFr,
+                    _ => null
+                };
+                vm.ConflictImage = ss.ConflictMarkers > 0 ? conflictImg : null;
+
+                bool legal = _legalSpaceActions.TryGetValue(sIdx, out var acts) && acts.Count > 0;
+                vm.IsLegalTarget = legal;
+                vm.LegalActionHint = legal ? string.Join(" / ", acts!.Select(a => a.Type)) : string.Empty;
+                // Only show text badge when counter art isn't loaded or for multi-conflict count
+                vm.StatusBadge = (vm.HasControlFlagImage || vm.HasSquadronImage)
+                    ? (ss.ConflictMarkers > 1 ? $"!{ss.ConflictMarkers}" : string.Empty)
+                    : BuildSpaceBadge(ss, vm.IsFort);
+            }
+            else if (vm.AdvantageIndex is int aIdx && aIdx < st.Advantages.Count)
+            {
+                var ast = st.Advantages[aIdx];
+                vm.Alignment = ast.Owner ?? "Neutral";
+                vm.IsExhausted = ast.Exhausted;
+                vm.IsLegalTarget = _legalAdvantageActions.ContainsKey(aIdx);
+                vm.LegalActionHint = vm.IsLegalTarget ? "Activate Advantage" : string.Empty;
+                vm.AdvantageImage = AssetImageLoader.TryLoad(
+                    ast.Exhausted ? vm.AdvantageExhaustedImageFile : vm.AdvantageActiveImageFile);
+                vm.StatusBadge = vm.HasAdvantageImage
+                    ? string.Empty
+                    : (ast.Owner is not null ? (ast.Exhausted ? "EXH" : ast.Owner[..2].ToUpperInvariant()) : string.Empty);
+            }
+            else if (vm.IsNavyBox)
+            {
+                vm.IsLegalTarget = isHumanTurn && HasLegalAction("ConstructSquadron");
+                vm.LegalActionHint = vm.IsLegalTarget ? "Construct Squadron" : string.Empty;
+                // Only show text fallback badge if Squadron artwork failed to load
+                vm.StatusBadge = (sqBr is not null && sqFr is not null) ? string.Empty : $"BR:{_brNavyBox}  FR:{_frNavyBox}";
+            }
+        }
+
+        // Update live markers on General Records (0-30), Turn Track, Initiative Box, and Navy Box
+        UpdateGeneralRecordsTrackMarkers();
+        UpdateTurnInitiativeAndNavyMarkers();
+
+        // Rebuild Investment Tiles lists
+        AvailableTiles.Clear();
+        foreach (int tIdx in st.AvailableTiles)
+            AvailableTiles.Add(CreateTileVm(tIdx, isAvailable: legalTileIds.Contains(tIdx), isSelected: false, isUsed: false));
+
+        UsedTiles.Clear();
+        if (st.SelectedTile is int selT)
+            UsedTiles.Add(CreateTileVm(selT, isAvailable: false, isSelected: true, isUsed: false));
+        foreach (int tIdx in st.DiscardedTiles)
+            UsedTiles.Add(CreateTileVm(tIdx, isAvailable: false, isSelected: false, isUsed: true));
+
+        // Rebuild Event Card Zones (Hand, Discard, Removed, Opponent Hand Count)
+        string humanHandZone = _selectedHumanFaction == "Britain" ? "InBritainHand" : "InFranceHand";
+        string oppHandZone = _selectedHumanFaction == "Britain" ? "InFranceHand" : "InBritainHand";
+
+        PlayerHand.Clear();
+        DiscardPileCards.Clear();
+        RemovedPileCards.Clear();
+        int oppCount = 0;
+
+        for (int i = 0; i < st.CardZones.Count && i < _catalog.Cards.EventCards.Count; i++)
+        {
+            string zone = st.CardZones[i];
+            if (zone == humanHandZone)
+            {
+                bool playable = legalEventPlay.TryGetValue(i, out bool payTp);
+                var cardVm = CreateEventCardVm(i, zone, playable, payTp);
+                cardVm.IsFirstInHand = PlayerHand.Count == 0;
+                PlayerHand.Add(cardVm);
+            }
+            else if (zone == oppHandZone)
+            {
+                oppCount++;
+            }
+            else if (zone == "InDiscardPile")
+            {
+                DiscardPileCards.Add(CreateEventCardVm(i, zone, false, false));
+            }
+            else if (zone == "RemovedFromGame")
+            {
+                RemovedPileCards.Add(CreateEventCardVm(i, zone, false, false));
+            }
+        }
+        OpponentHandCount = oppCount;
+        DiscardPileCount = DiscardPileCards.Count;
+        RemovedPileCount = RemovedPileCards.Count;
+
+        // Rebuild Active & Selectable Ministry Cards
+        ActiveMinistries.Clear();
+        int humanFacIdx = _selectedHumanFaction == "Britain" ? 0 : 1;
+        if (humanFacIdx < st.Factions.Count)
+        {
+            foreach (var mIdxOpt in st.Factions[humanFacIdx].ActiveMinistries)
+            {
+                if (mIdxOpt is int mIdx && mIdx >= 0 && mIdx < _catalog.Cards.MinistryCards.Count)
+                    ActiveMinistries.Add(CreateMinistryCardVm(mIdx, selectable: false));
+            }
+        }
+
+        SelectableMinistries.Clear();
+        foreach (int mIdx in legalMinistryIds.OrderBy(x => x))
+            SelectableMinistries.Add(CreateMinistryCardVm(mIdx, selectable: true));
+
+        RaiseCommandStates();
+    }
+
+    private void UpdateGeneralRecordsTrackMarkers()
+    {
+        var byValue = new Dictionary<int, List<(string Label, BitmapImage? Image)>>();
+
+        void Place(int rawVal, string label, string counterKey)
+        {
+            int v = Math.Clamp(rawVal, 0, 30);
+            if (!byValue.TryGetValue(v, out var list))
+            {
+                list = new List<(string, BitmapImage?)>();
+                byValue[v] = list;
+            }
+            list.Add((label, LoadCounter(counterKey)));
+        }
+
+        Place(Vp, $"Victory Points ({Vp})", "vp");
+        Place(_brDebt, $"Britain Debt ({_brDebt})", "debt_britain");
+        Place(_brDebtLimit, $"Britain Debt Limit ({_brDebtLimit})", "debt_limit_britain");
+        Place(_frDebt, $"France Debt ({_frDebt})", "debt_france");
+        Place(_frDebtLimit, $"France Debt Limit ({_frDebtLimit})", "debt_limit_france");
+        Place(_brTp, $"Britain Treaty Points ({_brTp})", "tp_britain");
+        Place(_frTp, $"France Treaty Points ({_frTp})", "tp_france");
+
+        foreach (var space in BoardSpaces)
+        {
+            if (space.GeneralRecordsValue is int grVal)
+            {
+                if (byValue.TryGetValue(grVal, out var markers))
+                    space.SetTrackMarkers(markers);
+                else
+                    space.SetTrackMarkers(Array.Empty<(string, BitmapImage?)>());
+            }
+        }
+    }
+
+    private void UpdateTurnInitiativeAndNavyMarkers()
+    {
+        bool isWarTurn = Phase == "WarResolution" || !string.IsNullOrWhiteSpace(PendingWar);
+        string activeWarKey = NormalizeWarCode(PendingWar, Turn);
+
+        BitmapImage? gameTurnImg = LoadCounter("game_turn");
+        BitmapImage? initImg = Initiative == "Britain"
+            ? LoadCounter("initiative_britain")
+            : LoadCounter("initiative_france");
+        BitmapImage? sqBr = LoadCounter("squadron_britain");
+        BitmapImage? sqFr = LoadCounter("squadron_france");
+
+        foreach (var space in BoardSpaces)
+        {
+            if (space.PeaceTurnNumber is int ptNum)
+            {
+                if (!isWarTurn && ptNum == Turn)
+                    space.SetSingleBoxMarker($"Turn {Turn} – Peace", gameTurnImg, size: 90.0);
+                else
+                    space.SetSingleBoxMarker(null, null, size: 90.0);
+            }
+            else if (!string.IsNullOrEmpty(space.WarTurnCode))
+            {
+                if (isWarTurn && string.Equals(space.WarTurnCode, activeWarKey, StringComparison.OrdinalIgnoreCase))
+                    space.SetSingleBoxMarker(TurnPhaseScriptLabel, gameTurnImg, size: 84.0, leftOverride: 10.0);
+                else
+                    space.SetSingleBoxMarker(null, null, size: 84.0);
+            }
+            else if (space.IsInitiativeBox)
+            {
+                space.SetSingleBoxMarker($"{Initiative} holds Initiative", initImg, size: 128.0);
+            }
+            else if (space.IsNavyBox)
+            {
+                space.SetNavyBoxSquadrons(_brNavyBox, sqBr, _frNavyBox, sqFr);
+                space.StatusBadge = (sqBr is not null && sqFr is not null) ? string.Empty : $"BR:{_brNavyBox}  FR:{_frNavyBox}";
+            }
+        }
+    }
+
+    private static string NormalizeWarCode(string? pendingWar, int turn)
+    {
+        if (!string.IsNullOrWhiteSpace(pendingWar))
+        {
+            return pendingWar.Trim().ToUpperInvariant() switch
+            {
+                "WSS" => "WSS",
+                "WAS" => "WAS",
+                "SEVENYEARS" or "7YW" => "SEVENYEARS",
+                "AWI" => "AWI",
+                _ => pendingWar.Trim().ToUpperInvariant()
+            };
+        }
+        return turn switch
+        {
+            <= 1 => "WSS",
+            2 or 3 => "WAS",
+            4 or 5 => "SEVENYEARS",
+            _ => "AWI"
+        };
+    }
+
+    private BitmapImage? LoadCounter(string key)
+    {
+        if (_catalog is not null && _catalog.Spaces.CounterImages.TryGetValue(key, out string? relPath))
+            return AssetImageLoader.TryLoad(relPath);
+
+        // Design-mode / fallback asset paths when _catalog is not loaded from disk
+        string? fallbackPath = key switch
+        {
+            "vp" => "Assets/Counters/VP.png",
+            "debt_britain" => "Assets/Counters/Debt_Britain.png",
+            "debt_limit_britain" => "Assets/Counters/DebtLimit_Britain.png",
+            "debt_france" => "Assets/Counters/Debt_France.png",
+            "debt_limit_france" => "Assets/Counters/DebtLimit_France.png",
+            "tp_britain" => "Assets/Counters/TP_Britain.png",
+            "tp_france" => "Assets/Counters/TP_France.png",
+            "game_turn" => "Assets/Counters/GameTurn.png",
+            "initiative_britain" => "Assets/Counters/Initiative_Britain.png",
+            "initiative_france" => "Assets/Counters/Initiative_France.png",
+            "squadron_britain" => "Assets/Counters/Squadron_Britain.png",
+            "squadron_france" => "Assets/Counters/Squadron_France.png",
+            _ => null
+        };
+        return AssetImageLoader.TryLoad(fallbackPath);
+    }
+
+    private TileViewModel CreateTileVm(int tileIdx, bool isAvailable, bool isSelected, bool isUsed)
+    {
+        var t = _catalog!.Tiles.InvestmentTiles[tileIdx];
+        return new TileViewModel
+        {
+            TileIndex = tileIdx,
+            Id = t.Id,
+            Name = t.Name,
+            MajorAction = t.MajorActionType,
+            MinorAction = t.MinorActionType,
+            DiplomacyAp = t.DiplomacyAp,
+            MilitaryAp = t.MilitaryAp,
+            EconomicAp = t.EconomicAp,
+            HasEventIcon = t.MajorEvent,
+            HasMilUpgradeIcon = t.AllowsMilitaryUpgrade,
+            ImageFile = t.ImageFile ?? string.Empty,
+            TileImage = AssetImageLoader.TryLoad(t.ImageFile),
+            IsAvailable = isAvailable,
+            IsSelected = isSelected,
+            IsUsed = isUsed,
+            DraftCommand = new AsyncRelayCommand(
+                () => ExecuteHumanActionAsync(new ActionDto { Type = "DraftInvestmentTile", TileIdx = tileIdx }),
+                () => isAvailable && !_isAiThinking)
+        };
+    }
+
+    private CardViewModel CreateEventCardVm(int cardIdx, string zone, bool isPlayable, bool requiresTp)
+    {
+        var c = _catalog!.Cards.EventCards[cardIdx];
+        return new CardViewModel
+        {
+            Index = cardIdx,
+            Id = c.Id,
+            Title = c.Title,
+            CardType = "Event",
+            Era = c.Era,
+            Faction = c.Faction,
+            TileMatchIcon = c.TileMatchIcon ?? string.Empty,
+            BonusCondition = c.BonusCondition ?? string.Empty,
+            RulesText = c.RulesText,
+            ImageFile = c.ImageFile ?? string.Empty,
+            CardImage = AssetImageLoader.TryLoad(c.ImageFile),
+            Zone = zone,
+            IsPlayable = isPlayable,
+            RequiresTp = requiresTp,
+            PlayCommand = new AsyncRelayCommand(
+                () => ExecuteHumanActionAsync(new ActionDto { Type = "PlayEventCard", CardIdx = cardIdx, PayTp = requiresTp }),
+                () => isPlayable && !_isAiThinking)
+        };
+    }
+
+    private CardViewModel CreateMinistryCardVm(int minIdx, bool selectable)
+    {
+        var m = _catalog!.Cards.MinistryCards[minIdx];
+        return new CardViewModel
+        {
+            Index = minIdx,
+            Id = m.Id,
+            Title = m.Title,
+            CardType = "Ministry",
+            Era = m.Era,
+            Faction = m.Faction,
+            KeywordsText = m.Keywords.Count > 0 ? string.Join(" • ", m.Keywords) : "None",
+            RulesText = m.RulesText,
+            ImageFile = m.ImageFile ?? string.Empty,
+            CardImage = AssetImageLoader.TryLoad(m.ImageFile),
+            IsPlayable = selectable,
+            PlayCommand = new AsyncRelayCommand(
+                () => ExecuteHumanActionAsync(new ActionDto { Type = "SelectMinistry", MinistryIdx = minIdx }),
+                () => selectable && !_isAiThinking)
+        };
+    }
+
+    private static string BuildSpaceBadge(SpaceStateDto ss, bool isFort)
+    {
+        var parts = new List<string>();
+        if (ss.Alignment is "Britain" or "France" or "Spain")
+            parts.Add(ss.Alignment[..2].ToUpperInvariant());
+        if (isFort && ss.FortDamaged)
+            parts.Add("DMG");
+        if (!string.IsNullOrEmpty(ss.Squadron))
+            parts.Add($"SQ:{ss.Squadron[..2].ToUpperInvariant()}");
+        if (ss.ConflictMarkers > 0)
+            parts.Add($"!{ss.ConflictMarkers}");
+        return string.Join(" ", parts);
+    }
+
+    private string BuildHumanPromptBanner() => _phase switch
+    {
+        "MinistrySelection" => $"Turn {Turn} ({Era}) — Select 2 Ministry Cards in the left sidebar.",
+        "ActionRoundSelectTile" => $"AR {ActionRound}/8 — Draft an Investment Tile from the left sidebar.",
+        "ActionRoundPlayEvent" => $"AR {ActionRound}/8 — Play a highlighted Event Card from your hand or click Skip Event.",
+        "ActionRoundSpendAp" => $"AR {ActionRound}/8 — Spend AP (DIP {DipAp} / ECO {EconAp} / MIL {MilAp}) on highlighted board spaces, or End Action Round.",
+        _ => $"Turn {Turn} ({Era}) — {Phase}"
+    };
+
+    private string DescribeAction(ActionDto act)
+    {
+        if (_catalog is null)
+            return act.Type;
+        return act.Type switch
+        {
+            "SelectMinistry" when act.MinistryIdx is int mi && mi < _catalog.Cards.MinistryCards.Count
+                => $"Selected Ministry [{_catalog.Cards.MinistryCards[mi].Title}]",
+            "DraftInvestmentTile" when act.TileIdx is int ti && ti < _catalog.Tiles.InvestmentTiles.Count
+                => $"Drafted Tile [{_catalog.Tiles.InvestmentTiles[ti].Name}]",
+            "PlayEventCard" when act.CardIdx is int ci && ci < _catalog.Cards.EventCards.Count
+                => $"Played Event [{_catalog.Cards.EventCards[ci].Title}]",
+            "ShiftSpace" when act.SpaceIdx is int si && si < _catalog.Spaces.Spaces.Count
+                => $"Shifted {_catalog.Spaces.Spaces[si].Name} ({act.ApType})",
+            "BuildOrRepairFort" when act.SpaceIdx is int si && si < _catalog.Spaces.Spaces.Count
+                => $"Built/Repaired Fort at {_catalog.Spaces.Spaces[si].Name}",
+            "DeploySquadron" when act.SpaceIdx is int si && si < _catalog.Spaces.Spaces.Count
+                => $"Deployed Squadron to {_catalog.Spaces.Spaces[si].Name}",
+            "RemoveConflict" when act.SpaceIdx is int si && si < _catalog.Spaces.Spaces.Count
+                => $"Removed Conflict at {_catalog.Spaces.Spaces[si].Name}",
+            "ActivateAdvantage" when act.AdvantageIdx is int ai
+                => $"Activated Advantage #{ai + 1}",
+            _ => act.Type
+        };
+    }
+
+    private void OpenPileModal(string title, ObservableCollection<CardViewModel> source)
+    {
+        PileModalTitle = $"{title} ({source.Count})";
+        PileModalCards.Clear();
+        foreach (var c in source)
+            PileModalCards.Add(c);
+        IsPileModalOpen = true;
+    }
+
+    private void AddLog(string message)
+    {
+        ActionLog.Insert(0, $"[T{Turn} AR{ActionRound}] {message}");
+        while (ActionLog.Count > 120)
+            ActionLog.RemoveAt(ActionLog.Count - 1);
+    }
+
+    private void RaiseCommandStates()
+    {
+        OnPropertyChanged(nameof(CanEndActionRound));
+        OnPropertyChanged(nameof(CanSkipEvent));
+        OnPropertyChanged(nameof(CanConstructSquadron));
+        OnPropertyChanged(nameof(CanBuyBonusWarTile));
+        OnPropertyChanged(nameof(CanReduceDebt));
+        OnPropertyChanged(nameof(CanTakeDebt));
+        OnPropertyChanged(nameof(IsMinistrySelectionPhase));
+        OnPropertyChanged(nameof(IsPlayEventPhase));
+        OnPropertyChanged(nameof(IsSpendApPhase));
+
+        EndActionRoundCommand.RaiseCanExecuteChanged();
+        SkipEventCommand.RaiseCanExecuteChanged();
+        ConstructSquadronCommand.RaiseCanExecuteChanged();
+        BuyBonusWarTileCommand.RaiseCanExecuteChanged();
+        ReduceDebtCommand.RaiseCanExecuteChanged();
+        TakeDebtCommand.RaiseCanExecuteChanged();
+    }
+
+    public void Dispose()
+    {
+        _bridge?.Dispose();
+        _bridge = null;
+    }
+}

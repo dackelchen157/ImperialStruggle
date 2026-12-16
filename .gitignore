@@ -1,14 +1,17 @@
 # Vassal extracted source assets & copied game artwork (copyright safety)
 vassal_extracted/
 frontend_xaml/Assets/
+frontend_wpf/Assets/
 
 # Rust build artifacts
 rust_core/target/
 **/*.rs.bk
 
-# .NET / Avalonia build artifacts
+# .NET / Avalonia / WPF build artifacts
 frontend_xaml/bin/
 frontend_xaml/obj/
+frontend_wpf/bin/
+frontend_wpf/obj/
 *.user
 *.suo
 

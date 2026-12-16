@@ -1,0 +1,306 @@
+<UserControl x:Class="ImperialStruggle.WPF.Views.GameBoardView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="clr-namespace:ImperialStruggle.WPF.ViewModels"
+             mc:Ignorable="d"
+             d:DataContext="{d:DesignInstance Type=vm:MainWindowViewModel, IsDesignTimeCreatable=True}"
+             d:DesignWidth="1100" d:DesignHeight="720">
+
+    <UserControl.Resources>
+        <!-- Framed square counters (Track/Initiative) vs frameless transparent hex counters (Navy Box Squadrons) -->
+        <Style x:Key="TrackCounterFrameStyle" TargetType="Border">
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding ShowFrame}" Value="True">
+                    <Setter Property="BorderBrush" Value="#D91B0721" />
+                    <Setter Property="BorderThickness" Value="2" />
+                    <Setter Property="CornerRadius" Value="4" />
+                    <Setter Property="ClipToBounds" Value="True" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Base interactive vector hitbox styling (editable natively in Blend for Visual Studio) -->
+        <Style x:Key="BoardSpaceStyle" TargetType="Shape">
+            <Setter Property="Fill" Value="Transparent" />
+            <Setter Property="Stroke" Value="Transparent" />
+            <Setter Property="StrokeThickness" Value="7" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Style.Triggers>
+                <!-- Faction Control Borders (subtle fill so counter artwork shines cleanly underneath) -->
+                <DataTrigger Binding="{Binding IsNeutral}" Value="True">
+                    <Setter Property="Stroke" Value="Transparent" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsBritain}" Value="True">
+                    <Setter Property="Stroke" Value="#E63946" />
+                    <Setter Property="Fill" Value="#10E63946" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsFrance}" Value="True">
+                    <Setter Property="Stroke" Value="#3A86FF" />
+                    <Setter Property="Fill" Value="#103A86FF" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsSpain}" Value="True">
+                    <Setter Property="Stroke" Value="#F4C430" />
+                    <Setter Property="Fill" Value="#10F4C430" />
+                </DataTrigger>
+
+                <!-- Exhausted / Fort / Squadron Marker States -->
+                <DataTrigger Binding="{Binding IsExhausted}" Value="True">
+                    <Setter Property="Opacity" Value="0.48" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsFort}" Value="True">
+                    <Setter Property="StrokeThickness" Value="9" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding HasSquadron}" Value="True">
+                    <Setter Property="Stroke" Value="#00E5FF" />
+                    <Setter Property="StrokeThickness" Value="9" />
+                    <Setter Property="Fill" Value="#1400E5FF" />
+                </DataTrigger>
+
+                <!-- Legal Move Highlight (glowing bright gold) -->
+                <DataTrigger Binding="{Binding IsLegalTarget}" Value="True">
+                    <Setter Property="Stroke" Value="#FFD700" />
+                    <Setter Property="StrokeThickness" Value="11" />
+                    <Setter Property="Fill" Value="#33FFD700" />
+                </DataTrigger>
+
+                <!-- Hover Highlight -->
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Stroke" Value="#FFD700" />
+                    <Setter Property="Fill" Value="#44FFD700" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Quick-focus Camera Buttons (Royal Purple HUD palette) -->
+        <Style x:Key="CamBtnStyle" TargetType="Button">
+            <Setter Property="Background" Value="#D9401449" />
+            <Setter Property="Foreground" Value="#F5EEDB" />
+            <Setter Property="BorderBrush" Value="#B89352" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="10,5" />
+            <Setter Property="Margin" Value="6,0,0,0" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="RootBorder"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="4"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="RootBorder" Property="Background" Value="#F0592066" />
+                                <Setter TargetName="RootBorder" Property="BorderBrush" Value="#FFD700" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="RootBorder" Property="Background" Value="#FF6B2778" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid Background="#290E2D" ClipToBounds="True">
+        <!-- Zoom & Pan Viewport: Mouse-wheel zooms to cursor; Right/Middle-drag pans -->
+        <Border x:Name="ViewportHost"
+                Background="#290E2D"
+                ClipToBounds="True"
+                PreviewMouseWheel="OnViewportMouseWheel"
+                PreviewMouseDown="OnViewportPreviewMouseDown"
+                MouseMove="OnViewportMouseMove"
+                PreviewMouseUp="OnViewportPreviewMouseUp"
+                LostMouseCapture="OnViewportLostMouseCapture"
+                SizeChanged="OnViewportSizeChanged">
+
+            <Canvas x:Name="BoardCanvas"
+                    Width="5100"
+                    Height="3300"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Top"
+                    RenderTransformOrigin="0,0">
+
+                <!-- High-Resolution 5100 x 3300 Board Map Base Layer -->
+                <Image Source="{Binding BoardMapImage}"
+                       Width="5100"
+                       Height="3300"
+                       IsHitTestVisible="False"
+                       RenderOptions.BitmapScalingMode="HighQuality" />
+
+                <!-- Interactive Vector Hitboxes (172 Spaces + Navy Box + 22 Advantage Pentagons + 4 Region Awards = 199) -->
+                <ItemsControl x:Name="HitboxLayer"
+                              Width="5100"
+                              Height="3300"
+                              ItemsSource="{Binding BoardSpaces}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <Canvas Width="5100" Height="3300" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemContainerStyle>
+                        <Style TargetType="ContentPresenter">
+                            <Setter Property="Canvas.Left" Value="{Binding Left}" />
+                            <Setter Property="Canvas.Top" Value="{Binding Top}" />
+                        </Style>
+                    </ItemsControl.ItemContainerStyle>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type vm:BoardSpaceViewModel}">
+                            <Grid Width="{Binding Width}"
+                                  Height="{Binding Height}"
+                                  ToolTip="{Binding ToolTipText}"
+                                  MouseLeftButtonDown="OnSpaceMouseLeftButtonDown">
+
+                                <!-- Real Board Counter Overlays (IsHitTestVisible=False so clicks/hovers hit vector shapes cleanly) -->
+                                <Image Source="{Binding AdvantageImage}"
+                                       Visibility="{Binding HasAdvantageImage, Converter={StaticResource BoolToVis}}"
+                                       IsHitTestVisible="False"
+                                       Stretch="Uniform"
+                                       Margin="8"
+                                       RenderOptions.BitmapScalingMode="HighQuality" />
+
+                                <Image Source="{Binding ControlFlagImage}"
+                                       Visibility="{Binding HasControlFlagImage, Converter={StaticResource BoolToVis}}"
+                                       IsHitTestVisible="False"
+                                       Stretch="Uniform"
+                                       Margin="14"
+                                       RenderOptions.BitmapScalingMode="HighQuality" />
+
+                                <Image Source="{Binding SquadronImage}"
+                                       Visibility="{Binding HasSquadronImage, Converter={StaticResource BoolToVis}}"
+                                       IsHitTestVisible="False"
+                                       Stretch="Uniform"
+                                       Margin="10"
+                                       RenderOptions.BitmapScalingMode="HighQuality" />
+
+                                <!-- Circle Hitbox (Markets) -->
+                                <Ellipse Visibility="{Binding IsCircle, Converter={StaticResource BoolToVis}}"
+                                         Width="{Binding Width}"
+                                         Height="{Binding Height}"
+                                         Style="{StaticResource BoardSpaceStyle}" />
+
+                                <!-- Polygon Hitbox (Diamonds, Hexagons, 22 Advantage Pentagons, War Triangles) -->
+                                <Polygon Visibility="{Binding IsPolygon, Converter={StaticResource BoolToVis}}"
+                                         Points="{Binding PolygonPoints}"
+                                         Style="{StaticResource BoardSpaceStyle}" />
+
+                                <!-- Rectangle Hitbox (Territories, Tracks, Navy Box, 4 Region Awards) -->
+                                <Rectangle Visibility="{Binding IsRectangle, Converter={StaticResource BoolToVis}}"
+                                           Width="{Binding Width}"
+                                           Height="{Binding Height}"
+                                           RadiusX="8"
+                                           RadiusY="8"
+                                           Style="{StaticResource BoardSpaceStyle}" />
+
+                                <!-- Corner Counter Badges (Damaged Fort / Conflict Marker) -->
+                                <Image Source="{Binding FortImage}"
+                                       Visibility="{Binding HasFortImage, Converter={StaticResource BoolToVis}}"
+                                       IsHitTestVisible="False"
+                                       Width="54"
+                                       Height="54"
+                                       Stretch="Uniform"
+                                       HorizontalAlignment="Right"
+                                       VerticalAlignment="Top"
+                                       Margin="4"
+                                       RenderOptions.BitmapScalingMode="HighQuality" />
+
+                                <Image Source="{Binding ConflictImage}"
+                                       Visibility="{Binding HasConflictImage, Converter={StaticResource BoolToVis}}"
+                                       IsHitTestVisible="False"
+                                       Width="50"
+                                       Height="50"
+                                       Stretch="Uniform"
+                                       HorizontalAlignment="Left"
+                                       VerticalAlignment="Top"
+                                       Margin="4"
+                                       RenderOptions.BitmapScalingMode="HighQuality" />
+
+                                <!-- Live Track & Box Markers (General Records 0-30, Turn Track, Initiative Box, Navy Box Squadrons) -->
+                                <ItemsControl ItemsSource="{Binding TrackMarkers}"
+                                              Visibility="{Binding HasTrackMarkers, Converter={StaticResource BoolToVis}}"
+                                              IsHitTestVisible="False">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <Canvas />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemContainerStyle>
+                                        <Style TargetType="ContentPresenter">
+                                            <Setter Property="Canvas.Left" Value="{Binding Left}" />
+                                            <Setter Property="Canvas.Top" Value="{Binding Top}" />
+                                        </Style>
+                                    </ItemsControl.ItemContainerStyle>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate DataType="{x:Type vm:TrackMarkerViewModel}">
+                                            <Border Style="{StaticResource TrackCounterFrameStyle}">
+                                                <Image Source="{Binding Image}"
+                                                       Width="{Binding Width}"
+                                                       Height="{Binding Height}"
+                                                       Stretch="Uniform"
+                                                       RenderOptions.BitmapScalingMode="HighQuality" />
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <!-- Live Status Badge (Multi-Conflict / Navy Box Count / Fallback) -->
+                                <Border Visibility="{Binding HasStatusBadge, Converter={StaticResource BoolToVis}}"
+                                        IsHitTestVisible="False"
+                                        HorizontalAlignment="Center"
+                                        VerticalAlignment="Bottom"
+                                        Margin="0,0,0,6"
+                                        Padding="8,2"
+                                        CornerRadius="6"
+                                        Background="#D9290E2D"
+                                        BorderBrush="#C8A96B"
+                                        BorderThickness="2">
+                                    <TextBlock Text="{Binding StatusBadge}"
+                                               Foreground="#FFF5E1"
+                                               FontSize="24"
+                                               FontWeight="Bold" />
+                                </Border>
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </Canvas>
+        </Border>
+
+        <!-- Quick-Focus Region Camera Toolbar -->
+        <StackPanel Orientation="Horizontal"
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Top"
+                    Margin="12">
+            <Button Content="Fit All" Style="{StaticResource CamBtnStyle}" Click="OnFocusFitAll" />
+            <Button Content="North America" Style="{StaticResource CamBtnStyle}" Click="OnFocusNorthAmerica" />
+            <Button Content="Europe" Style="{StaticResource CamBtnStyle}" Click="OnFocusEurope" />
+            <Button Content="Caribbean" Style="{StaticResource CamBtnStyle}" Click="OnFocusCaribbean" />
+            <Button Content="India" Style="{StaticResource CamBtnStyle}" Click="OnFocusIndia" />
+        </StackPanel>
+
+        <!-- Camera Hint Pill -->
+        <Border HorizontalAlignment="Left"
+                VerticalAlignment="Bottom"
+                Margin="10"
+                Padding="8,4"
+                CornerRadius="4"
+                Background="#CC401449"
+                BorderBrush="#6B3178"
+                BorderThickness="1"
+                IsHitTestVisible="False">
+            <TextBlock Text="Wheel: Zoom to Cursor  |  Right/Middle Drag: Pan  |  Left Click: Select Space"
+                       FontSize="11"
+                       Foreground="#E8D9F0" />
+        </Border>
+    </Grid>
+</UserControl>

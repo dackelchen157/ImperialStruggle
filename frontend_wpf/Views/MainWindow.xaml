@@ -1,0 +1,212 @@
+<Window x:Class="ImperialStruggle.WPF.Views.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:views="clr-namespace:ImperialStruggle.WPF.Views"
+        xmlns:vm="clr-namespace:ImperialStruggle.WPF.ViewModels"
+        mc:Ignorable="d"
+        d:DataContext="{d:DesignInstance Type=vm:MainWindowViewModel, IsDesignTimeCreatable=True}"
+        d:DesignWidth="1480" d:DesignHeight="920"
+        Width="1480" Height="920"
+        MinWidth="1120" MinHeight="720"
+        Title="Imperial Struggle — WPF Tabletop"
+        Background="#290E2D">
+
+    <Grid Background="#290E2D" ClipToBounds="False">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="230" />
+        </Grid.RowDefinitions>
+
+        <!-- Top Tabletop Setup & Status Header -->
+        <Border Grid.Row="0"
+                Panel.ZIndex="10"
+                Background="#401449"
+                BorderBrush="#6B3178"
+                BorderThickness="0,0,0,1.5"
+                Padding="12,6">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <!-- Left: Title + 18th-Century Script Turn/War Indicator -->
+                <StackPanel Grid.Column="0"
+                            VerticalAlignment="Center"
+                            MinWidth="295"
+                            Margin="0,0,16,0">
+                    <TextBlock Text="IMPERIAL STRUGGLE"
+                               FontSize="15"
+                               FontWeight="Bold"
+                               Foreground="#E6C97F" />
+                    <TextBlock Text="{Binding TurnPhaseScriptLabel}"
+                               FontFamily="Edwardian Script ITC, Snell Roundhand, Script MT Bold, Georgia"
+                               FontStyle="Italic"
+                               FontSize="24"
+                               Foreground="#FFFFFF"
+                               Margin="0,-3,0,-2" />
+                </StackPanel>
+
+                <!-- Center: Game Setup Controls + Live Status Prompt -->
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,14,0">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,4">
+                        <TextBlock Text="Play:" VerticalAlignment="Center" FontSize="12" Foreground="#DEC9E8" Margin="0,0,8,0" />
+                        <ComboBox ItemsSource="{Binding FactionOptions}"
+                                  SelectedItem="{Binding SelectedHumanFaction}"
+                                  Style="{StaticResource RoyalComboBoxStyle}"
+                                  Width="92"
+                                  Margin="0,0,8,0" />
+                        <TextBlock Text="AI:" VerticalAlignment="Center" FontSize="12" Foreground="#DEC9E8" Margin="0,0,8,0" />
+                        <ComboBox ItemsSource="{Binding DifficultyOptions}"
+                                  SelectedItem="{Binding SelectedDifficulty}"
+                                  Style="{StaticResource RoyalComboBoxStyle}"
+                                  Width="92"
+                                  Margin="0,0,8,0" />
+                        <Button Content="New Game"
+                                Command="{Binding NewGameCommand}"
+                                Style="{StaticResource RoyalButtonStyle}"
+                                Background="#6B2778"
+                                BorderBrush="#C8A96B"
+                                Foreground="#FFFFFF"
+                                FontWeight="SemiBold"
+                                Padding="12,5"
+                                Margin="0,0,8,0" />
+                        <Border Visibility="{Binding IsAiThinking, Converter={StaticResource BoolToVis}}"
+                                Background="#9E6B15"
+                                BorderBrush="#FFD700"
+                                BorderThickness="1"
+                                CornerRadius="12"
+                                Padding="10,3"
+                                VerticalAlignment="Center">
+                            <TextBlock Text="AI Thinking..."
+                                       FontWeight="Bold"
+                                       FontSize="11.5"
+                                       Foreground="#FFF8E0" />
+                        </Border>
+                    </StackPanel>
+
+                    <TextBlock Text="{Binding StatusBanner}"
+                               FontSize="11.5"
+                               Foreground="#F5EEDB"
+                               TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+
+                <!-- Right: VP & Faction Track Summaries -->
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Background="#3B1528" BorderBrush="#C44556" BorderThickness="1" CornerRadius="4" Padding="8,5" Margin="0,0,8,0">
+                        <TextBlock Text="{Binding BritainSummary}" FontSize="11.5" FontWeight="SemiBold" Foreground="#FFC7CD" />
+                    </Border>
+
+                    <Border Background="#290E2D"
+                            BorderBrush="#D8BC7E"
+                            BorderThickness="1.5"
+                            CornerRadius="4"
+                            Padding="10,5"
+                            Margin="0,0,8,0"
+                            ToolTip="{Binding VpToolTip}">
+                        <TextBlock Text="{Binding VpSummary}" FontSize="12" FontWeight="Bold" Foreground="#FFE8A3" />
+                    </Border>
+
+                    <Border Background="#1F1D47" BorderBrush="#4C84E0" BorderThickness="1" CornerRadius="4" Padding="8,5">
+                        <TextBlock Text="{Binding FranceSummary}" FontSize="11.5" FontWeight="SemiBold" Foreground="#BDD8FF" />
+                    </Border>
+                </StackPanel>
+
+            </Grid>
+        </Border>
+
+        <!-- Main 3-Pane Tabletop Body: Left Sidebar + Center Zoomable Board -->
+        <Grid Grid.Row="1" Panel.ZIndex="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="350" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <views:SidebarTrayView Grid.Column="0" Panel.ZIndex="2" />
+            <views:GameBoardView Grid.Column="1" Panel.ZIndex="1" />
+        </Grid>
+
+        <!-- Bottom Pane: Player Hand & Turn Controls (higher ZIndex + unclipped so hovered cards float cleanly over map) -->
+        <views:PlayerHandView Grid.Row="2" Panel.ZIndex="50" ClipToBounds="False" />
+
+        <!-- Modal Overlay: Discard / Removed Event Card Pile Viewer -->
+        <Border Grid.RowSpan="3"
+                Visibility="{Binding IsPileModalOpen, Converter={StaticResource BoolToVis}}"
+                Background="#C8160619"
+                Panel.ZIndex="500">
+            <Border Width="760"
+                    MaxHeight="560"
+                    Background="#401449"
+                    BorderBrush="#C8A96B"
+                    BorderThickness="2"
+                    CornerRadius="8"
+                    Padding="16"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                        <Button Content="Close"
+                                DockPanel.Dock="Right"
+                                Command="{Binding ClosePileModalCommand}"
+                                Style="{StaticResource RoyalButtonStyle}"
+                                Background="#5A2266"
+                                BorderBrush="#8A4899"
+                                Foreground="#FFFFFF"
+                                Padding="14,5" />
+                        <TextBlock Text="{Binding PileModalTitle}"
+                                   FontSize="16"
+                                   FontWeight="Bold"
+                                   Foreground="#F3D998"
+                                   VerticalAlignment="Center" />
+                    </DockPanel>
+
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <ItemsControl ItemsSource="{Binding PileModalCards}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel Orientation="Horizontal" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:CardViewModel}">
+                                    <Border Width="170"
+                                            Height="236"
+                                            Background="#290E2D"
+                                            BorderBrush="#9E7D4E"
+                                            BorderThickness="1.5"
+                                            CornerRadius="6"
+                                            Padding="3"
+                                            Margin="0,0,10,10"
+                                            ToolTip="{Binding RulesText}">
+                                        <Grid>
+                                            <Border Visibility="{Binding HasCardImage, Converter={StaticResource BoolToVis}}"
+                                                    CornerRadius="5"
+                                                    ClipToBounds="True">
+                                                <Image Source="{Binding CardImage}"
+                                                       Stretch="Uniform"
+                                                       RenderOptions.BitmapScalingMode="HighQuality" />
+                                            </Border>
+                                            <StackPanel Visibility="{Binding ShowFallbackText, Converter={StaticResource BoolToVis}}"
+                                                        Margin="6">
+                                                <DockPanel Margin="0,0,0,3">
+                                                    <TextBlock Text="{Binding Era}" DockPanel.Dock="Right" FontSize="10" Foreground="#C9B3E6" />
+                                                    <TextBlock Text="{Binding Id}" FontSize="10" Foreground="#C8B288" />
+                                                </DockPanel>
+                                                <TextBlock Text="{Binding Title}" FontWeight="Bold" FontSize="12" Foreground="#FFF2D6" Margin="0,0,0,3" />
+                                                <TextBlock Text="{Binding RulesText}" TextWrapping="Wrap" FontSize="10" Foreground="#ECE2F2" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+        </Border>
+
+    </Grid>
+</Window>
