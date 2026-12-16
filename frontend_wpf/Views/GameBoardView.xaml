@@ -273,6 +273,55 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
+
+                <!-- Active Global Demand Tiles (3 header slots at top-center of Global Demand table on 5100 x 3300 BoardCanvas) -->
+                <ItemsControl x:Name="GlobalDemandLayer"
+                              Width="5100"
+                              Height="3300"
+                              ItemsSource="{Binding ActiveGlobalDemandTiles}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <Canvas Width="5100" Height="3300" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemContainerStyle>
+                        <Style TargetType="ContentPresenter">
+                            <Setter Property="Canvas.Left" Value="{Binding Left}" />
+                            <Setter Property="Canvas.Top" Value="{Binding Top}" />
+                        </Style>
+                    </ItemsControl.ItemContainerStyle>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type vm:TileViewModel}">
+                            <Border Width="{Binding Width}"
+                                    Height="{Binding Height}"
+                                    BorderBrush="#D91B0721"
+                                    BorderThickness="2"
+                                    CornerRadius="6"
+                                    Background="Transparent"
+                                    ClipToBounds="True"
+                                    ToolTip="{Binding ToolTipText}">
+                                <Grid>
+                                    <Image Source="{Binding TileImage}"
+                                           Visibility="{Binding HasTileImage, Converter={StaticResource BoolToVis}}"
+                                           Stretch="Uniform"
+                                           RenderOptions.BitmapScalingMode="HighQuality" />
+                                    <Border Visibility="{Binding ShowFallbackText, Converter={StaticResource BoolToVis}}"
+                                            Background="#D9401449"
+                                            BorderBrush="#C8A96B"
+                                            BorderThickness="2"
+                                            CornerRadius="4">
+                                        <TextBlock Text="{Binding Name}"
+                                                   FontSize="22"
+                                                   FontWeight="Bold"
+                                                   Foreground="#F5EEDB"
+                                                   HorizontalAlignment="Center"
+                                                   VerticalAlignment="Center" />
+                                    </Border>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
             </Canvas>
         </Border>
 

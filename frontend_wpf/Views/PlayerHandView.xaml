@@ -6,7 +6,7 @@
              xmlns:vm="clr-namespace:ImperialStruggle.WPF.ViewModels"
              mc:Ignorable="d"
              d:DataContext="{d:DesignInstance Type=vm:MainWindowViewModel, IsDesignTimeCreatable=True}"
-             d:DesignWidth="1100" d:DesignHeight="230"
+             d:DesignWidth="1480" d:DesignHeight="230"
              ClipToBounds="False">
 
     <UserControl.Resources>
@@ -62,29 +62,6 @@
                 </Trigger>
             </Style.Triggers>
         </Style>
-
-        <!-- Clean dark ListBoxItem container so Action Log rows don't flash bright Win32 blue -->
-        <Style x:Key="LogItemStyle" TargetType="ListBoxItem">
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Padding" Value="2,2" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="ListBoxItem">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" CornerRadius="3">
-                            <ContentPresenter />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#3D1745" />
-                            </Trigger>
-                            <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#4D1D57" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
     </UserControl.Resources>
 
     <Border Background="#401449" BorderBrush="#6B3178" BorderThickness="0,1.5,0,0" Padding="10,5" ClipToBounds="False">
@@ -92,12 +69,10 @@
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="265" />
-                <ColumnDefinition Width="180" />
             </Grid.ColumnDefinitions>
 
-            <!-- Column 0: Human Player Event Hand (no ScrollViewer clipping so hovered cards float over map) -->
-            <DockPanel Grid.Column="0" Margin="16,0,10,0" ClipToBounds="False">
+            <!-- Column 0: Wide Human Player Event Hand (unclipped so hovered cards float over map) -->
+            <DockPanel Grid.Column="0" Margin="16,0,14,0" ClipToBounds="False">
                 <TextBlock DockPanel.Dock="Top"
                            Text="YOUR EVENT HAND (HOVER CARD TO ENLARGE)"
                            FontSize="11"
@@ -200,144 +175,37 @@
                 </ItemsControl>
             </DockPanel>
 
-            <!-- Column 1: Compact Global Demand Commodity Tiles (Label Underneath) + AI Hidden Hand -->
+            <!-- Column 1: Compact AI Hidden Hand Indicator -->
             <Border Grid.Column="1"
                     Background="#290E2D"
                     BorderBrush="#6B3178"
                     BorderThickness="1"
                     CornerRadius="6"
-                    Padding="9,8"
-                    Margin="0,0,10,0"
+                    Padding="12,10"
+                    Margin="0,0,8,0"
                     VerticalAlignment="Center">
                 <StackPanel HorizontalAlignment="Center">
-                    <!-- 3 Global Demand Tiles Sized to Match Board Flag Counters (44 x 44) -->
-                    <ItemsControl ItemsSource="{Binding ActiveGlobalDemandTiles}" HorizontalAlignment="Center" Margin="0,0,0,6">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <StackPanel Orientation="Horizontal" />
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate DataType="{x:Type vm:TileViewModel}">
-                                <Border Background="#401449"
-                                        BorderBrush="#B89352"
-                                        BorderThickness="1.5"
-                                        CornerRadius="4"
-                                        Padding="2"
-                                        Margin="3,0"
-                                        ToolTip="{Binding Name}">
-                                    <Grid>
-                                        <Image Source="{Binding TileImage}"
-                                               Visibility="{Binding HasTileImage, Converter={StaticResource BoolToVis}}"
-                                               Width="44"
-                                               Height="44"
-                                               Stretch="Uniform"
-                                               RenderOptions.BitmapScalingMode="HighQuality" />
-                                        <TextBlock Text="{Binding Name}"
-                                                   Visibility="{Binding ShowFallbackText, Converter={StaticResource BoolToVis}}"
-                                                   FontSize="10"
-                                                   FontWeight="SemiBold"
-                                                   Foreground="#F5EEDB"
-                                                   VerticalAlignment="Center"
-                                                   HorizontalAlignment="Center"
-                                                   Padding="4,14" />
-                                    </Grid>
-                                </Border>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-
-                    <!-- Label Directly Underneath the Row of 3 Tiles -->
-                    <TextBlock Text="GLOBAL DEMAND"
-                               FontSize="10.5"
+                    <TextBlock Text="AI HIDDEN HAND"
+                               FontSize="10"
                                FontWeight="Bold"
                                Foreground="#E6C97F"
                                HorizontalAlignment="Center"
                                Margin="0,0,0,6" />
-
-                    <Border Height="1" Background="#5A2464" Margin="2,0,2,6" />
-
-                    <!-- AI Hidden Hand Counter + Card Back Thumbnail -->
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <Image Source="{Binding CardBackImage}"
-                               Visibility="{Binding HasCardBackImage, Converter={StaticResource BoolToVis}}"
-                               Width="16"
-                               Height="22"
-                               Stretch="Uniform"
-                               Margin="0,0,6,0"
-                               RenderOptions.BitmapScalingMode="HighQuality" />
-                        <TextBlock Text="{Binding OpponentHandCount, StringFormat='AI Hidden Hand: {0} cards'}"
-                                   FontSize="11"
-                                   FontWeight="SemiBold"
-                                   Foreground="#FFD4A3"
-                                   VerticalAlignment="Center" />
-                    </StackPanel>
+                    <Image Source="{Binding CardBackImage}"
+                           Visibility="{Binding HasCardBackImage, Converter={StaticResource BoolToVis}}"
+                           Width="46"
+                           Height="64"
+                           Stretch="Uniform"
+                           HorizontalAlignment="Center"
+                           Margin="0,0,0,6"
+                           RenderOptions.BitmapScalingMode="HighQuality" />
+                    <TextBlock Text="{Binding OpponentHandCount, StringFormat='{}{0} cards'}"
+                               FontSize="12"
+                               FontWeight="Bold"
+                               Foreground="#FFD4A3"
+                               HorizontalAlignment="Center" />
                 </StackPanel>
             </Border>
-
-            <!-- Column 2: Compact Action & Combat Log -->
-            <Border Grid.Column="2"
-                    Background="#290E2D"
-                    BorderBrush="#6B3178"
-                    BorderThickness="1"
-                    CornerRadius="5"
-                    Padding="7"
-                    Margin="0,0,10,0">
-                <DockPanel>
-                    <TextBlock DockPanel.Dock="Top"
-                               Text="ACTION &amp; COMBAT LOG"
-                               FontSize="10.5"
-                               FontWeight="Bold"
-                               Foreground="#D8BC7E"
-                               Margin="0,0,0,4" />
-                    <ListBox ItemsSource="{Binding ActionLog}"
-                             ItemContainerStyle="{StaticResource LogItemStyle}"
-                             Background="Transparent"
-                             BorderThickness="0"
-                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                             FontSize="10.5">
-                        <ListBox.ItemTemplate>
-                            <DataTemplate>
-                                <TextBlock Text="{Binding}" TextWrapping="Wrap" Foreground="#EFE6F5" FontSize="10.5" />
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                    </ListBox>
-                </DockPanel>
-            </Border>
-
-            <!-- Column 3: Turn Action Controls -->
-            <StackPanel Grid.Column="3" VerticalAlignment="Center">
-                <Border Background="#290E2D" BorderBrush="#6B3178" BorderThickness="1" CornerRadius="5" Padding="8" Margin="0,0,0,8">
-                    <StackPanel>
-                        <TextBlock Text="{Binding Phase, StringFormat='Phase: {0}'}" FontSize="11" Foreground="#DEC9E8" TextTrimming="CharacterEllipsis" Margin="0,0,0,2" />
-                        <TextBlock Text="{Binding ActivePlayer, StringFormat='Active: {0}'}" FontSize="12" FontWeight="Bold" Foreground="#FFE599" Margin="0,0,0,2" />
-                        <TextBlock Text="{Binding ActionRound, StringFormat='Action Round: {0} / 8'}" FontSize="11" Foreground="#C9B3D6" />
-                    </StackPanel>
-                </Border>
-
-                <Button Content="Skip Event"
-                        Command="{Binding SkipEventCommand}"
-                        IsEnabled="{Binding CanSkipEvent}"
-                        Style="{StaticResource RoyalButtonStyle}"
-                        HorizontalAlignment="Stretch"
-                        Background="#542060"
-                        BorderBrush="#7D3E8C"
-                        Foreground="#FFFFFF"
-                        FontWeight="SemiBold"
-                        Padding="8,7"
-                        Margin="0,0,0,8" />
-
-                <Button Content="End Action Round"
-                        Command="{Binding EndActionRoundCommand}"
-                        IsEnabled="{Binding CanEndActionRound}"
-                        Style="{StaticResource RoyalButtonStyle}"
-                        HorizontalAlignment="Stretch"
-                        Background="#9E2A2B"
-                        BorderBrush="#D9534F"
-                        Foreground="#FFFFFF"
-                        FontWeight="Bold"
-                        Padding="8,10" />
-            </StackPanel>
 
         </Grid>
     </Border>

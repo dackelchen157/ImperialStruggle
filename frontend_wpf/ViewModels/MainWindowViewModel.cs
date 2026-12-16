@@ -30,6 +30,13 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     private UiStateSnapshotDto _snapshot = new();
     private readonly Dictionary<int, List<ActionDto>> _legalSpaceActions = new();
     private readonly Dictionary<int, ActionDto> _legalAdvantageActions = new();
+    private readonly List<Point> _globalDemandSlotCenters = new()
+    {
+        new Point(2391.0, 228.0),
+        new Point(2546.0, 228.0),
+        new Point(2702.0, 228.0)
+    };
+    private const double GlobalDemandTileSize = 120.0;
 
     private string _selectedHumanFaction = "Britain";
     private string _selectedDifficulty = "Normal";
@@ -134,10 +141,10 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(BritainSummary));
         OnPropertyChanged(nameof(FranceSummary));
 
-        // Sample Global Demand Tiles
-        ActiveGlobalDemandTiles.Add(new TileViewModel { Id = "GD_Furs", Name = "Furs", ImageFile = "Assets/Tiles/GD_Furs.png", TileImage = AssetImageLoader.TryLoad("Assets/Tiles/GD_Furs.png") });
-        ActiveGlobalDemandTiles.Add(new TileViewModel { Id = "GD_Sugar", Name = "Sugar", ImageFile = "Assets/Tiles/GD_Sugar.png", TileImage = AssetImageLoader.TryLoad("Assets/Tiles/GD_Sugar.png") });
-        ActiveGlobalDemandTiles.Add(new TileViewModel { Id = "GD_Cotton", Name = "Cotton", ImageFile = "Assets/Tiles/GD_Cotton.png", TileImage = AssetImageLoader.TryLoad("Assets/Tiles/GD_Cotton.png") });
+        // Sample Global Demand Tiles positioned on the 3 BoardCanvas header slots (Global Demand 1/2/3)
+        AddGlobalDemandTile("Furs", 0, "Succession", "GD_Furs", "Assets/Tiles/GD_Furs.png");
+        AddGlobalDemandTile("Sugar", 1, "Succession", "GD_Sugar", "Assets/Tiles/GD_Sugar.png");
+        AddGlobalDemandTile("Cotton", 2, "Succession", "GD_Cotton", "Assets/Tiles/GD_Cotton.png");
 
         // Sample Active Ministries
         ActiveMinistries.Add(new CardViewModel
@@ -316,7 +323,11 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         UpdateTurnInitiativeAndNavyMarkers();
 
         ActionLog.Add("[T2 AR3] Britain: Shifted Scotland (Alliance) (Diplomacy)");
+        ActionLog.Add("[T2 AR3] Britain: Drafted Tile [Diplomacy 3 / Economic 2 + Event]");
+        ActionLog.Add("[T2 AR2] AI (France): Shifted Gibraltar (Military)");
+        ActionLog.Add("[T2 AR2] AI (France): Played Event [Acts of Union]");
         ActionLog.Add("[T2 AR2] AI (France): Drafted Tile [Diplomacy 4 / Economic 2]");
+        ActionLog.Add("[T2 AR1] Britain: Deployed Squadron to Gulf of Maine");
         ActionLog.Add("[T2 AR1] Engine: SetupTurn (Global Demand: Furs • Sugar • Cotton)");
     }
 
@@ -626,7 +637,18 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             });
         }
 
-        // 2. Missing Vassal spaces: Navy Box, 22 Advantage Pentagons, 4 Region Award Boxes
+        // 2. Missing Vassal spaces: Navy Box, 22 Advantage Pentagons, 4 Region Award Boxes, 3 Global Demand Slots
+        var gdSlots = _catalog.Spaces.MissingVassalSpaces
+            .Where(mv => mv.Type == "Global_Demand_Tile_Slot")
+            .OrderBy(mv => mv.Center.X)
+            .Select(mv => new Point(mv.Center.X, mv.Center.Y))
+            .ToList();
+        if (gdSlots.Count > 0)
+        {
+            _globalDemandSlotCenters.Clear();
+            _globalDemandSlotCenters.AddRange(gdSlots);
+        }
+
         int advIndex = 0;
         foreach (var mv in _catalog.Spaces.MissingVassalSpaces)
         {
@@ -906,17 +928,17 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         EconAp = st.EconAp;
         GlobalDemandText = st.GlobalDemand.Count > 0 ? string.Join(" • ", st.GlobalDemand) : "-";
         ActiveGlobalDemandTiles.Clear();
-        foreach (string comm in st.GlobalDemand)
+        for (int gdIdx = 0; gdIdx < st.GlobalDemand.Count; gdIdx++)
         {
+            string comm = st.GlobalDemand[gdIdx];
             var gdMeta = _catalog.Tiles.GlobalDemandTiles.FirstOrDefault(g =>
                 string.Equals(g.Commodity, comm, StringComparison.OrdinalIgnoreCase));
-            ActiveGlobalDemandTiles.Add(new TileViewModel
-            {
-                Id = gdMeta?.Id ?? $"GD_{comm}",
-                Name = comm,
-                ImageFile = gdMeta?.ImageFile ?? string.Empty,
-                TileImage = AssetImageLoader.TryLoad(gdMeta?.ImageFile)
-            });
+            AddGlobalDemandTile(
+                comm,
+                gdIdx,
+                st.Era,
+                gdMeta?.Id ?? $"GD_{comm}",
+                gdMeta?.ImageFile);
         }
         DrawDeckCount = st.DrawDeckOrder.Count;
 
@@ -1121,6 +1143,66 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             SelectableMinistries.Add(CreateMinistryCardVm(mIdx, selectable: true));
 
         RaiseCommandStates();
+    }
+
+    private void AddGlobalDemandTile(string commodity, int slotIdx, string era, string id, string? imageFile)
+    {
+        Point center = slotIdx < _globalDemandSlotCenters.Count
+            ? _globalDemandSlotCenters[slotIdx]
+            : new Point(2391.0 + slotIdx * 155.5, 228.0);
+
+        ActiveGlobalDemandTiles.Add(new TileViewModel
+        {
+            TileIndex = slotIdx,
+            Id = id,
+            Name = commodity,
+            ImageFile = imageFile ?? string.Empty,
+            TileImage = AssetImageLoader.TryLoad(imageFile),
+            Left = center.X - GlobalDemandTileSize / 2.0,
+            Top = center.Y - GlobalDemandTileSize / 2.0,
+            Width = GlobalDemandTileSize,
+            Height = GlobalDemandTileSize,
+            ToolTipText = FormatGlobalDemandToolTip(commodity, slotIdx + 1, era)
+        });
+    }
+
+    private static string FormatGlobalDemandToolTip(string commodity, int slotNumber, string era)
+    {
+        (int vp, int tp, int debt) = (commodity.Trim().ToLowerInvariant(), era.Trim().ToLowerInvariant()) switch
+        {
+            ("furs" or "fur", "succession") => (2, 1, 0),
+            ("furs" or "fur", "empire") => (2, 1, 0),
+            ("furs" or "fur", "revolution") => (1, 0, 0),
+
+            ("spice", "succession") => (1, 0, 1),
+            ("spice", "empire") => (2, 0, 1),
+            ("spice", "revolution") => (3, 0, 1),
+
+            ("fish", "succession") => (2, 0, 1),
+            ("fish", "empire") => (2, 0, 0),
+            ("fish", "revolution") => (2, 0, 0),
+
+            ("tobacco", "succession") => (3, 0, 1),
+            ("tobacco", "empire") => (2, 1, 0),
+            ("tobacco", "revolution") => (1, 1, 0),
+
+            ("sugar", "succession") => (2, 0, 0),
+            ("sugar", "empire") => (3, 1, 0),
+            ("sugar", "revolution") => (3, 0, 0),
+
+            ("cotton", "succession") => (2, 1, 0),
+            ("cotton", "empire") => (2, 1, 0),
+            ("cotton", "revolution") => (3, 0, 0),
+
+            _ => (0, 0, 0)
+        };
+
+        var rewards = new List<string>();
+        if (vp > 0) rewards.Add($"+{vp} VP");
+        if (tp > 0) rewards.Add($"+{tp} TP");
+        if (debt > 0) rewards.Add($"-{debt} Debt");
+        string bonusText = rewards.Count > 0 ? string.Join(", ", rewards) : "Scored during Peace Turn";
+        return $"Global Demand {slotNumber}: {commodity}\n{era} Era Bonus: {bonusText}";
     }
 
     private void UpdateGeneralRecordsTrackMarkers()

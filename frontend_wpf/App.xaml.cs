@@ -54,6 +54,16 @@ public partial class App : Application
             var catalog = StaticGameCatalog.Load(dataDir);
             VerifyAllMappedArtwork(catalog);
 
+            // Verify Blend design-time sample data path (null dataDir -> LoadDesignTimeSampleData)
+            using (var designVm = new MainWindowViewModel(dataDir: null))
+            {
+                if (designVm.ActiveGlobalDemandTiles.Count != 3 ||
+                    designVm.ActiveGlobalDemandTiles.Any(t => !t.HasTileImage || t.Left <= 0 || t.Top <= 0))
+                    throw new Exception("Design-time Global Demand tiles failed to initialize for Blend preview.");
+                if (designVm.ActionLog.Count < 5)
+                    throw new Exception("Design-time ActionLog sample entries missing for RightSidebarView Blend preview.");
+            }
+
             using var vm = new MainWindowViewModel(dataDir);
             vm.SelectedHumanFaction = "Britain";
             vm.SelectedDifficulty = "Easy";
@@ -111,6 +121,8 @@ public partial class App : Application
                 throw new Exception($"Investment tile artwork mismatch: {loadedTileArt}/{vm.AvailableTiles.Count}");
             if (loadedGdArt != vm.ActiveGlobalDemandTiles.Count || loadedGdArt == 0)
                 throw new Exception($"Global Demand tile artwork mismatch: {loadedGdArt}/{vm.ActiveGlobalDemandTiles.Count}");
+            if (vm.ActiveGlobalDemandTiles.Any(t => t.Left <= 0 || t.Top <= 0 || t.Width < 115 || t.Width > 125 || string.IsNullOrWhiteSpace(t.ToolTipText)))
+                throw new Exception("Global Demand board tiles missing expected BoardCanvas coordinates, size (115..125), or bonus tooltip.");
             if (loadedFlagArt == 0)
                 throw new Exception("No board space ControlFlagImage bitmaps loaded.");
             if (loadedAdvArt != 22)

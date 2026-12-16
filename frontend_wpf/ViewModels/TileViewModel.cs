@@ -23,6 +23,13 @@ public sealed class TileViewModel : ViewModelBase
     public bool HasMilUpgradeIcon { get; init; }
     public string ImageFile { get; init; } = string.Empty;
 
+    // Optional BoardCanvas placement & tooltip (used for Global Demand tiles rendered on the map)
+    public double Left { get; init; }
+    public double Top { get; init; }
+    public double Width { get; init; } = 120.0;
+    public double Height { get; init; } = 120.0;
+    public string ToolTipText { get; init; } = string.Empty;
+
     public BitmapImage? TileImage
     {
         get => _tileImage;
