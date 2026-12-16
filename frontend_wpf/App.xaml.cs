@@ -88,7 +88,30 @@ public partial class App : Application
                     Top = -32000
                 };
                 testWindow.Show();
-                Console.WriteLine("[SmokeTest] MainWindow + all 3-pane WPF XAML views instantiated and rendered cleanly!");
+                Console.WriteLine("[SmokeTest] MainWindow + all WPF XAML views (Left/Right Sidebars, Board, Hand Drawer) instantiated and rendered cleanly!");
+
+                // Verify horizontal flyout drawer toggle (Open -> Collapsed -> Open)
+                if (!vm.IsHandDrawerOpen || !vm.IsHandDocked)
+                    throw new Exception("PlayerHandView should start Open and Docked by default.");
+                vm.ToggleHandDrawerCommand.Execute(null);
+                await Task.Delay(260);
+                if (vm.IsHandDrawerOpen)
+                    throw new Exception("ToggleHandDrawerCommand failed to collapse drawer.");
+                vm.ToggleHandDrawerCommand.Execute(null);
+                await Task.Delay(260);
+                if (!vm.IsHandDrawerOpen)
+                    throw new Exception("ToggleHandDrawerCommand failed to reopen drawer.");
+
+                // Verify detachable floating HandPopoutWindow toggle (Pop Out -> Dock)
+                vm.ToggleHandPopoutCommand.Execute(null);
+                await Task.Delay(120);
+                if (!vm.IsHandPoppedOut || vm.IsHandDocked || vm.HandPopoutButtonText != "Dock")
+                    throw new Exception("ToggleHandPopoutCommand failed to pop out HandPopoutWindow.");
+                vm.ToggleHandPopoutCommand.Execute(null);
+                await Task.Delay(120);
+                if (vm.IsHandPoppedOut || !vm.IsHandDocked || !vm.IsHandDrawerOpen || vm.HandPopoutButtonText != "Pop Out")
+                    throw new Exception("ToggleHandPopoutCommand failed to dock HandPopoutWindow back.");
+                Console.WriteLine("[SmokeTest] Verified horizontal flyout drawer toggle and floating HandPopoutWindow Pop Out / Dock lifecycle!");
             }
 
             await vm.StartNewGameAsync(seedOverride: 2026);

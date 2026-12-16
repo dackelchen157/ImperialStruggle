@@ -17,7 +17,6 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
-            <RowDefinition Height="230" />
         </Grid.RowDefinitions>
 
         <!-- Top Tabletop Setup & Status Header -->
@@ -119,23 +118,31 @@
             </Grid>
         </Border>
 
-        <!-- Main Tabletop Body: Left Sidebar + Center Zoomable Board + Right Sidebar -->
-        <Grid Grid.Row="1" Panel.ZIndex="1">
+        <!-- Main Tabletop Body: Full-Height Left Sidebar + Center (Board + Collapsible Bottom Hand Drawer) + Full-Height Right Sidebar -->
+        <Grid Grid.Row="1" Panel.ZIndex="1" ClipToBounds="False">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="350" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="300" />
             </Grid.ColumnDefinitions>
+
             <views:SidebarTrayView Grid.Column="0" Panel.ZIndex="2" />
-            <views:GameBoardView Grid.Column="1" Panel.ZIndex="1" />
+
+            <!-- Center Column: GameBoardView fills full height; PlayerHandView sits as a collapsible bottom flyout drawer -->
+            <Grid Grid.Column="1" Panel.ZIndex="1" ClipToBounds="False">
+                <views:GameBoardView Panel.ZIndex="1" />
+                <views:PlayerHandView VerticalAlignment="Bottom"
+                                      Height="230"
+                                      Panel.ZIndex="50"
+                                      Visibility="{Binding IsHandDocked, Converter={StaticResource BoolToVis}}"
+                                      ClipToBounds="False" />
+            </Grid>
+
             <views:RightSidebarView Grid.Column="2" Panel.ZIndex="2" />
         </Grid>
 
-        <!-- Bottom Pane: Player Hand & Turn Controls (higher ZIndex + unclipped so hovered cards float cleanly over map) -->
-        <views:PlayerHandView Grid.Row="2" Panel.ZIndex="50" ClipToBounds="False" />
-
         <!-- Modal Overlay: Discard / Removed Event Card Pile Viewer -->
-        <Border Grid.RowSpan="3"
+        <Border Grid.RowSpan="2"
                 Visibility="{Binding IsPileModalOpen, Converter={StaticResource BoolToVis}}"
                 Background="#C8160619"
                 Panel.ZIndex="500">

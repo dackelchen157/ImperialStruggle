@@ -68,6 +68,8 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
     private bool _isPileModalOpen;
     private string _pileModalTitle = string.Empty;
+    private bool _isHandDrawerOpen = true;
+    private bool _isHandPoppedOut;
     private BitmapImage? _boardMapImage;
     private BitmapImage? _cardBackImage;
     private BitmapImage? _lastPlayedEventImage;
@@ -94,6 +96,8 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         OpenDiscardPileCommand = new RelayCommand(() => OpenPileModal("Event Discard Pile", DiscardPileCards));
         OpenRemovedPileCommand = new RelayCommand(() => OpenPileModal("Removed From Game", RemovedPileCards));
         ClosePileModalCommand = new RelayCommand(() => IsPileModalOpen = false);
+        ToggleHandDrawerCommand = new RelayCommand(() => IsHandDrawerOpen = !IsHandDrawerOpen);
+        ToggleHandPopoutCommand = new RelayCommand(() => IsHandPoppedOut = !IsHandPoppedOut);
 
         BoardMapImage = AssetImageLoader.TryLoad("Assets/board_map.png");
 
@@ -484,6 +488,37 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     public bool IsPileModalOpen { get => _isPileModalOpen; set => SetProperty(ref _isPileModalOpen, value); }
     public string PileModalTitle { get => _pileModalTitle; private set => SetProperty(ref _pileModalTitle, value); }
 
+    public bool IsHandDrawerOpen
+    {
+        get => _isHandDrawerOpen;
+        set
+        {
+            if (SetProperty(ref _isHandDrawerOpen, value))
+                OnPropertyChanged(nameof(HandDrawerToggleToolTip));
+        }
+    }
+
+    public bool IsHandPoppedOut
+    {
+        get => _isHandPoppedOut;
+        set
+        {
+            if (SetProperty(ref _isHandPoppedOut, value))
+            {
+                if (!value)
+                    IsHandDrawerOpen = true;
+                OnPropertyChanged(nameof(IsHandDocked));
+                OnPropertyChanged(nameof(HandPopoutButtonText));
+                OnPropertyChanged(nameof(HandPopoutToolTip));
+            }
+        }
+    }
+
+    public bool IsHandDocked => !_isHandPoppedOut;
+    public string HandDrawerToggleToolTip => _isHandDrawerOpen ? "Collapse Event Hand drawer to the left" : "Expand Event Hand drawer";
+    public string HandPopoutButtonText => _isHandPoppedOut ? "Dock" : "Pop Out";
+    public string HandPopoutToolTip => _isHandPoppedOut ? "Dock Event Hand back into the main window" : "Pop Event Hand out into a floating window";
+
     public BitmapImage? BoardMapImage
     {
         get => _boardMapImage;
@@ -536,6 +571,8 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     public RelayCommand OpenDiscardPileCommand { get; }
     public RelayCommand OpenRemovedPileCommand { get; }
     public RelayCommand ClosePileModalCommand { get; }
+    public RelayCommand ToggleHandDrawerCommand { get; }
+    public RelayCommand ToggleHandPopoutCommand { get; }
 
     public bool CanEndActionRound => !_isAiThinking && HasLegalAction("EndActionRound");
     public bool CanSkipEvent => !_isAiThinking && HasLegalAction("SkipEvent");

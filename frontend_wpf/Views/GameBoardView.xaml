@@ -337,10 +337,10 @@
             <Button Content="India" Style="{StaticResource CamBtnStyle}" Click="OnFocusIndia" />
         </StackPanel>
 
-        <!-- Camera Hint Pill -->
+        <!-- Camera Hint Pill (top-left so bottom collapsible PlayerHandView never covers it) -->
         <Border HorizontalAlignment="Left"
-                VerticalAlignment="Bottom"
-                Margin="10"
+                VerticalAlignment="Top"
+                Margin="12"
                 Padding="8,4"
                 CornerRadius="4"
                 Background="#CC401449"

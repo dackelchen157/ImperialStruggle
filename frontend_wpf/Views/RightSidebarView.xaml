@@ -92,24 +92,19 @@
                             </DockPanel>
                         </StackPanel>
                     </Border>
-
                     <Button Content="Skip Event"
                             Command="{Binding SkipEventCommand}"
                             IsEnabled="{Binding CanSkipEvent}"
                             Style="{StaticResource RoyalButtonStyle}"
-                            HorizontalAlignment="Stretch"
                             Background="#542060"
                             BorderBrush="#7D3E8C"
                             Foreground="#FFFFFF"
                             FontWeight="SemiBold"
-                            Padding="10,8"
-                            Margin="0,0,0,8" />
-
+                            Padding="10,8" />
                     <Button Content="End Action Round"
                             Command="{Binding EndActionRoundCommand}"
                             IsEnabled="{Binding CanEndActionRound}"
                             Style="{StaticResource RoyalButtonStyle}"
-                            HorizontalAlignment="Stretch"
                             Background="#9E2A2B"
                             BorderBrush="#D9534F"
                             Foreground="#FFFFFF"
