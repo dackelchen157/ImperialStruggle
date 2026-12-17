@@ -2,6 +2,7 @@ using System;
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using ImperialStruggle.WPF.ViewModels;
@@ -9,12 +10,18 @@ using ImperialStruggle.WPF.ViewModels;
 namespace ImperialStruggle.WPF.Views;
 
 /// <summary>
-/// Event Hand tray supporting both a docked horizontal collapsible flyout drawer (retracting
-/// cleanly toward the Left Sidebar behind a 20px vector-triangle toggle strip) and a detached
-/// floating window (<see cref="HandPopoutWindow"/>) when <see cref="IsInPopoutWindow"/> is true.
+/// Event Hand view supporting two modes:
+/// 1. Docked horizontal collapsible flyout drawer (<see cref="IsInPopoutWindow"/> = false), retracting
+///    cleanly toward the Left Sidebar behind a 20px vector-triangle toggle strip with 1.75x upward hover-lift.
+/// 2. Detached responsive card viewer (<see cref="IsInPopoutWindow"/> = true), centered in a proportional
+///    <see cref="Viewbox"/> with smooth mouse-wheel zoom (0.6x–2.5x) inside a <see cref="ScrollViewer"/>
+///    and click/double-click reset to 1.0x.
 /// </summary>
 public partial class PlayerHandView : UserControl
 {
+    public const double MinPopoutZoom = 0.60;
+    public const double MaxPopoutZoom = 2.50;
+
     public static readonly DependencyProperty IsInPopoutWindowProperty =
         DependencyProperty.Register(
             nameof(IsInPopoutWindow),
@@ -29,6 +36,9 @@ public partial class PlayerHandView : UserControl
     }
 
     private MainWindowViewModel? _boundViewModel;
+    private double _popoutZoom = 1.0;
+
+    public double PopoutZoom => _popoutZoom;
 
     public PlayerHandView()
     {
@@ -70,20 +80,106 @@ public partial class PlayerHandView : UserControl
         }
     }
 
+    public void SetPopoutZoom(double targetZoom)
+    {
+        double clamped = Math.Clamp(targetZoom, MinPopoutZoom, MaxPopoutZoom);
+        if (Math.Abs(clamped - 1.0) < 0.03)
+            clamped = 1.0;
+
+        double oldZoom = _popoutZoom;
+        if (Math.Abs(clamped - oldZoom) < 1e-4)
+            return;
+
+        // Preserve relative scroll viewport center while zooming
+        double centerXFrac = PopoutScrollViewer.ExtentWidth > 0
+            ? (PopoutScrollViewer.HorizontalOffset + PopoutScrollViewer.ViewportWidth / 2.0) / PopoutScrollViewer.ExtentWidth
+            : 0.5;
+        double centerYFrac = PopoutScrollViewer.ExtentHeight > 0
+            ? (PopoutScrollViewer.VerticalOffset + PopoutScrollViewer.ViewportHeight / 2.0) / PopoutScrollViewer.ExtentHeight
+            : 0.5;
+
+        _popoutZoom = clamped;
+        PopoutZoomTransform.ScaleX = clamped;
+        PopoutZoomTransform.ScaleY = clamped;
+        ZoomBadgeText.Text = $"{Math.Round(clamped * 100)}%";
+
+        PopoutScrollViewer.UpdateLayout();
+        if (PopoutScrollViewer.ScrollableWidth > 0)
+        {
+            double targetH = centerXFrac * PopoutScrollViewer.ExtentWidth - PopoutScrollViewer.ViewportWidth / 2.0;
+            PopoutScrollViewer.ScrollToHorizontalOffset(Math.Clamp(targetH, 0, PopoutScrollViewer.ScrollableWidth));
+        }
+        if (PopoutScrollViewer.ScrollableHeight > 0)
+        {
+            double targetV = centerYFrac * PopoutScrollViewer.ExtentHeight - PopoutScrollViewer.ViewportHeight / 2.0;
+            PopoutScrollViewer.ScrollToVerticalOffset(Math.Clamp(targetV, 0, PopoutScrollViewer.ScrollableHeight));
+        }
+    }
+
+    public void ResetPopoutZoom()
+    {
+        _popoutZoom = 1.0;
+        PopoutZoomTransform.ScaleX = 1.0;
+        PopoutZoomTransform.ScaleY = 1.0;
+        ZoomBadgeText.Text = "100%";
+        PopoutScrollViewer.ScrollToHorizontalOffset(0);
+        PopoutScrollViewer.ScrollToVerticalOffset(0);
+    }
+
+    private void OnPopoutPreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (!IsInPopoutWindow)
+            return;
+
+        double factor = e.Delta > 0 ? 1.12 : 1.0 / 1.12;
+        SetPopoutZoom(_popoutZoom * factor);
+        e.Handled = true;
+    }
+
+    private void OnPopoutMouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (!IsInPopoutWindow)
+            return;
+
+        // Ignore double-clicks on Playable Action buttons inside cards
+        if (e.OriginalSource is DependencyObject src && FindAncestor<Button>(src) is not null)
+            return;
+
+        ResetPopoutZoom();
+        e.Handled = true;
+    }
+
+    private void OnResetZoomClick(object sender, RoutedEventArgs e)
+    {
+        ResetPopoutZoom();
+    }
+
+    private static T? FindAncestor<T>(DependencyObject? current) where T : DependencyObject
+    {
+        while (current is not null)
+        {
+            if (current is T match)
+                return match;
+            current = VisualTreeHelper.GetParent(current);
+        }
+        return null;
+    }
+
     private void ApplyDrawerState(bool animate)
     {
         if (IsInPopoutWindow)
         {
+            DockedDrawerRoot.Visibility = Visibility.Collapsed;
+            PopoutViewerRoot.Visibility = Visibility.Visible;
             ToggleStripButton.Visibility = Visibility.Collapsed;
-            DrawerContentHost.Visibility = Visibility.Visible;
-            DrawerContentHost.Opacity = 1.0;
-            DrawerSlideTransform.BeginAnimation(TranslateTransform.XProperty, null);
-            DrawerSlideTransform.X = 0;
             DrawerClipContainer.Clip = null;
             return;
         }
 
+        PopoutViewerRoot.Visibility = Visibility.Collapsed;
+        DockedDrawerRoot.Visibility = Visibility.Visible;
         ToggleStripButton.Visibility = Visibility.Visible;
+
         bool isOpen = _boundViewModel?.IsHandDrawerOpen ?? true;
 
         // Design mode or initial layout: snap cleanly without animation

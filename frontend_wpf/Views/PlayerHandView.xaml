@@ -43,7 +43,7 @@
             </Setter>
         </Style>
 
-        <!-- Compact Pop Out / Dock Header Button -->
+        <!-- Compact Pop Out / Dock / Zoom Reset Pill Button -->
         <Style x:Key="PopoutToggleBtnStyle" TargetType="Button" BasedOn="{StaticResource RoyalButtonStyle}">
             <Setter Property="Background" Value="#290E2D" />
             <Setter Property="BorderBrush" Value="#8A4899" />
@@ -76,7 +76,7 @@
             </Setter>
         </Style>
 
-        <!-- Event Card with smooth hover enlargement floating cleanly above the bottom tray -->
+        <!-- Event Card Frame: 1.75x hover fly-up active ONLY when docked; clean gold glow highlight when popped out -->
         <Style x:Key="EventCardFrameStyle" TargetType="Border">
             <Setter Property="Width" Value="138" />
             <Setter Property="Height" Value="192" />
@@ -89,19 +89,46 @@
             <Setter Property="RenderTransformOrigin" Value="0.5,1" />
             <Setter Property="Panel.ZIndex" Value="1" />
             <Style.Triggers>
-                <!-- Anchor the leftmost card at bottom-left (0,1) so hover scaling expands upward & rightward without left-edge cropping -->
-                <DataTrigger Binding="{Binding IsFirstInHand}" Value="True">
-                    <Setter Property="RenderTransformOrigin" Value="0,1" />
+                <!-- Balanced symmetric margins in Pop-Out Viewbox mode so cards center cleanly -->
+                <DataTrigger Binding="{Binding IsInPopoutWindow, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="True">
+                    <Setter Property="Margin" Value="7,6" />
                 </DataTrigger>
+                <!-- Anchor the leftmost card at bottom-left (0,1) in Docked mode so hover scaling expands upward & rightward -->
+                <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                        <Condition Binding="{Binding IsFirstInHand}" Value="True" />
+                        <Condition Binding="{Binding IsInPopoutWindow, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="False" />
+                    </MultiDataTrigger.Conditions>
+                    <Setter Property="RenderTransformOrigin" Value="0,1" />
+                </MultiDataTrigger>
                 <DataTrigger Binding="{Binding IsPlayable}" Value="True">
                     <Setter Property="BorderBrush" Value="#FFD700" />
                     <Setter Property="BorderThickness" Value="2.5" />
                     <Setter Property="Background" Value="#3B1A3F" />
                 </DataTrigger>
+
+                <!-- Always highlight hovered card with a crisp gold border & subtle gold glow -->
                 <Trigger Property="IsMouseOver" Value="True">
                     <Setter Property="Panel.ZIndex" Value="100" />
                     <Setter Property="BorderBrush" Value="#FFD700" />
-                    <Trigger.EnterActions>
+                    <Setter Property="Effect">
+                        <Setter.Value>
+                            <DropShadowEffect Color="#FFD700"
+                                              BlurRadius="14"
+                                              ShadowDepth="0"
+                                              Opacity="0.72" />
+                        </Setter.Value>
+                    </Setter>
+                </Trigger>
+
+                <!-- 1.75x upward hover-lift ONLY when docked (disabled when IsHandPoppedOut == true or IsInPopoutWindow == true) -->
+                <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                        <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True" />
+                        <Condition Binding="{Binding IsInPopoutWindow, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="False" />
+                        <Condition Binding="{Binding DataContext.IsHandPoppedOut, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="False" />
+                    </MultiDataTrigger.Conditions>
+                    <MultiDataTrigger.EnterActions>
                         <BeginStoryboard>
                             <Storyboard>
                                 <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[0].(ScaleTransform.ScaleX)"
@@ -112,8 +139,8 @@
                                                  To="-10" Duration="0:0:0.15" />
                             </Storyboard>
                         </BeginStoryboard>
-                    </Trigger.EnterActions>
-                    <Trigger.ExitActions>
+                    </MultiDataTrigger.EnterActions>
+                    <MultiDataTrigger.ExitActions>
                         <BeginStoryboard>
                             <Storyboard>
                                 <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[0].(ScaleTransform.ScaleX)"
@@ -124,209 +151,325 @@
                                                  To="0" Duration="0:0:0.15" />
                             </Storyboard>
                         </BeginStoryboard>
-                    </Trigger.ExitActions>
-                </Trigger>
+                    </MultiDataTrigger.ExitActions>
+                </MultiDataTrigger>
             </Style.Triggers>
         </Style>
-    </UserControl.Resources>
 
-    <!-- Transparent root Grid so collapsed space passes mouse input directly through to GameBoardView -->
-    <Grid ClipToBounds="False">
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="Auto" />
-            <ColumnDefinition Width="*" />
-        </Grid.ColumnDefinitions>
-
-        <!-- Left-Edge Vertical Toggle Strip (◀ when open, flips to ▶ when collapsed) -->
-        <Button x:Name="ToggleStripButton"
-                Grid.Column="0"
-                Panel.ZIndex="60"
-                Style="{StaticResource DrawerToggleStripStyle}"
-                Command="{Binding ToggleHandDrawerCommand}"
-                ToolTip="{Binding HandDrawerToggleToolTip}">
-            <Polygon x:Name="ToggleTriangle"
-                     Points="9,0 0,7 9,14"
-                     Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                     Stretch="None"
-                     HorizontalAlignment="Center"
-                     VerticalAlignment="Center"
-                     RenderTransformOrigin="0.5,0.5">
-                <Polygon.RenderTransform>
-                    <RotateTransform x:Name="ToggleTriangleRotate" Angle="0" />
-                </Polygon.RenderTransform>
-            </Polygon>
-        </Button>
-
-        <!-- Collapsible Horizontal Flyout Container (clips left edge only during slide animation; unclipped upward when open) -->
-        <Grid x:Name="DrawerClipContainer"
-              Grid.Column="1"
-              Panel.ZIndex="50"
-              ClipToBounds="False">
-
-            <Border x:Name="DrawerContentHost"
-                    Background="#401449"
-                    BorderBrush="#6B3178"
-                    BorderThickness="0,1.5,0,0"
-                    Padding="10,5"
-                    ClipToBounds="False">
+        <!-- Shared Event Card DataTemplate used by both Docked Drawer and Pop-Out Responsive Viewer -->
+        <DataTemplate x:Key="EventCardTemplate" DataType="{x:Type vm:CardViewModel}">
+            <Border Style="{StaticResource EventCardFrameStyle}"
+                    ToolTip="{Binding RulesText}">
                 <Border.RenderTransform>
-                    <TranslateTransform x:Name="DrawerSlideTransform" X="0" />
+                    <TransformGroup>
+                        <ScaleTransform ScaleX="1" ScaleY="1" />
+                        <TranslateTransform Y="0" />
+                    </TransformGroup>
                 </Border.RenderTransform>
-
-                <Grid ClipToBounds="False">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-
-                    <!-- Column 0: Wide Human Player Event Hand (unclipped so hovered cards float upward over map) -->
-                    <DockPanel Grid.Column="0" Margin="6,0,12,0" ClipToBounds="False">
-                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,2">
-                            <Button DockPanel.Dock="Right"
-                                    Style="{StaticResource PopoutToggleBtnStyle}"
-                                    Command="{Binding ToggleHandPopoutCommand}"
-                                    ToolTip="{Binding HandPopoutToolTip}">
-                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <TextBlock Text="⧉" FontSize="11" Foreground="#E6C97F" Margin="0,0,5,0" />
-                                    <TextBlock Text="{Binding HandPopoutButtonText}" />
-                                </StackPanel>
-                            </Button>
-                            <TextBlock Text="YOUR EVENT HAND (HOVER CARD TO ENLARGE)"
-                                       FontSize="11"
-                                       FontWeight="Bold"
-                                       Foreground="#E6C97F"
-                                       VerticalAlignment="Center" />
-                        </DockPanel>
-
-                        <ItemsControl x:Name="HandCardsControl"
-                                      ItemsSource="{Binding PlayerHand}"
-                                      ClipToBounds="False">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom" ClipToBounds="False" />
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemContainerStyle>
-                                <Style TargetType="ContentPresenter">
-                                    <Setter Property="Panel.ZIndex" Value="1" />
-                                    <Setter Property="ClipToBounds" Value="False" />
-                                    <Style.Triggers>
-                                        <Trigger Property="IsMouseOver" Value="True">
-                                            <Setter Property="Panel.ZIndex" Value="100" />
-                                        </Trigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </ItemsControl.ItemContainerStyle>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate DataType="{x:Type vm:CardViewModel}">
-                                    <Border Style="{StaticResource EventCardFrameStyle}"
-                                            ToolTip="{Binding RulesText}">
-                                        <Border.RenderTransform>
-                                            <TransformGroup>
-                                                <ScaleTransform ScaleX="1" ScaleY="1" />
-                                                <TranslateTransform Y="0" />
-                                            </TransformGroup>
-                                        </Border.RenderTransform>
-                                        <Grid>
-                                            <!-- Real Event Card Artwork -->
-                                            <Border Visibility="{Binding HasCardImage, Converter={StaticResource BoolToVis}}"
-                                                    CornerRadius="5"
-                                                    ClipToBounds="True">
-                                                <Image Source="{Binding CardImage}"
-                                                       Stretch="Uniform"
-                                                       RenderOptions.BitmapScalingMode="HighQuality" />
-                                            </Border>
-
-                                            <!-- Graceful Text Fallback (when artwork file is missing) -->
-                                            <DockPanel Visibility="{Binding ShowFallbackText, Converter={StaticResource BoolToVis}}" Margin="6">
-                                                <StackPanel DockPanel.Dock="Top">
-                                                    <DockPanel Margin="0,0,0,2">
-                                                        <TextBlock Text="{Binding Era}" DockPanel.Dock="Right" FontSize="9.5" Foreground="#C9B3E6" />
-                                                        <TextBlock Text="{Binding Id}" FontSize="9.5" Foreground="#C8B288" />
-                                                    </DockPanel>
-                                                    <TextBlock Text="{Binding Title}"
-                                                               FontWeight="Bold"
-                                                               FontSize="11.5"
-                                                               Foreground="#FFF3D9"
-                                                               TextTrimming="CharacterEllipsis"
-                                                               Margin="0,0,0,2" />
-                                                    <StackPanel Orientation="Horizontal">
-                                                        <TextBlock Visibility="{Binding HasTileIcon, Converter={StaticResource BoolToVis}}"
-                                                                   Text="{Binding TileMatchIcon, StringFormat='[{0}]'}"
-                                                                   FontSize="9.5"
-                                                                   FontWeight="SemiBold"
-                                                                   Foreground="#FFD77A"
-                                                                   Margin="0,0,4,0" />
-                                                        <TextBlock Visibility="{Binding HasBonus, Converter={StaticResource BoolToVis}}"
-                                                                   Text="{Binding BonusCondition, StringFormat='Bonus: {0}'}"
-                                                                   FontSize="9"
-                                                                   Foreground="#9CE6B0"
-                                                                   TextTrimming="CharacterEllipsis" />
-                                                    </StackPanel>
-                                                </StackPanel>
-                                                <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,4,0,0">
-                                                    <TextBlock Text="{Binding RulesText}"
-                                                               TextWrapping="Wrap"
-                                                               FontSize="9.5"
-                                                               Foreground="#ECE2F2" />
-                                                </ScrollViewer>
-                                            </DockPanel>
-
-                                            <!-- Playable Action Overlay Button -->
-                                            <Button Visibility="{Binding IsPlayable, Converter={StaticResource BoolToVis}}"
-                                                    Content="{Binding PlayBadgeText}"
-                                                    Command="{Binding PlayCommand}"
-                                                    Style="{StaticResource RoyalButtonStyle}"
-                                                    VerticalAlignment="Bottom"
-                                                    HorizontalAlignment="Stretch"
-                                                    Background="#E68C6D1F"
-                                                    BorderBrush="#FFD700"
-                                                    Foreground="#FFFFFF"
-                                                    FontSize="10.5"
-                                                    FontWeight="Bold"
-                                                    Padding="4,3"
-                                                    Margin="4,0,4,4" />
-                                        </Grid>
-                                    </Border>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </DockPanel>
-
-                    <!-- Column 1: Compact AI Hidden Hand Indicator -->
-                    <Border Grid.Column="1"
-                            Background="#290E2D"
-                            BorderBrush="#6B3178"
-                            BorderThickness="1"
-                            CornerRadius="6"
-                            Padding="10,8"
-                            Margin="0,0,4,0"
-                            VerticalAlignment="Center">
-                        <StackPanel HorizontalAlignment="Center">
-                            <TextBlock Text="AI HIDDEN HAND"
-                                       FontSize="9.5"
-                                       FontWeight="Bold"
-                                       Foreground="#E6C97F"
-                                       HorizontalAlignment="Center"
-                                       Margin="0,0,0,5" />
-                            <Image Source="{Binding CardBackImage}"
-                                   Visibility="{Binding HasCardBackImage, Converter={StaticResource BoolToVis}}"
-                                   Width="42"
-                                   Height="60"
-                                   Stretch="Uniform"
-                                   HorizontalAlignment="Center"
-                                   Margin="0,0,0,5"
-                                   RenderOptions.BitmapScalingMode="HighQuality" />
-                            <TextBlock Text="{Binding OpponentHandCount, StringFormat='{}{0} cards'}"
-                                       FontSize="11.5"
-                                       FontWeight="Bold"
-                                       Foreground="#FFD4A3"
-                                       HorizontalAlignment="Center" />
-                        </StackPanel>
+                <Grid>
+                    <!-- Real Event Card Artwork -->
+                    <Border Visibility="{Binding HasCardImage, Converter={StaticResource BoolToVis}}"
+                            CornerRadius="5"
+                            ClipToBounds="True">
+                        <Image Source="{Binding CardImage}"
+                               Stretch="Uniform"
+                               RenderOptions.BitmapScalingMode="HighQuality" />
                     </Border>
 
+                    <!-- Graceful Text Fallback (when artwork file is missing) -->
+                    <DockPanel Visibility="{Binding ShowFallbackText, Converter={StaticResource BoolToVis}}" Margin="6">
+                        <StackPanel DockPanel.Dock="Top">
+                            <DockPanel Margin="0,0,0,2">
+                                <TextBlock Text="{Binding Era}" DockPanel.Dock="Right" FontSize="9.5" Foreground="#C9B3E6" />
+                                <TextBlock Text="{Binding Id}" FontSize="9.5" Foreground="#C8B288" />
+                            </DockPanel>
+                            <TextBlock Text="{Binding Title}"
+                                       FontWeight="Bold"
+                                       FontSize="11.5"
+                                       Foreground="#FFF3D9"
+                                       TextTrimming="CharacterEllipsis"
+                                       Margin="0,0,0,2" />
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Visibility="{Binding HasTileIcon, Converter={StaticResource BoolToVis}}"
+                                           Text="{Binding TileMatchIcon, StringFormat='[{0}]'}"
+                                           FontSize="9.5"
+                                           FontWeight="SemiBold"
+                                           Foreground="#FFD77A"
+                                           Margin="0,0,4,0" />
+                                <TextBlock Visibility="{Binding HasBonus, Converter={StaticResource BoolToVis}}"
+                                           Text="{Binding BonusCondition, StringFormat='Bonus: {0}'}"
+                                           FontSize="9"
+                                           Foreground="#9CE6B0"
+                                           TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </StackPanel>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,4,0,0">
+                            <TextBlock Text="{Binding RulesText}"
+                                       TextWrapping="Wrap"
+                                       FontSize="9.5"
+                                       Foreground="#ECE2F2" />
+                        </ScrollViewer>
+                    </DockPanel>
+
+                    <!-- Playable Action Overlay Button -->
+                    <Button Visibility="{Binding IsPlayable, Converter={StaticResource BoolToVis}}"
+                            Content="{Binding PlayBadgeText}"
+                            Command="{Binding PlayCommand}"
+                            Style="{StaticResource RoyalButtonStyle}"
+                            VerticalAlignment="Bottom"
+                            HorizontalAlignment="Stretch"
+                            Background="#E68C6D1F"
+                            BorderBrush="#FFD700"
+                            Foreground="#FFFFFF"
+                            FontSize="10.5"
+                            FontWeight="Bold"
+                            Padding="4,3"
+                            Margin="4,0,4,4" />
                 </Grid>
             </Border>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Grid ClipToBounds="False">
+
+        <!-- ====================================================================== -->
+        <!-- MODE 1: DOCKED HORIZONTAL COLLAPSIBLE FLYOUT DRAWER (MainWindow)       -->
+        <!-- Transparent root so retracted area passes clicks straight to the board -->
+        <!-- ====================================================================== -->
+        <Grid x:Name="DockedDrawerRoot" ClipToBounds="False">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Left-Edge Vertical Toggle Strip (◀ when open, flips to ▶ when collapsed) -->
+            <Button x:Name="ToggleStripButton"
+                    Grid.Column="0"
+                    Panel.ZIndex="60"
+                    Style="{StaticResource DrawerToggleStripStyle}"
+                    Command="{Binding ToggleHandDrawerCommand}"
+                    ToolTip="{Binding HandDrawerToggleToolTip}">
+                <Polygon x:Name="ToggleTriangle"
+                         Points="9,0 0,7 9,14"
+                         Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                         Stretch="None"
+                         HorizontalAlignment="Center"
+                         VerticalAlignment="Center"
+                         RenderTransformOrigin="0.5,0.5">
+                    <Polygon.RenderTransform>
+                        <RotateTransform x:Name="ToggleTriangleRotate" Angle="0" />
+                    </Polygon.RenderTransform>
+                </Polygon>
+            </Button>
+
+            <!-- Collapsible Horizontal Flyout Container (left-clipped only during slide; unclipped upward when open) -->
+            <Grid x:Name="DrawerClipContainer"
+                  Grid.Column="1"
+                  Panel.ZIndex="50"
+                  ClipToBounds="False">
+
+                <Border x:Name="DrawerContentHost"
+                        Background="#401449"
+                        BorderBrush="#6B3178"
+                        BorderThickness="0,1.5,0,0"
+                        Padding="10,5"
+                        ClipToBounds="False">
+                    <Border.RenderTransform>
+                        <TranslateTransform x:Name="DrawerSlideTransform" X="0" />
+                    </Border.RenderTransform>
+
+                    <Grid ClipToBounds="False">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Column 0: Wide Human Player Event Hand -->
+                        <DockPanel Grid.Column="0" Margin="6,0,12,0" ClipToBounds="False">
+                            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,2">
+                                <Button DockPanel.Dock="Right"
+                                        Style="{StaticResource PopoutToggleBtnStyle}"
+                                        Command="{Binding ToggleHandPopoutCommand}"
+                                        ToolTip="Pop Event Hand out into a floating window">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="⧉" FontSize="11" Foreground="#E6C97F" Margin="0,0,5,0" />
+                                        <TextBlock Text="Pop Out" />
+                                    </StackPanel>
+                                </Button>
+                                <TextBlock Text="YOUR EVENT HAND (HOVER CARD TO ENLARGE)"
+                                           FontSize="11"
+                                           FontWeight="Bold"
+                                           Foreground="#E6C97F"
+                                           VerticalAlignment="Center" />
+                            </DockPanel>
+
+                            <ItemsControl x:Name="HandCardsControl"
+                                          ItemsSource="{Binding PlayerHand}"
+                                          ItemTemplate="{StaticResource EventCardTemplate}"
+                                          ClipToBounds="False">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom" ClipToBounds="False" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemContainerStyle>
+                                    <Style TargetType="ContentPresenter">
+                                        <Setter Property="Panel.ZIndex" Value="1" />
+                                        <Setter Property="ClipToBounds" Value="False" />
+                                        <Style.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter Property="Panel.ZIndex" Value="100" />
+                                            </Trigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </ItemsControl.ItemContainerStyle>
+                            </ItemsControl>
+                        </DockPanel>
+
+                        <!-- Column 1: Compact AI Hidden Hand Indicator -->
+                        <Border Grid.Column="1"
+                                Background="#290E2D"
+                                BorderBrush="#6B3178"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Padding="10,8"
+                                Margin="0,0,4,0"
+                                VerticalAlignment="Center">
+                            <StackPanel HorizontalAlignment="Center">
+                                <TextBlock Text="AI HIDDEN HAND"
+                                           FontSize="9.5"
+                                           FontWeight="Bold"
+                                           Foreground="#E6C97F"
+                                           HorizontalAlignment="Center"
+                                           Margin="0,0,0,5" />
+                                <Image Source="{Binding CardBackImage}"
+                                       Visibility="{Binding HasCardBackImage, Converter={StaticResource BoolToVis}}"
+                                       Width="42"
+                                       Height="60"
+                                       Stretch="Uniform"
+                                       HorizontalAlignment="Center"
+                                       Margin="0,0,0,5"
+                                       RenderOptions.BitmapScalingMode="HighQuality" />
+                                <TextBlock Text="{Binding OpponentHandCount, StringFormat='{}{0} cards'}"
+                                           FontSize="11.5"
+                                           FontWeight="Bold"
+                                           Foreground="#FFD4A3"
+                                           HorizontalAlignment="Center" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </Border>
+            </Grid>
         </Grid>
+
+        <!-- ====================================================================== -->
+        <!-- MODE 2: DETACHED RESPONSIVE CARD VIEWER (HandPopoutWindow)             -->
+        <!-- Centered Viewbox auto-scaling on resize + Mouse-wheel zoom (0.6x-2.5x) -->
+        <!-- ====================================================================== -->
+        <DockPanel x:Name="PopoutViewerRoot"
+                   Visibility="Collapsed"
+                   Background="#290E2D"
+                   LastChildFill="True">
+
+            <!-- Pop-Out Toolbar: Title + AI Hidden Hand Pill + Zoom Reset Badge + Dock Button -->
+            <Border DockPanel.Dock="Top"
+                    Background="#36113E"
+                    BorderBrush="#6B3178"
+                    BorderThickness="0,0,0,1"
+                    Padding="12,6">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <!-- Compact AI Hidden Hand Pill -->
+                        <Border Background="#290E2D"
+                                BorderBrush="#6B3178"
+                                BorderThickness="1"
+                                CornerRadius="4"
+                                Padding="8,2"
+                                Margin="0,0,8,0"
+                                VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Image Source="{Binding CardBackImage}"
+                                       Visibility="{Binding HasCardBackImage, Converter={StaticResource BoolToVis}}"
+                                       Width="13"
+                                       Height="18"
+                                       Stretch="Uniform"
+                                       Margin="0,0,5,0"
+                                       RenderOptions.BitmapScalingMode="HighQuality" />
+                                <TextBlock Text="{Binding OpponentHandCount, StringFormat='AI Hand: {0}'}"
+                                           FontSize="10.5"
+                                           FontWeight="SemiBold"
+                                           Foreground="#FFD4A3"
+                                           VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Live Zoom Badge (click or double-click background to reset to 100%) -->
+                        <Button x:Name="ZoomResetButton"
+                                Style="{StaticResource PopoutToggleBtnStyle}"
+                                Click="OnResetZoomClick"
+                                Margin="0,0,8,0"
+                                ToolTip="Mouse wheel to zoom (60%–250%) — Click or double-click viewer to reset 100%">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="Zoom:" FontSize="10" Foreground="#C9B3D6" Margin="0,0,4,0" />
+                                <TextBlock x:Name="ZoomBadgeText" Text="100%" Foreground="#FFE599" FontWeight="Bold" />
+                            </StackPanel>
+                        </Button>
+
+                        <!-- Dock Toggle Button -->
+                        <Button Style="{StaticResource PopoutToggleBtnStyle}"
+                                Command="{Binding ToggleHandPopoutCommand}"
+                                ToolTip="Dock Event Hand back into the main window">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="↙" FontSize="11" Foreground="#E6C97F" Margin="0,0,5,0" />
+                                <TextBlock Text="Dock" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+
+                    <TextBlock Text="YOUR EVENT HAND  •  WHEEL TO ZOOM  •  DOUBLE-CLICK TO RESET"
+                               FontSize="10.5"
+                               FontWeight="Bold"
+                               Foreground="#E6C97F"
+                               VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis" />
+                </DockPanel>
+            </Border>
+
+            <!-- Scrollable & Mouse-Wheel Zoomable Auto-Scaling Centered Card Stage -->
+            <ScrollViewer x:Name="PopoutScrollViewer"
+                          HorizontalScrollBarVisibility="Auto"
+                          VerticalScrollBarVisibility="Auto"
+                          Background="#290E2D"
+                          PreviewMouseWheel="OnPopoutPreviewMouseWheel"
+                          MouseDoubleClick="OnPopoutMouseDoubleClick">
+                <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <Grid.LayoutTransform>
+                        <ScaleTransform x:Name="PopoutZoomTransform" ScaleX="1.0" ScaleY="1.0" />
+                    </Grid.LayoutTransform>
+
+                    <Viewbox Stretch="Uniform"
+                             Width="{Binding ViewportWidth, ElementName=PopoutScrollViewer}"
+                             Height="{Binding ViewportHeight, ElementName=PopoutScrollViewer}"
+                             HorizontalAlignment="Center"
+                             VerticalAlignment="Center">
+                        <ItemsControl x:Name="PopoutHandCardsControl"
+                                      ItemsSource="{Binding PlayerHand}"
+                                      ItemTemplate="{StaticResource EventCardTemplate}"
+                                      HorizontalAlignment="Center"
+                                      VerticalAlignment="Center"
+                                      Margin="18,14">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Orientation="Horizontal"
+                                                HorizontalAlignment="Center"
+                                                VerticalAlignment="Center" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                        </ItemsControl>
+                    </Viewbox>
+                </Grid>
+            </ScrollViewer>
+        </DockPanel>
+
     </Grid>
 </UserControl>

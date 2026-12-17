@@ -102,16 +102,29 @@ public partial class App : Application
                 if (!vm.IsHandDrawerOpen)
                     throw new Exception("ToggleHandDrawerCommand failed to reopen drawer.");
 
-                // Verify detachable floating HandPopoutWindow toggle (Pop Out -> Dock)
+                // Verify detachable floating HandPopoutWindow toggle (Pop Out -> Zoom 0.6x..2.5x -> Reset -> Dock)
                 vm.ToggleHandPopoutCommand.Execute(null);
                 await Task.Delay(120);
                 if (!vm.IsHandPoppedOut || vm.IsHandDocked || vm.HandPopoutButtonText != "Dock")
                     throw new Exception("ToggleHandPopoutCommand failed to pop out HandPopoutWindow.");
+
+                var popoutWin = Windows.OfType<HandPopoutWindow>().FirstOrDefault()
+                    ?? throw new Exception("HandPopoutWindow did not open when IsHandPoppedOut became true.");
+                popoutWin.PopoutHandView.SetPopoutZoom(3.5);
+                if (Math.Abs(popoutWin.PopoutHandView.PopoutZoom - PlayerHandView.MaxPopoutZoom) > 1e-4)
+                    throw new Exception($"Expected PopoutZoom clamped to {PlayerHandView.MaxPopoutZoom}, got {popoutWin.PopoutHandView.PopoutZoom}");
+                popoutWin.PopoutHandView.SetPopoutZoom(0.2);
+                if (Math.Abs(popoutWin.PopoutHandView.PopoutZoom - PlayerHandView.MinPopoutZoom) > 1e-4)
+                    throw new Exception($"Expected PopoutZoom clamped to {PlayerHandView.MinPopoutZoom}, got {popoutWin.PopoutHandView.PopoutZoom}");
+                popoutWin.PopoutHandView.ResetPopoutZoom();
+                if (Math.Abs(popoutWin.PopoutHandView.PopoutZoom - 1.0) > 1e-4)
+                    throw new Exception($"Expected PopoutZoom reset to 1.0, got {popoutWin.PopoutHandView.PopoutZoom}");
+
                 vm.ToggleHandPopoutCommand.Execute(null);
                 await Task.Delay(120);
                 if (vm.IsHandPoppedOut || !vm.IsHandDocked || !vm.IsHandDrawerOpen || vm.HandPopoutButtonText != "Pop Out")
                     throw new Exception("ToggleHandPopoutCommand failed to dock HandPopoutWindow back.");
-                Console.WriteLine("[SmokeTest] Verified horizontal flyout drawer toggle and floating HandPopoutWindow Pop Out / Dock lifecycle!");
+                Console.WriteLine("[SmokeTest] Verified horizontal flyout drawer toggle and responsive HandPopoutWindow (Viewbox + 0.6x-2.5x zoom + reset + Dock)!");
             }
 
             await vm.StartNewGameAsync(seedOverride: 2026);

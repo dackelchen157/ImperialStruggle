@@ -7,15 +7,15 @@
         xmlns:vm="clr-namespace:ImperialStruggle.WPF.ViewModels"
         mc:Ignorable="d"
         d:DataContext="{d:DesignInstance Type=vm:MainWindowViewModel, IsDesignTimeCreatable=True}"
-        d:DesignWidth="980" d:DesignHeight="400"
-        Width="980" Height="400"
-        MinWidth="540" MinHeight="280"
+        d:DesignWidth="1060" d:DesignHeight="440"
+        Width="1060" Height="440"
+        MinWidth="520" MinHeight="260"
         Title="Imperial Struggle — Event Hand"
         Background="#290E2D"
         WindowStartupLocation="CenterOwner"
         ShowInTaskbar="True">
 
-    <Grid Background="#290E2D" ClipToBounds="False">
+    <Grid Background="#290E2D">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
@@ -44,13 +44,11 @@
             </DockPanel>
         </Border>
 
-        <!-- Headroom above cards so 1.75x hover-enlarged cards float cleanly without clipping -->
-        <Grid Grid.Row="1" Background="#290E2D" ClipToBounds="False">
-            <views:PlayerHandView VerticalAlignment="Bottom"
-                                  Height="230"
-                                  IsInPopoutWindow="True"
-                                  Panel.ZIndex="50"
-                                  ClipToBounds="False" />
-        </Grid>
+        <!-- Full-Window Responsive Card Viewer (centered auto-scaling Viewbox + mouse-wheel zoom) -->
+        <views:PlayerHandView x:Name="PopoutHandView"
+                              Grid.Row="1"
+                              HorizontalAlignment="Stretch"
+                              VerticalAlignment="Stretch"
+                              IsInPopoutWindow="True" />
     </Grid>
 </Window>
