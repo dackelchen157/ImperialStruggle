@@ -59,14 +59,16 @@
             </Setter>
         </Style>
 
-        <Style x:Key="TileBtnStyle" TargetType="Button">
-            <Setter Property="HorizontalAlignment" Value="Stretch" />
-            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <!-- Unified 5 + 4 Investment Tile Button Style (Active Green, Britain Red, France Blue, Available Neutral/Gold) -->
+        <Style x:Key="TurnTileBtnStyle" TargetType="Button">
+            <Setter Property="Width" Value="54" />
+            <Setter Property="Height" Value="54" />
+            <Setter Property="Margin" Value="2" />
+            <Setter Property="Padding" Value="1.5" />
             <Setter Property="Background" Value="#290E2D" />
-            <Setter Property="BorderBrush" Value="#754182" />
+            <Setter Property="BorderBrush" Value="#6E5678" />
             <Setter Property="BorderThickness" Value="1.5" />
-            <Setter Property="Padding" Value="3" />
-            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Cursor" Value="Arrow" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
@@ -76,28 +78,132 @@
                                 BorderThickness="{TemplateBinding BorderThickness}"
                                 CornerRadius="5"
                                 Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                            <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
                         </Border>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True" />
+                                    <Condition Binding="{Binding IsDraftable}" Value="True" />
+                                </MultiDataTrigger.Conditions>
                                 <Setter TargetName="RootBorder" Property="BorderBrush" Value="#FFD700" />
+                                <Setter TargetName="RootBorder" Property="BorderThickness" Value="2.5" />
                                 <Setter TargetName="RootBorder" Property="Background" Value="#521E5E" />
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="RootBorder" Property="Opacity" Value="0.58" />
-                            </Trigger>
+                                <Setter TargetName="RootBorder" Property="Effect">
+                                    <Setter.Value>
+                                        <DropShadowEffect Color="#FFD700" BlurRadius="8" ShadowDepth="0" Opacity="0.75" />
+                                    </Setter.Value>
+                                </Setter>
+                            </MultiDataTrigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
             <Style.Triggers>
-                <DataTrigger Binding="{Binding IsAvailable}" Value="True">
-                    <Setter Property="BorderBrush" Value="#FFD700" />
+                <DataTrigger Binding="{Binding IsDraftable}" Value="True">
+                    <Setter Property="BorderBrush" Value="#C8A96B" />
                     <Setter Property="Background" Value="#3A1542" />
+                    <Setter Property="Cursor" Value="Hand" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsActiveTile}" Value="True">
+                    <Setter Property="BorderBrush" Value="#2ECC71" />
+                    <Setter Property="BorderThickness" Value="2.5" />
+                    <Setter Property="Background" Value="#143D24" />
+                    <Setter Property="Effect">
+                        <Setter.Value>
+                            <DropShadowEffect Color="#2ECC71" BlurRadius="9" ShadowDepth="0" Opacity="0.75" />
+                        </Setter.Value>
+                    </Setter>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsUsedByBritain}" Value="True">
+                    <Setter Property="BorderBrush" Value="#D9383A" />
+                    <Setter Property="BorderThickness" Value="2.5" />
+                    <Setter Property="Background" Value="#3B1319" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsUsedByFrance}" Value="True">
+                    <Setter Property="BorderBrush" Value="#2B6CB0" />
+                    <Setter Property="BorderThickness" Value="2.5" />
+                    <Setter Property="Background" Value="#132642" />
                 </DataTrigger>
             </Style.Triggers>
         </Style>
+
+        <!-- Dim tile artwork slightly when already used so Available & Active tiles stand out -->
+        <Style x:Key="TurnTileArtImageStyle" TargetType="Image">
+            <Setter Property="Opacity" Value="1.0" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsUsedStatus}" Value="True">
+                    <Setter Property="Opacity" Value="0.74" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Shared DataTemplate for both the 5-tile Top Row and 4-tile Bottom Row -->
+        <DataTemplate x:Key="TurnInvestmentTileTemplate" DataType="{x:Type vm:TileViewModel}">
+            <Button Command="{Binding DraftCommand}"
+                    Style="{StaticResource TurnTileBtnStyle}"
+                    ToolTip="{Binding TileToolTip}">
+                <Grid>
+                    <!-- Tile Artwork -->
+                    <Border Visibility="{Binding HasTileImage, Converter={StaticResource BoolToVis}}"
+                            CornerRadius="3"
+                            ClipToBounds="True">
+                        <Image Source="{Binding TileImage}"
+                               Style="{StaticResource TurnTileArtImageStyle}"
+                               Stretch="Uniform"
+                               RenderOptions.BitmapScalingMode="HighQuality" />
+                    </Border>
+
+                    <!-- Fallback Text -->
+                    <StackPanel Visibility="{Binding ShowFallbackText, Converter={StaticResource BoolToVis}}"
+                                VerticalAlignment="Center"
+                                HorizontalAlignment="Center"
+                                Margin="2">
+                        <TextBlock Text="{Binding ApSummary}" FontWeight="Bold" FontSize="8.5" Foreground="#FFF3D6" TextWrapping="Wrap" TextAlignment="Center" />
+                    </StackPanel>
+
+                    <!-- Britain Red Draft Order Corner Badge (1..4) -->
+                    <Border Visibility="{Binding IsBritainBadge, Converter={StaticResource BoolToVis}}"
+                            Width="18"
+                            Height="18"
+                            CornerRadius="9"
+                            Background="#D9383A"
+                            BorderBrush="#FFF2F2"
+                            BorderThickness="1"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Top"
+                            Margin="0,-2,-2,0"
+                            IsHitTestVisible="False">
+                        <TextBlock Text="{Binding DraftOrderText}"
+                                   FontSize="10"
+                                   FontWeight="Bold"
+                                   Foreground="#FFFFFF"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center" />
+                    </Border>
+
+                    <!-- France Blue Draft Order Corner Badge (1..4) -->
+                    <Border Visibility="{Binding IsFranceBadge, Converter={StaticResource BoolToVis}}"
+                            Width="18"
+                            Height="18"
+                            CornerRadius="9"
+                            Background="#2B6CB0"
+                            BorderBrush="#EAF4FF"
+                            BorderThickness="1"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Top"
+                            Margin="0,-2,-2,0"
+                            IsHitTestVisible="False">
+                        <TextBlock Text="{Binding DraftOrderText}"
+                                   FontSize="10"
+                                   FontWeight="Bold"
+                                   Foreground="#FFFFFF"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center" />
+                    </Border>
+                </Grid>
+            </Button>
+        </DataTemplate>
 
         <!-- Human Ministry Card Frame: Left-edge anchored hover-zoom (1.85x) expanding rightward over board -->
         <Style x:Key="HumanMinistryCardStyle" TargetType="Border">
@@ -365,73 +471,43 @@
                         </StackPanel>
                     </Border>
 
-                    <!-- 3. Investment Tile Display (Available + Used) -->
+                    <!-- 3. Investment Tile Display (Unified Two-Row 5 + 4 Grid with Faction Borders & Draft Badges) -->
                     <Border Style="{StaticResource SectionCardStyle}">
                         <StackPanel>
-                            <TextBlock Text="INVESTMENT TILE DISPLAY" Style="{StaticResource SectionHeaderStyle}" />
-                            <ItemsControl ItemsSource="{Binding AvailableTiles}" Margin="0,0,0,6">
+                            <TextBlock Text="INVESTMENT TILE DISPLAY (5 + 4)" Style="{StaticResource SectionHeaderStyle}" />
+
+                            <!-- Top Row: 5 Tiles -->
+                            <ItemsControl ItemsSource="{Binding TurnTilesTopRow}"
+                                          ItemTemplate="{StaticResource TurnInvestmentTileTemplate}"
+                                          HorizontalAlignment="Center">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
-                                        <UniformGrid Columns="2" />
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" />
                                     </ItemsPanelTemplate>
                                 </ItemsControl.ItemsPanel>
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate DataType="{x:Type vm:TileViewModel}">
-                                        <Button Command="{Binding DraftCommand}"
-                                                Style="{StaticResource TileBtnStyle}"
-                                                Margin="3"
-                                                ToolTip="{Binding Name}">
-                                            <Grid>
-                                                <Border Visibility="{Binding HasTileImage, Converter={StaticResource BoolToVis}}" CornerRadius="4" ClipToBounds="True">
-                                                    <Image Source="{Binding TileImage}" Stretch="Uniform" MaxHeight="104" RenderOptions.BitmapScalingMode="HighQuality" />
-                                                </Border>
-                                                <DockPanel Visibility="{Binding ShowFallbackText, Converter={StaticResource BoolToVis}}" Margin="5,4">
-                                                    <TextBlock Text="{Binding Id}"
-                                                               DockPanel.Dock="Right"
-                                                               VerticalAlignment="Center"
-                                                               FontSize="9.5"
-                                                               Foreground="#8E96A8" />
-                                                    <StackPanel>
-                                                        <TextBlock Text="{Binding ApSummary}" FontWeight="Bold" FontSize="12" Foreground="#FFF3D6" />
-                                                        <TextBlock Text="{Binding IconsSummary}" FontSize="10" Foreground="#B9C2D4" />
-                                                    </StackPanel>
-                                                </DockPanel>
-                                            </Grid>
-                                        </Button>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
                             </ItemsControl>
 
-                            <TextBlock Text="USED / ACTIVE THIS TURN" FontSize="10" FontWeight="SemiBold" Foreground="#D4BFE0" Margin="0,4,0,6" />
-                            <ItemsControl ItemsSource="{Binding UsedTiles}">
+                            <!-- Bottom Row: 4 Tiles centered cleanly underneath -->
+                            <ItemsControl ItemsSource="{Binding TurnTilesBottomRow}"
+                                          ItemTemplate="{StaticResource TurnInvestmentTileTemplate}"
+                                          HorizontalAlignment="Center"
+                                          Margin="0,2,0,6">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
-                                        <UniformGrid Columns="3" />
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" />
                                     </ItemsPanelTemplate>
                                 </ItemsControl.ItemsPanel>
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate DataType="{x:Type vm:TileViewModel}">
-                                        <Border Background="#290E2D"
-                                                BorderBrush="#6B3178"
-                                                BorderThickness="1"
-                                                CornerRadius="4"
-                                                Padding="2"
-                                                Margin="2"
-                                                Opacity="0.65"
-                                                ToolTip="{Binding Name}">
-                                            <Grid>
-                                                <Border Visibility="{Binding HasTileImage, Converter={StaticResource BoolToVis}}" CornerRadius="3" ClipToBounds="True">
-                                                    <Image Source="{Binding TileImage}" Stretch="Uniform" MaxHeight="72" RenderOptions.BitmapScalingMode="HighQuality" />
-                                                </Border>
-                                                <StackPanel Visibility="{Binding ShowFallbackText, Converter={StaticResource BoolToVis}}" Margin="3,2">
-                                                    <TextBlock Text="{Binding ApSummary}" FontSize="10" FontWeight="SemiBold" Foreground="#D4CEBE" />
-                                                    <TextBlock Text="{Binding IconsSummary}" FontSize="9" Foreground="#8B94A6" />
-                                                </StackPanel>
-                                            </Grid>
-                                        </Border>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
                             </ItemsControl>
+
+                            <!-- Compact Legend -->
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Opacity="0.88">
+                                <Border Width="8" Height="8" CornerRadius="2" Background="#2ECC71" VerticalAlignment="Center" Margin="0,0,4,0" />
+                                <TextBlock Text="Active" FontSize="9.5" Foreground="#C8F7DC" Margin="0,0,10,0" />
+                                <Border Width="8" Height="8" CornerRadius="4" Background="#D9383A" VerticalAlignment="Center" Margin="0,0,4,0" />
+                                <TextBlock Text="Britain (1-4)" FontSize="9.5" Foreground="#FFC7CD" Margin="0,0,10,0" />
+                                <Border Width="8" Height="8" CornerRadius="4" Background="#2B6CB0" VerticalAlignment="Center" Margin="0,0,4,0" />
+                                <TextBlock Text="France (1-4)" FontSize="9.5" Foreground="#BDD8FF" />
+                            </StackPanel>
                         </StackPanel>
                     </Border>
 

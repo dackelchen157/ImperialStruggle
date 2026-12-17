@@ -9,6 +9,7 @@ public sealed class TileViewModel : ViewModelBase
     private bool _isAvailable;
     private bool _isSelected;
     private bool _isUsed;
+    private string _tileStatus = "Available"; // "Available", "Active", "UsedByBritain", "UsedByFrance"
     private BitmapImage? _tileImage;
 
     public int TileIndex { get; init; }
@@ -29,6 +30,64 @@ public sealed class TileViewModel : ViewModelBase
     public double Width { get; init; } = 120.0;
     public double Height { get; init; } = 120.0;
     public string ToolTipText { get; init; } = string.Empty;
+
+    /// <summary>Faction that drafted this tile ("Britain", "France", or null while Available).</summary>
+    public string? DraftedBy { get; init; }
+
+    /// <summary>Per-faction draft sequence number (1, 2, 3, or 4) once drafted; null while Available.</summary>
+    public int? DraftOrder { get; init; }
+
+    public string TileStatus
+    {
+        get => _tileStatus;
+        set
+        {
+            if (SetProperty(ref _tileStatus, value))
+            {
+                OnPropertyChanged(nameof(IsActiveTile));
+                OnPropertyChanged(nameof(IsUsedByBritain));
+                OnPropertyChanged(nameof(IsUsedByFrance));
+                OnPropertyChanged(nameof(IsAvailableStatus));
+                OnPropertyChanged(nameof(IsDraftable));
+                OnPropertyChanged(nameof(HasDraftOrderBadge));
+                OnPropertyChanged(nameof(IsBritainBadge));
+                OnPropertyChanged(nameof(IsFranceBadge));
+                OnPropertyChanged(nameof(TileToolTip));
+            }
+        }
+    }
+
+    public bool IsActiveTile => _tileStatus == "Active";
+    public bool IsUsedByBritain => _tileStatus == "UsedByBritain";
+    public bool IsUsedByFrance => _tileStatus == "UsedByFrance";
+    public bool IsAvailableStatus => _tileStatus == "Available";
+    public bool IsDraftable => _isAvailable && IsAvailableStatus;
+    public bool IsUsedStatus => IsUsedByBritain || IsUsedByFrance;
+
+    public bool HasDraftOrderBadge => DraftOrder.HasValue && (IsUsedByBritain || IsUsedByFrance || IsActiveTile);
+    public bool IsBritainBadge => DraftedBy == "Britain" && HasDraftOrderBadge;
+    public bool IsFranceBadge => DraftedBy == "France" && HasDraftOrderBadge;
+    public string DraftOrderText => DraftOrder?.ToString() ?? string.Empty;
+
+    public string TileToolTip
+    {
+        get
+        {
+            if (!string.IsNullOrEmpty(ToolTipText))
+                return ToolTipText;
+
+            string statusLine = _tileStatus switch
+            {
+                "Active" => DraftedBy is not null && DraftOrder.HasValue
+                    ? $"ACTIVE ({DraftedBy} #{DraftOrder.Value} — Current Action Round)"
+                    : "ACTIVE (Current Action Round)",
+                "UsedByBritain" => $"Used by Britain (Draft #{DraftOrder})",
+                "UsedByFrance" => $"Used by France (Draft #{DraftOrder})",
+                _ => IsDraftable ? "Available — Click to Draft" : "Available"
+            };
+            return $"{Name}\n{ApSummary}  ({IconsSummary})\nStatus: {statusLine}";
+        }
+    }
 
     public BitmapImage? TileImage
     {
@@ -76,7 +135,14 @@ public sealed class TileViewModel : ViewModelBase
     public bool IsAvailable
     {
         get => _isAvailable;
-        set => SetProperty(ref _isAvailable, value);
+        set
+        {
+            if (SetProperty(ref _isAvailable, value))
+            {
+                OnPropertyChanged(nameof(IsDraftable));
+                OnPropertyChanged(nameof(TileToolTip));
+            }
+        }
     }
 
     public bool IsSelected

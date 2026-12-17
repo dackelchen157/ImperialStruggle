@@ -64,6 +64,25 @@ impl Default for AdvantageState {
     }
 }
 
+/// Status of one of the 9 Investment Tiles dealt for the current Peace Turn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TurnTileStatus {
+    Available,
+    Active,
+    UsedByBritain,
+    UsedByFrance,
+}
+
+/// Fixed-position display record for one of the 9 Investment Tiles dealt this turn,
+/// preserving its 5+4 grid slot and per-faction draft order (1..=4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TurnTileSlot {
+    pub tile_idx: usize,
+    pub status: TurnTileStatus,
+    pub drafted_by: Option<Faction>,
+    pub draft_order: Option<u8>,
+}
+
 /// One of a faction's two active Ministry Card slots for the current Peace Turn.
 /// Starts face-down (`is_revealed: false`) upon selection and flips face-up
 /// (`is_revealed: true`) automatically once triggered or used during play.
@@ -166,6 +185,9 @@ pub struct GameState {
     pub available_tiles: Vec<usize>,
     pub discarded_tiles: Vec<usize>,
     pub selected_tile: Option<usize>,
+    /// Fixed-order 9 Investment Tile slots dealt for the current Peace Turn,
+    /// tracking Available / Active / UsedByBritain / UsedByFrance + per-faction draft order (1..=4).
+    pub turn_tiles: Vec<TurnTileSlot>,
 
     /// Action Points remaining in the current Action Round.
     pub dip_ap: u8,
@@ -266,6 +288,7 @@ impl GameState {
             available_tiles: Vec::new(),
             discarded_tiles: Vec::new(),
             selected_tile: None,
+            turn_tiles: Vec::new(),
             dip_ap: 0,
             mil_ap: 0,
             econ_ap: 0,

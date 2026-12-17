@@ -3,7 +3,7 @@ use crate::effects::{event_card_effect, execute_card_effect, ministry_card_effec
 use crate::rules::{
     apply_action, get_legal_actions, is_space_unlocked, shift_space_cost, Action,
 };
-use crate::state::{ActiveMinistrySlot, CardZone, FastRng, GameState, Phase};
+use crate::state::{ActiveMinistrySlot, CardZone, FastRng, GameState, Phase, TurnTileStatus};
 use std::collections::HashSet;
 use std::path::PathBuf;
 
@@ -551,6 +551,77 @@ fn test_ministry_face_down_reveal_and_ai_zero_leakage() {
     let json = serde_json::to_string(&state).unwrap();
     assert!(json.contains("\"is_revealed\":true"));
     assert!(json.contains("\"is_revealed\":false"));
+}
+
+#[test]
+fn test_turn_tiles_fixed_order_and_per_faction_draft_sequence() {
+    let data = load_repo_data();
+    let mut state = GameState::new(&data, 3030);
+    apply_action(&mut state, &data, &Action::SetupTurn).unwrap();
+
+    // All 9 dealt tiles start Available in fixed slot order
+    assert_eq!(state.turn_tiles.len(), 9);
+    let initial_order: Vec<usize> = state.turn_tiles.iter().map(|t| t.tile_idx).collect();
+    assert_eq!(initial_order, state.available_tiles);
+    assert!(state.turn_tiles.iter().all(|t| t.status == TurnTileStatus::Available && t.draft_order.is_none()));
+
+    // Complete Ministry Selection (4 picks)
+    for _ in 0..4 {
+        let legal = get_legal_actions(&state, &data);
+        apply_action(&mut state, &data, &legal[0]).unwrap();
+    }
+    assert_eq!(state.phase, Phase::ActionRoundSelectTile);
+    assert_eq!(state.active_player, Faction::France);
+
+    // AR 1 (France) drafts slot 0 -> Active (France #1), then End AR -> UsedByFrance (#1)
+    let t0 = initial_order[0];
+    apply_action(&mut state, &data, &Action::DraftInvestmentTile { tile_idx: t0 }).unwrap();
+    assert_eq!(state.turn_tiles[0].status, TurnTileStatus::Active);
+    assert_eq!(state.turn_tiles[0].drafted_by, Some(Faction::France));
+    assert_eq!(state.turn_tiles[0].draft_order, Some(1));
+    apply_action(&mut state, &data, &Action::SkipEvent).unwrap();
+    apply_action(&mut state, &data, &Action::EndActionRound).unwrap();
+    assert_eq!(state.turn_tiles[0].status, TurnTileStatus::UsedByFrance);
+    assert_eq!(state.turn_tiles[0].draft_order, Some(1));
+
+    // AR 2 (Britain) drafts slot 3 -> Active (Britain #1), then End AR -> UsedByBritain (#1)
+    let t3 = initial_order[3];
+    apply_action(&mut state, &data, &Action::DraftInvestmentTile { tile_idx: t3 }).unwrap();
+    assert_eq!(state.turn_tiles[3].status, TurnTileStatus::Active);
+    assert_eq!(state.turn_tiles[3].drafted_by, Some(Faction::Britain));
+    assert_eq!(state.turn_tiles[3].draft_order, Some(1));
+    apply_action(&mut state, &data, &Action::SkipEvent).unwrap();
+    apply_action(&mut state, &data, &Action::EndActionRound).unwrap();
+    assert_eq!(state.turn_tiles[3].status, TurnTileStatus::UsedByBritain);
+    assert_eq!(state.turn_tiles[3].draft_order, Some(1));
+
+    // AR 3 (France) drafts slot 6 -> Active (France #2), then End AR -> UsedByFrance (#2)
+    let t6 = initial_order[6];
+    apply_action(&mut state, &data, &Action::DraftInvestmentTile { tile_idx: t6 }).unwrap();
+    assert_eq!(state.turn_tiles[6].status, TurnTileStatus::Active);
+    assert_eq!(state.turn_tiles[6].drafted_by, Some(Faction::France));
+    assert_eq!(state.turn_tiles[6].draft_order, Some(2));
+    apply_action(&mut state, &data, &Action::SkipEvent).unwrap();
+    apply_action(&mut state, &data, &Action::EndActionRound).unwrap();
+    assert_eq!(state.turn_tiles[6].status, TurnTileStatus::UsedByFrance);
+    assert_eq!(state.turn_tiles[6].draft_order, Some(2));
+
+    // AR 4 (Britain) drafts slot 1 -> Active (Britain #2)
+    let t1 = initial_order[1];
+    apply_action(&mut state, &data, &Action::DraftInvestmentTile { tile_idx: t1 }).unwrap();
+    assert_eq!(state.turn_tiles[1].status, TurnTileStatus::Active);
+    assert_eq!(state.turn_tiles[1].drafted_by, Some(Faction::Britain));
+    assert_eq!(state.turn_tiles[1].draft_order, Some(2));
+
+    // Fixed 9-slot grid order must never shift during the turn
+    let current_order: Vec<usize> = state.turn_tiles.iter().map(|t| t.tile_idx).collect();
+    assert_eq!(current_order, initial_order);
+
+    let json = serde_json::to_string(&state).unwrap();
+    assert!(json.contains("\"turn_tiles\""));
+    assert!(json.contains("\"UsedByFrance\""));
+    assert!(json.contains("\"UsedByBritain\""));
+    assert!(json.contains("\"Active\""));
 }
 
 #[test]

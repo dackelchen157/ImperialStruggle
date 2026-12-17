@@ -238,42 +238,83 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             SelectableMinistries.Add(dm);
         RequiredMinistrySelections = 2;
 
-        // Sample Investment Tiles (Available & Used)
-        AvailableTiles.Add(new TileViewModel
+        // Sample 9 Investment Tiles in unified 5 + 4 grid (Active green, British Red 1/2, French Blue 1, + 5 Available)
+        var designTurnTiles = new[]
         {
-            TileIndex = 0, Id = "INV_01", Name = "Diplomacy 4 / Military 2",
-            MajorAction = "Diplomacy", MinorAction = "Military", DiplomacyAp = 4, MilitaryAp = 2,
-            ImageFile = "Assets/Tiles/INV_01.jpg", TileImage = AssetImageLoader.TryLoad("Assets/Tiles/INV_01.jpg"),
-            IsAvailable = true
-        });
-        AvailableTiles.Add(new TileViewModel
+            new TileViewModel
+            {
+                TileIndex = 0, Id = "INV_01", Name = "Diplomacy 4 / Military 2",
+                MajorAction = "Diplomacy", MinorAction = "Military", DiplomacyAp = 4, MilitaryAp = 2,
+                ImageFile = "Assets/Tiles/INV_01.jpg", TileImage = AssetImageLoader.TryLoad("Assets/Tiles/INV_01.jpg"),
+                TileStatus = "UsedByBritain", DraftedBy = "Britain", DraftOrder = 1, IsUsed = true
+            },
+            new TileViewModel
+            {
+                TileIndex = 1, Id = "INV_02", Name = "Diplomacy 4 / Economic 2",
+                MajorAction = "Diplomacy", MinorAction = "Economic", DiplomacyAp = 4, EconomicAp = 2,
+                ImageFile = "Assets/Tiles/INV_02.jpg", TileImage = AssetImageLoader.TryLoad("Assets/Tiles/INV_02.jpg"),
+                TileStatus = "UsedByFrance", DraftedBy = "France", DraftOrder = 1, IsUsed = true
+            },
+            new TileViewModel
+            {
+                TileIndex = 3, Id = "INV_04", Name = "Diplomacy 3 / Military 2 + Event",
+                MajorAction = "Diplomacy", MinorAction = "Military", DiplomacyAp = 3, MilitaryAp = 2, HasEventIcon = true,
+                ImageFile = "Assets/Tiles/INV_04.jpg", TileImage = AssetImageLoader.TryLoad("Assets/Tiles/INV_04.jpg"),
+                TileStatus = "UsedByBritain", DraftedBy = "Britain", DraftOrder = 2, IsUsed = true
+            },
+            new TileViewModel
+            {
+                TileIndex = 5, Id = "INV_06", Name = "Diplomacy 3 / Economic 2 + Event",
+                MajorAction = "Diplomacy", MinorAction = "Economic", DiplomacyAp = 3, EconomicAp = 2, HasEventIcon = true,
+                ImageFile = "Assets/Tiles/INV_06.jpg", TileImage = AssetImageLoader.TryLoad("Assets/Tiles/INV_06.jpg"),
+                TileStatus = "Active", DraftedBy = "France", DraftOrder = 2, IsSelected = true
+            },
+            new TileViewModel
+            {
+                TileIndex = 8, Id = "INV_09", Name = "Economic 4 / Diplomacy 2",
+                MajorAction = "Economic", MinorAction = "Diplomacy", EconomicAp = 4, DiplomacyAp = 2,
+                ImageFile = "Assets/Tiles/INV_09.jpg", TileImage = AssetImageLoader.TryLoad("Assets/Tiles/INV_09.jpg"),
+                TileStatus = "Available", IsAvailable = true
+            },
+            new TileViewModel
+            {
+                TileIndex = 12, Id = "INV_13", Name = "Economic 2 / Military 2 + Event + Military Upgrade",
+                MajorAction = "Economic", MinorAction = "Military", EconomicAp = 2, MilitaryAp = 2,
+                HasEventIcon = true, HasMilUpgradeIcon = true,
+                ImageFile = "Assets/Tiles/INV_13.jpg", TileImage = AssetImageLoader.TryLoad("Assets/Tiles/INV_13.jpg"),
+                TileStatus = "Available", IsAvailable = true
+            },
+            new TileViewModel
+            {
+                TileIndex = 14, Id = "INV_15", Name = "Economic 3 / Military 2 + Event",
+                MajorAction = "Economic", MinorAction = "Military", EconomicAp = 3, MilitaryAp = 2, HasEventIcon = true,
+                ImageFile = "Assets/Tiles/INV_15.jpg", TileImage = AssetImageLoader.TryLoad("Assets/Tiles/INV_15.jpg"),
+                TileStatus = "Available", IsAvailable = true
+            },
+            new TileViewModel
+            {
+                TileIndex = 16, Id = "INV_17", Name = "Military 4 / Economic 2",
+                MajorAction = "Military", MinorAction = "Economic", MilitaryAp = 4, EconomicAp = 2,
+                ImageFile = "Assets/Tiles/INV_17.jpg", TileImage = AssetImageLoader.TryLoad("Assets/Tiles/INV_17.jpg"),
+                TileStatus = "Available", IsAvailable = true
+            },
+            new TileViewModel
+            {
+                TileIndex = 20, Id = "INV_21", Name = "Military 3 / Diplomacy 2 + Event",
+                MajorAction = "Military", MinorAction = "Diplomacy", MilitaryAp = 3, DiplomacyAp = 2, HasEventIcon = true,
+                ImageFile = "Assets/Tiles/INV_21.jpg", TileImage = AssetImageLoader.TryLoad("Assets/Tiles/INV_21.jpg"),
+                TileStatus = "Available", IsAvailable = true
+            }
+        };
+        for (int i = 0; i < designTurnTiles.Length; i++)
         {
-            TileIndex = 5, Id = "INV_06", Name = "Diplomacy 3 / Economic 2 + Event",
-            MajorAction = "Diplomacy", MinorAction = "Economic", DiplomacyAp = 3, EconomicAp = 2,
-            ImageFile = "Assets/Tiles/INV_06.jpg", TileImage = AssetImageLoader.TryLoad("Assets/Tiles/INV_06.jpg"),
-            HasEventIcon = true, IsAvailable = true
-        });
-        AvailableTiles.Add(new TileViewModel
-        {
-            TileIndex = 12, Id = "INV_13", Name = "Economic 2 / Military 2 + Event + Military Upgrade",
-            MajorAction = "Economic", MinorAction = "Military", EconomicAp = 2, MilitaryAp = 2,
-            ImageFile = "Assets/Tiles/INV_13.jpg", TileImage = AssetImageLoader.TryLoad("Assets/Tiles/INV_13.jpg"),
-            HasEventIcon = true, HasMilUpgradeIcon = true, IsAvailable = true
-        });
-        AvailableTiles.Add(new TileViewModel
-        {
-            TileIndex = 16, Id = "INV_17", Name = "Military 4 / Economic 2",
-            MajorAction = "Military", MinorAction = "Economic", MilitaryAp = 4, EconomicAp = 2,
-            ImageFile = "Assets/Tiles/INV_17.jpg", TileImage = AssetImageLoader.TryLoad("Assets/Tiles/INV_17.jpg"),
-            IsAvailable = true
-        });
-        UsedTiles.Add(new TileViewModel
-        {
-            TileIndex = 1, Id = "INV_02", Name = "Diplomacy 4 / Economic 2",
-            MajorAction = "Diplomacy", MinorAction = "Economic", DiplomacyAp = 4, EconomicAp = 2,
-            ImageFile = "Assets/Tiles/INV_02.jpg", TileImage = AssetImageLoader.TryLoad("Assets/Tiles/INV_02.jpg"),
-            IsUsed = true
-        });
+            var dt = designTurnTiles[i];
+            if (i < 5) TurnTilesTopRow.Add(dt);
+            else TurnTilesBottomRow.Add(dt);
+
+            if (dt.IsAvailableStatus) AvailableTiles.Add(dt);
+            else UsedTiles.Add(dt);
+        }
 
         // Sample Player Event Hand (4 cards; leftmost card is anchored at bottom-left for unclipped hover-zoom)
         PlayerHand.Add(new CardViewModel
@@ -642,6 +683,8 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     public ObservableCollection<CardViewModel> SelectableMinistries { get; } = new();
     public ObservableCollection<TileViewModel> AvailableTiles { get; } = new();
     public ObservableCollection<TileViewModel> UsedTiles { get; } = new();
+    public ObservableCollection<TileViewModel> TurnTilesTopRow { get; } = new();
+    public ObservableCollection<TileViewModel> TurnTilesBottomRow { get; } = new();
     public ObservableCollection<TileViewModel> ActiveGlobalDemandTiles { get; } = new();
     public ObservableCollection<CardViewModel> DiscardPileCards { get; } = new();
     public ObservableCollection<CardViewModel> RemovedPileCards { get; } = new();
@@ -1205,16 +1248,62 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         UpdateGeneralRecordsTrackMarkers();
         UpdateTurnInitiativeAndNavyMarkers();
 
-        // Rebuild Investment Tiles lists
+        // Rebuild Investment Tiles lists (unified fixed-order 5 + 4 grid + legacy Available/Used collections)
         AvailableTiles.Clear();
-        foreach (int tIdx in st.AvailableTiles)
-            AvailableTiles.Add(CreateTileVm(tIdx, isAvailable: legalTileIds.Contains(tIdx), isSelected: false, isUsed: false));
-
         UsedTiles.Clear();
-        if (st.SelectedTile is int selT)
-            UsedTiles.Add(CreateTileVm(selT, isAvailable: false, isSelected: true, isUsed: false));
-        foreach (int tIdx in st.DiscardedTiles)
-            UsedTiles.Add(CreateTileVm(tIdx, isAvailable: false, isSelected: false, isUsed: true));
+        TurnTilesTopRow.Clear();
+        TurnTilesBottomRow.Clear();
+
+        if (st.TurnTiles.Count > 0)
+        {
+            for (int i = 0; i < st.TurnTiles.Count; i++)
+            {
+                var slot = st.TurnTiles[i];
+                bool isDraftable = slot.Status == "Available" && legalTileIds.Contains(slot.TileIdx);
+                var vmTile = CreateTileVm(
+                    slot.TileIdx,
+                    isAvailable: isDraftable,
+                    isSelected: slot.Status == "Active",
+                    isUsed: slot.Status is "UsedByBritain" or "UsedByFrance",
+                    tileStatus: slot.Status,
+                    draftedBy: slot.DraftedBy,
+                    draftOrder: slot.DraftOrder);
+
+                if (i < 5) TurnTilesTopRow.Add(vmTile);
+                else TurnTilesBottomRow.Add(vmTile);
+
+                if (slot.Status == "Available") AvailableTiles.Add(vmTile);
+                else UsedTiles.Add(vmTile);
+            }
+        }
+        else
+        {
+            // Fallback if running against a legacy snapshot without turn_tiles
+            var allFallback = new List<TileViewModel>();
+            foreach (int tIdx in st.AvailableTiles)
+            {
+                var vmTile = CreateTileVm(tIdx, isAvailable: legalTileIds.Contains(tIdx), isSelected: false, isUsed: false);
+                AvailableTiles.Add(vmTile);
+                allFallback.Add(vmTile);
+            }
+            if (st.SelectedTile is int selT)
+            {
+                var vmTile = CreateTileVm(selT, isAvailable: false, isSelected: true, isUsed: false, tileStatus: "Active");
+                UsedTiles.Add(vmTile);
+                allFallback.Add(vmTile);
+            }
+            foreach (int tIdx in st.DiscardedTiles)
+            {
+                var vmTile = CreateTileVm(tIdx, isAvailable: false, isSelected: false, isUsed: true);
+                UsedTiles.Add(vmTile);
+                allFallback.Add(vmTile);
+            }
+            for (int i = 0; i < allFallback.Count; i++)
+            {
+                if (i < 5) TurnTilesTopRow.Add(allFallback[i]);
+                else TurnTilesBottomRow.Add(allFallback[i]);
+            }
+        }
 
         // Rebuild Event Card Zones (Hand, Discard, Removed, Opponent Hand Count)
         string humanHandZone = _selectedHumanFaction == "Britain" ? "InBritainHand" : "InFranceHand";
@@ -1454,7 +1543,14 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         return AssetImageLoader.TryLoad(fallbackPath);
     }
 
-    private TileViewModel CreateTileVm(int tileIdx, bool isAvailable, bool isSelected, bool isUsed)
+    private TileViewModel CreateTileVm(
+        int tileIdx,
+        bool isAvailable,
+        bool isSelected,
+        bool isUsed,
+        string tileStatus = "Available",
+        string? draftedBy = null,
+        int? draftOrder = null)
     {
         var t = _catalog!.Tiles.InvestmentTiles[tileIdx];
         return new TileViewModel
@@ -1474,9 +1570,12 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             IsAvailable = isAvailable,
             IsSelected = isSelected,
             IsUsed = isUsed,
+            TileStatus = tileStatus,
+            DraftedBy = draftedBy,
+            DraftOrder = draftOrder,
             DraftCommand = new AsyncRelayCommand(
                 () => ExecuteHumanActionAsync(new ActionDto { Type = "DraftInvestmentTile", TileIdx = tileIdx }),
-                () => isAvailable && !_isAiThinking)
+                () => isAvailable && tileStatus == "Available" && !_isAiThinking)
         };
     }
 

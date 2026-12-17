@@ -71,6 +71,13 @@ public partial class App : Application
                     throw new Exception("Design-time Right Sidebar OpponentActiveMinistries should show 1 REVEALED + 1 HIDDEN Card_Back.");
                 if (designVm.SelectableMinistries.Count < 4 || designVm.SelectedModalMinistryCount != 2)
                     throw new Exception("Design-time MinistrySelectionModal sample data missing.");
+                if (designVm.TurnTilesTopRow.Count != 5 || designVm.TurnTilesBottomRow.Count != 4)
+                    throw new Exception($"Design-time Investment Tile grid must be 5+4, got {designVm.TurnTilesTopRow.Count}+{designVm.TurnTilesBottomRow.Count}");
+                var designAllTiles = designVm.TurnTilesTopRow.Concat(designVm.TurnTilesBottomRow).ToList();
+                if (!designAllTiles.Any(t => t.IsActiveTile) ||
+                    designAllTiles.Count(t => t.IsUsedByBritain && t.DraftOrder is 1 or 2) != 2 ||
+                    designAllTiles.Count(t => t.IsUsedByFrance && t.DraftOrder == 1) != 1)
+                    throw new Exception("Design-time 5+4 tile grid missing expected Active / Britain 1-2 / France 1 sample states.");
             }
 
             using var vm = new MainWindowViewModel(dataDir);
@@ -223,12 +230,17 @@ public partial class App : Application
             Console.WriteLine($"[SmokeTest] After Modal Ministry Selection + AI AR1: AR={vm.ActionRound} Phase={vm.Phase} Active={vm.ActivePlayer} VP={vm.Vp}");
 
             // Execute one full human Action Round (Draft tile -> Skip or Play Event -> Spend 1 AP -> End AR -> triggers AI AR!)
+            if (vm.TurnTilesTopRow.Count != 5 || vm.TurnTilesBottomRow.Count != 4)
+                throw new Exception($"Expected 5+4 Investment Tile grid, got {vm.TurnTilesTopRow.Count}+{vm.TurnTilesBottomRow.Count}");
             if (vm.Phase == "ActionRoundSelectTile" && vm.ActivePlayer == "Britain")
             {
                 var tile = vm.AvailableTiles.FirstOrDefault(t => t.IsAvailable)
                     ?? throw new Exception("No draftable Investment Tile available.");
                 await vm.ExecuteHumanActionAsync(new ActionDto { Type = "DraftInvestmentTile", TileIdx = tile.TileIndex });
-                Console.WriteLine($"[SmokeTest] Human drafted {tile.Name} -> AP: DIP={vm.DipAp} ECO={vm.EconAp} MIL={vm.MilAp}");
+                var activeTileVm = vm.TurnTilesTopRow.Concat(vm.TurnTilesBottomRow).FirstOrDefault(t => t.IsActiveTile);
+                if (activeTileVm is null || activeTileVm.TileIndex != tile.TileIndex || activeTileVm.DraftedBy != "Britain" || activeTileVm.DraftOrder != 1)
+                    throw new Exception($"Expected drafted tile to be Active (Britain #1), got status={activeTileVm?.TileStatus} by={activeTileVm?.DraftedBy} #{activeTileVm?.DraftOrder}");
+                Console.WriteLine($"[SmokeTest] Human drafted {tile.Name} (Active Britain #1) -> AP: DIP={vm.DipAp} ECO={vm.EconAp} MIL={vm.MilAp}");
             }
 
             if (vm.Phase == "ActionRoundPlayEvent" && vm.ActivePlayer == "Britain")

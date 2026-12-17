@@ -5,7 +5,7 @@ use crate::data::{
 use crate::effects::{
     count_commodity_markets, count_region_flags, event_card_effect, execute_card_effect,
 };
-use crate::state::{ActiveMinistrySlot, CardZone, GameState, Phase};
+use crate::state::{ActiveMinistrySlot, CardZone, GameState, Phase, TurnTileSlot, TurnTileStatus};
 use serde::{Deserialize, Serialize};
 
 /// Every legal player or engine transition in Imperial Struggle.
@@ -485,6 +485,19 @@ pub fn apply_action(
             state.available_tiles.remove(pos);
             state.selected_tile = Some(*tile_idx);
 
+            let p = state.active_player;
+            let draft_order = (state
+                .turn_tiles
+                .iter()
+                .filter(|t| t.drafted_by == Some(p))
+                .count() as u8)
+                + 1;
+            if let Some(slot) = state.turn_tiles.iter_mut().find(|t| t.tile_idx == *tile_idx) {
+                slot.status = TurnTileStatus::Active;
+                slot.drafted_by = Some(p);
+                slot.draft_order = Some(draft_order);
+            }
+
             let tdef = &data.investment_tiles[*tile_idx];
             state.dip_ap = tdef.diplomacy_ap;
             state.mil_ap = tdef.military_ap;
@@ -497,7 +510,6 @@ pub fn apply_action(
             state.debt_taken_this_ar = 0;
 
             // Ministry start-of-AR passive AP bonuses
-            let p = state.active_player;
             if p == Faction::France && state.has_active_ministry(Faction::France, "M-24", data) {
                 let (br_fur, fr_fur) = count_commodity_markets(state, Commodity::Furs, data);
                 let (br_fish, fr_fish) = count_commodity_markets(state, Commodity::Fish, data);
@@ -803,6 +815,12 @@ pub fn apply_action(
             }
             if let Some(tid) = state.selected_tile.take() {
                 state.discarded_tiles.push(tid);
+                if let Some(slot) = state.turn_tiles.iter_mut().find(|t| t.tile_idx == tid) {
+                    slot.status = match slot.drafted_by.unwrap_or(state.active_player) {
+                        Faction::Britain => TurnTileStatus::UsedByBritain,
+                        Faction::France => TurnTileStatus::UsedByFrance,
+                    };
+                }
             }
             state.dip_ap = 0;
             state.mil_ap = 0;
@@ -901,6 +919,16 @@ fn apply_turn_setup(state: &mut GameState, data: &GameData) {
     let mut tile_pool: Vec<usize> = (0..data.investment_tiles.len()).collect();
     state.rng.shuffle(&mut tile_pool);
     state.available_tiles = tile_pool.into_iter().take(9).collect();
+    state.turn_tiles = state
+        .available_tiles
+        .iter()
+        .map(|&tile_idx| TurnTileSlot {
+            tile_idx,
+            status: TurnTileStatus::Available,
+            drafted_by: None,
+            draft_order: None,
+        })
+        .collect();
     state.discarded_tiles.clear();
     state.selected_tile = None;
 

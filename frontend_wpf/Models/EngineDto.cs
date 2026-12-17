@@ -65,6 +65,9 @@ public sealed class GameStateDto
     [JsonPropertyName("selected_tile")]
     public int? SelectedTile { get; set; }
 
+    [JsonPropertyName("turn_tiles")]
+    public List<TurnTileSlotDto> TurnTiles { get; set; } = new();
+
     [JsonPropertyName("dip_ap")]
     public int DipAp { get; set; }
 
@@ -94,6 +97,21 @@ public sealed class GameStateDto
 
     [JsonPropertyName("last_war_vp_swing")]
     public int LastWarVpSwing { get; set; }
+}
+
+public sealed class TurnTileSlotDto
+{
+    [JsonPropertyName("tile_idx")]
+    public int TileIdx { get; set; }
+
+    [JsonPropertyName("status")]
+    public string Status { get; set; } = "Available";
+
+    [JsonPropertyName("drafted_by")]
+    public string? DraftedBy { get; set; }
+
+    [JsonPropertyName("draft_order")]
+    public int? DraftOrder { get; set; }
 }
 
 public sealed class ActiveMinistrySlotDto
