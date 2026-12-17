@@ -68,6 +68,12 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
     private bool _isPileModalOpen;
     private string _pileModalTitle = string.Empty;
+    private bool _isWarTileModalOpen;
+    private string _warTileModalTitle = string.Empty;
+    private string _warTileModalSubtitle = string.Empty;
+    private string _pendingWarAbbreviation = "WSS";
+    private string _pendingWarFullName = "War of the Spanish Succession";
+    private bool _hasPendingWarBox;
     private bool _isHandDrawerOpen = true;
     private bool _isHandPoppedOut;
     private int _requiredMinistrySelections = 2;
@@ -99,6 +105,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         OpenDiscardPileCommand = new RelayCommand(() => OpenPileModal("Event Discard Pile", DiscardPileCards));
         OpenRemovedPileCommand = new RelayCommand(() => OpenPileModal("Removed From Game", RemovedPileCards));
         ClosePileModalCommand = new RelayCommand(() => IsPileModalOpen = false);
+        CloseWarTileModalCommand = new RelayCommand(() => IsWarTileModalOpen = false);
         ToggleHandDrawerCommand = new RelayCommand(() => IsHandDrawerOpen = !IsHandDrawerOpen);
         ToggleHandPopoutCommand = new RelayCommand(() => IsHandPoppedOut = !IsHandPoppedOut);
         ConfirmMinistrySelectionCommand = new AsyncRelayCommand(ConfirmMinistrySelectionAsync, () => CanConfirmMinistrySelection);
@@ -490,6 +497,60 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         UpdateGeneralRecordsTrackMarkers();
         UpdateTurnInitiativeAndNavyMarkers();
 
+        // Sample Pending War Theater Box (WSS) for Blend for Visual Studio design preview
+        PendingWarAbbreviation = "WSS";
+        PendingWarFullName = "War of the Spanish Succession";
+        HasPendingWarBox = true;
+        var sampleBrTilesPos1 = new List<WarTileVisualViewModel>
+        {
+            new()
+            {
+                Id = "WT_BASIC_BR_08", Name = "Basic +2", TileClass = "Basic", Strength = 2,
+                ImageFile = "Assets/Tiles/War/WarTile_Basic_BR_2_x3.png",
+                TileImage = AssetImageLoader.TryLoad("Assets/Tiles/War/WarTile_Basic_BR_2_x3.png")
+            },
+            new()
+            {
+                Id = "WT_WSS_BR_06", Name = "Marlborough", TileClass = "Bonus", Strength = 3,
+                ImageFile = "Assets/Tiles/War/WarTile_WSS_BR_Bonus_Marlborough.png",
+                TileImage = AssetImageLoader.TryLoad("Assets/Tiles/War/WarTile_WSS_BR_Bonus_Marlborough.png")
+            }
+        };
+        var sampleBrBasic = new List<WarTileVisualViewModel>
+        {
+            new()
+            {
+                Id = "WT_BASIC_BR_04", Name = "Basic +1", TileClass = "Basic", Strength = 1,
+                ImageFile = "Assets/Tiles/War/WarTile_Basic_BR_1_x4.png",
+                TileImage = AssetImageLoader.TryLoad("Assets/Tiles/War/WarTile_Basic_BR_1_x4.png")
+            }
+        };
+        var designWarRows = new (int Pos, string Name, int BrCnt, int FrCnt, IReadOnlyList<WarTileVisualViewModel> Tiles)[]
+        {
+            (1, "Central Europe", 2, 2, sampleBrTilesPos1),
+            (2, "Spain", 1, 1, sampleBrBasic),
+            (3, "Queen Anne's War", 1, 1, sampleBrBasic),
+            (4, "Jacobite Rebellion", 1, 1, sampleBrBasic),
+        };
+        foreach (var row in designWarRows)
+        {
+            var captured = row;
+            PendingWarTheaters.Add(new WarTheaterSlotViewModel
+            {
+                Position = captured.Pos,
+                Name = captured.Name,
+                IsUsed = true,
+                BritainTileCount = captured.BrCnt,
+                FranceTileCount = captured.FrCnt,
+                IsBritainClickable = true,
+                IsFranceClickable = false,
+                BritainSquareToolTip = $"Click to inspect your British War Tiles in {captured.Name}",
+                FranceSquareToolTip = $"France has {captured.FrCnt} hidden War Tile(s) in {captured.Name}",
+                HumanTiles = captured.Tiles,
+                InspectBritainCommand = new RelayCommand(() => OpenWarTileModal(captured.Name, "Britain", captured.Tiles))
+            });
+        }
+
         ActionLog.Add("[T2 AR3] Britain: Shifted Scotland (Alliance) (Diplomacy)");
         ActionLog.Add("[T2 AR3] Britain: Drafted Tile [Diplomacy 3 / Economic 2 + Event]");
         ActionLog.Add("[T2 AR2] AI (France): Shifted Gibraltar (Military)");
@@ -669,6 +730,14 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     public bool IsPileModalOpen { get => _isPileModalOpen; set => SetProperty(ref _isPileModalOpen, value); }
     public string PileModalTitle { get => _pileModalTitle; private set => SetProperty(ref _pileModalTitle, value); }
 
+    public bool HasPendingWarBox { get => _hasPendingWarBox; private set => SetProperty(ref _hasPendingWarBox, value); }
+    public string PendingWarAbbreviation { get => _pendingWarAbbreviation; private set => SetProperty(ref _pendingWarAbbreviation, value); }
+    public string PendingWarFullName { get => _pendingWarFullName; private set => SetProperty(ref _pendingWarFullName, value); }
+
+    public bool IsWarTileModalOpen { get => _isWarTileModalOpen; set => SetProperty(ref _isWarTileModalOpen, value); }
+    public string WarTileModalTitle { get => _warTileModalTitle; private set => SetProperty(ref _warTileModalTitle, value); }
+    public string WarTileModalSubtitle { get => _warTileModalSubtitle; private set => SetProperty(ref _warTileModalSubtitle, value); }
+
     public bool IsHandDrawerOpen
     {
         get => _isHandDrawerOpen;
@@ -744,6 +813,8 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     public ObservableCollection<CardViewModel> DiscardPileCards { get; } = new();
     public ObservableCollection<CardViewModel> RemovedPileCards { get; } = new();
     public ObservableCollection<CardViewModel> PileModalCards { get; } = new();
+    public ObservableCollection<WarTheaterSlotViewModel> PendingWarTheaters { get; } = new();
+    public ObservableCollection<WarTileVisualViewModel> WarTileModalItems { get; } = new();
     public ObservableCollection<string> ActionLog { get; } = new();
 
     // --- Commands ---
@@ -757,6 +828,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     public RelayCommand OpenDiscardPileCommand { get; }
     public RelayCommand OpenRemovedPileCommand { get; }
     public RelayCommand ClosePileModalCommand { get; }
+    public RelayCommand CloseWarTileModalCommand { get; }
     public RelayCommand ToggleHandDrawerCommand { get; }
     public RelayCommand ToggleHandPopoutCommand { get; }
     public AsyncRelayCommand ConfirmMinistrySelectionCommand { get; }
@@ -1318,10 +1390,11 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         // Rebuild 2 x 6 (12-slot) Advantage Tile Trays for Human (Left Sidebar) and AI Opponent (Right Sidebar)
         RebuildAdvantageTrays(st);
 
-        // Update live markers on General Records (0-30), Turn Track, Initiative Box, Navy Box, and Regional Awards
+        // Update live markers on General Records (0-30), Turn Track, Initiative Box, Navy Box, Regional Awards, and Pending War Box
         UpdateGeneralRecordsTrackMarkers();
         UpdateTurnInitiativeAndNavyMarkers();
         UpdateRegionalAwardTiles(st);
+        RebuildPendingWarTheaters(st);
 
         // Rebuild Investment Tiles lists (unified fixed-order 5 + 4 grid + legacy Available/Used collections)
         AvailableTiles.Clear();
@@ -1849,7 +1922,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         // Design-mode / fallback asset paths when _catalog is not loaded from disk
         string? fallbackPath = key switch
         {
-            "vp" => "Assets/Counters/VP.png",
+            "vp" => "Assets/Counters/Markers_VictoryPoints.png",
             "debt_britain" => "Assets/Counters/Debt_Britain.png",
             "debt_limit_britain" => "Assets/Counters/DebtLimit_Britain.png",
             "debt_france" => "Assets/Counters/Debt_France.png",
@@ -2140,6 +2213,94 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         foreach (var c in source)
             PileModalCards.Add(c);
         IsPileModalOpen = true;
+    }
+
+    private void RebuildPendingWarTheaters(GameStateDto st)
+    {
+        PendingWarTheaters.Clear();
+        var uw = st.UpcomingWar;
+        if (uw is null || uw.Theaters.Count == 0)
+        {
+            HasPendingWarBox = false;
+            PendingWarAbbreviation = string.Empty;
+            PendingWarFullName = string.Empty;
+            return;
+        }
+
+        HasPendingWarBox = true;
+        PendingWarAbbreviation = uw.Abbreviation;
+        PendingWarFullName = uw.FullName;
+
+        bool humanIsBritain = _selectedHumanFaction == "Britain";
+        foreach (var th in uw.Theaters)
+        {
+            var humanIndices = humanIsBritain ? th.BritainTiles : th.FranceTiles;
+            var humanVisuals = new List<WarTileVisualViewModel>();
+            if (th.IsUsed && _catalog is not null)
+            {
+                foreach (int wtIdx in humanIndices)
+                {
+                    if (wtIdx >= 0 && wtIdx < _catalog.Tiles.WarTiles.Count)
+                    {
+                        var meta = _catalog.Tiles.WarTiles[wtIdx];
+                        humanVisuals.Add(new WarTileVisualViewModel
+                        {
+                            Id = meta.Id,
+                            Name = meta.Name,
+                            TileClass = meta.TileClass,
+                            Strength = meta.Strength,
+                            EffectText = meta.BonusEffects.Count > 0 ? string.Join("; ", meta.BonusEffects) : string.Empty,
+                            ImageFile = meta.ImageFile ?? string.Empty,
+                            TileImage = AssetImageLoader.TryLoad(meta.ImageFile)
+                        });
+                    }
+                }
+            }
+
+            bool brClick = th.IsUsed && humanIsBritain && th.BritainTileCount > 0;
+            bool frClick = th.IsUsed && !humanIsBritain && th.FranceTileCount > 0;
+            string brTip = !th.IsUsed
+                ? "Not Used in AWI"
+                : brClick
+                    ? $"Click to inspect your British War Tiles in {th.Name} ({th.BritainTileCount})"
+                    : $"Britain has {th.BritainTileCount} hidden War Tile(s) in {th.Name}";
+            string frTip = !th.IsUsed
+                ? "Not Used in AWI"
+                : frClick
+                    ? $"Click to inspect your French War Tiles in {th.Name} ({th.FranceTileCount})"
+                    : $"France has {th.FranceTileCount} hidden War Tile(s) in {th.Name}";
+
+            string capturedName = th.Name;
+            PendingWarTheaters.Add(new WarTheaterSlotViewModel
+            {
+                Position = th.Position,
+                Name = th.Name,
+                IsUsed = th.IsUsed,
+                BritainTileCount = th.BritainTileCount,
+                FranceTileCount = th.FranceTileCount,
+                IsBritainClickable = brClick,
+                IsFranceClickable = frClick,
+                BritainSquareToolTip = brTip,
+                FranceSquareToolTip = frTip,
+                HumanTiles = humanVisuals,
+                InspectBritainCommand = brClick
+                    ? new RelayCommand(() => OpenWarTileModal(capturedName, "Britain", humanVisuals))
+                    : null,
+                InspectFranceCommand = frClick
+                    ? new RelayCommand(() => OpenWarTileModal(capturedName, "France", humanVisuals))
+                    : null
+            });
+        }
+    }
+
+    private void OpenWarTileModal(string theaterName, string faction, IReadOnlyList<WarTileVisualViewModel> tiles)
+    {
+        WarTileModalTitle = $"{PendingWarAbbreviation} — {theaterName} ({faction})";
+        WarTileModalSubtitle = $"{tiles.Count} War Tile(s) allocated • Face-up to you only (hidden from AI until War Resolution)";
+        WarTileModalItems.Clear();
+        foreach (var t in tiles)
+            WarTileModalItems.Add(t);
+        IsWarTileModalOpen = true;
     }
 
     private void AddLog(string message)

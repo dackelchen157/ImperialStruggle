@@ -807,12 +807,39 @@ pub fn execute_card_effect(
             }
         }
         CardEffect::DrawBonusWarTile { count } => {
-            let t = state.tracks_mut(faction);
-            t.bonus_war_tiles_assigned = t.bonus_war_tiles_assigned.saturating_add(*count).min(12);
+            for _ in 0..*count {
+                state.assign_bonus_war_tile(faction, None);
+            }
         }
         CardEffect::RemoveOpponentBonusWarTile { count } => {
-            let t = state.tracks_mut(faction.opponent());
-            t.bonus_war_tiles_assigned = t.bonus_war_tiles_assigned.saturating_sub(*count);
+            let opp = faction.opponent();
+            for _ in 0..*count {
+                if let Some(uw) = &mut state.upcoming_war {
+                    // Remove 1 Bonus tile (>1 tile in a theater) from opponent if present
+                    let mut removed = false;
+                    for th in &mut uw.theaters {
+                        let vec = match opp {
+                            Faction::Britain => &mut th.britain_tiles,
+                            Faction::France => &mut th.france_tiles,
+                        };
+                        if vec.len() > 1 {
+                            if let Some(tid) = vec.pop() {
+                                uw.remaining_bonus_pool[opp.idx()].push(tid);
+                            }
+                            match opp {
+                                Faction::Britain => th.britain_tile_count = th.britain_tiles.len() as u8,
+                                Faction::France => th.france_tile_count = th.france_tiles.len() as u8,
+                            }
+                            removed = true;
+                            break;
+                        }
+                    }
+                    if removed {
+                        let t = state.tracks_mut(opp);
+                        t.bonus_war_tiles_assigned = t.bonus_war_tiles_assigned.saturating_sub(1);
+                    }
+                }
+            }
         }
         CardEffect::RefreshAdvantages { region, count } => {
             let mut done = 0u8;

@@ -89,6 +89,8 @@ public partial class App : Application
                 var designAwardBoxes = designVm.BoardSpaces.Where(s => s.IsAwardBox).ToList();
                 if (designAwardBoxes.Count != 4 || designAwardBoxes.Any(b => !b.HasTopAwardImage || !b.HasBottomAwardImage))
                     throw new Exception("Design-time Region Award boxes must render stacked Top (face-up) and Bottom (Award_Back) tiles for Blend preview.");
+                if (!designVm.HasPendingWarBox || designVm.PendingWarAbbreviation != "WSS" || designVm.PendingWarTheaters.Count != 4)
+                    throw new Exception("Design-time Pending War Theater Box (WSS, 4 rows) missing for Blend preview.");
             }
 
             using var vm = new MainWindowViewModel(dataDir);
@@ -217,6 +219,15 @@ public partial class App : Application
             var liveAwardBoxes = vm.BoardSpaces.Where(s => s.IsAwardBox).ToList();
             if (liveAwardBoxes.Count != 4 || liveAwardBoxes.Any(b => !b.HasTopAwardImage || !b.HasBottomAwardImage || !b.BottomAwardToolTip.Contains("Face-Down")))
                 throw new Exception("Expected 4 Region Award boxes on Turn 1 with revealed Top tile and face-down Bottom Award_Back tile.");
+            if (!vm.HasPendingWarBox || vm.PendingWarAbbreviation != "WSS" || vm.PendingWarTheaters.Count != 4 ||
+                vm.PendingWarTheaters[0].Name != "Central Europe" ||
+                vm.PendingWarTheaters[0].BritainTileCount != 1 || vm.PendingWarTheaters[0].FranceTileCount != 2)
+                throw new Exception("Expected Turn 1 WSS Pending War Box with France starting Pos 1 (Central Europe) at 2 tiles and Britain at 1.");
+            // Verify clicking human's Britain square opens face-up War Tile modal with decoded artwork
+            vm.PendingWarTheaters[0].InspectBritainCommand?.Execute(null);
+            if (!vm.IsWarTileModalOpen || vm.WarTileModalItems.Count != 1 || !vm.WarTileModalItems[0].HasTileImage)
+                throw new Exception("Clicking human's WSS Position 1 square failed to open War Tile viewer with decoded artwork.");
+            vm.CloseWarTileModalCommand.Execute(null);
             if (trackMarkerCount != 7)
                 throw new Exception($"Expected 7 General Records Track markers with decoded images, got {trackMarkerCount}");
             if (turnMarkerCount != 1)
@@ -352,6 +363,12 @@ public partial class App : Application
         AssertLoads("RegionalAwardBack", catalog.Tiles.AwardBackImage);
         foreach (var aw in catalog.Tiles.AwardTiles)
             AssertLoads($"RegionalAward/{aw.Id}", aw.ImageFile);
+        var seenWarImg = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var wt in catalog.Tiles.WarTiles)
+        {
+            if (!string.IsNullOrWhiteSpace(wt.ImageFile) && seenWarImg.Add(wt.ImageFile))
+                AssertLoads($"WarTile/{wt.Id}", wt.ImageFile);
+        }
 
         // 3. Core Counters + 22 Advantage Tiles (Active + Exhausted)
         foreach (var kv in catalog.Spaces.CounterImages)

@@ -375,10 +375,8 @@ pub fn get_legal_actions(state: &GameState, data: &GameData) -> Vec<Action> {
                 actions.push(Action::ConstructSquadron);
             }
 
-            // 3. Buy Bonus War Tile (1 Military AP or Military Upgrade icon)
-            if state.tracks(p).bonus_war_tiles_assigned < 12
-                && (state.mil_ap >= 1 || state.can_mil_upgrade)
-            {
+            // 3. Buy Bonus War Tile (1 Military AP or Military Upgrade icon; max 3 tiles per active theater)
+            if state.can_assign_bonus_war_tile(p) && (state.mil_ap >= 1 || state.can_mil_upgrade) {
                 actions.push(Action::BuyBonusWarTile);
             }
 
@@ -821,15 +819,15 @@ pub fn apply_action(
                 return Err("BuyBonusWarTile only valid in ActionRoundSpendAp.".into());
             }
             let p = state.active_player;
-            if state.tracks(p).bonus_war_tiles_assigned >= 12 {
-                return Err("Already at maximum Bonus War Tiles for next War.".into());
+            if !state.can_assign_bonus_war_tile(p) {
+                return Err("No eligible War Theater slot (< 3 tiles) or Bonus War Tiles remaining.".into());
             }
             if state.can_mil_upgrade {
                 state.can_mil_upgrade = false;
             } else {
                 spend_ap(state, ApType::Military, 1)?;
             }
-            state.tracks_mut(p).bonus_war_tiles_assigned += 1;
+            state.assign_bonus_war_tile(p, None);
         }
         Action::ReduceDebt { ap_type } => {
             if state.phase != Phase::ActionRoundSpendAp {
@@ -1367,40 +1365,16 @@ fn apply_war_resolution(state: &mut GameState, data: &GameData) {
         }
     };
 
-    // Gather each faction's Basic War Tile pool (16 tiles) and this War's Bonus War Tile pool (12 tiles)
-    let mut br_basic: Vec<usize> = data
-        .war_tiles
-        .iter()
-        .filter(|t| t.is_basic && t.faction == Faction::Britain)
-        .map(|t| t.idx)
-        .collect();
-    let mut fr_basic: Vec<usize> = data
-        .war_tiles
-        .iter()
-        .filter(|t| t.is_basic && t.faction == Faction::France)
-        .map(|t| t.idx)
-        .collect();
-    let mut br_bonus: Vec<usize> = data
-        .war_tiles
-        .iter()
-        .filter(|t| !t.is_basic && t.faction == Faction::Britain && t.war_code == Some(war))
-        .map(|t| t.idx)
-        .collect();
-    let mut fr_bonus: Vec<usize> = data
-        .war_tiles
-        .iter()
-        .filter(|t| !t.is_basic && t.faction == Faction::France && t.war_code == Some(war))
-        .map(|t| t.idx)
-        .collect();
+    // Ensure `upcoming_war` matches `war` (defensive fallback if a test jumped straight to WarResolution)
+    let matches_war = state
+        .upcoming_war
+        .as_ref()
+        .map_or(false, |uw| uw.war_code == war);
+    if !matches_war {
+        state.setup_upcoming_war(war, data);
+    }
 
-    state.rng.shuffle(&mut br_basic);
-    state.rng.shuffle(&mut fr_basic);
-    state.rng.shuffle(&mut br_bonus);
-    state.rng.shuffle(&mut fr_bonus);
-
-    let br_bonus_cnt = state.tracks(Faction::Britain).bonus_war_tiles_assigned as usize;
-    let fr_bonus_cnt = state.tracks(Faction::France).bonus_war_tiles_assigned as usize;
-
+    let resolved_war = state.upcoming_war.take().unwrap();
     let theater_tags = war.theater_tags();
     let mut total_vp_swing: i8 = 0;
 
@@ -1426,39 +1400,20 @@ fn apply_war_resolution(state: &mut GameState, data: &GameData) {
             }
         }
 
-        // 2. Basic War Tile (1 per theater per faction)
-        if let Some(&bt_idx) = br_basic.get(t_idx) {
-            let wt = &data.war_tiles[bt_idx];
+        // 2. Reveal & sum all allocated Basic + Bonus War Tiles for this regional conflict
+        let theater_slot = &resolved_war.theaters[t_idx];
+        for &wt_idx in &theater_slot.britain_tiles {
+            let wt = &data.war_tiles[wt_idx];
             br_str += wt.strength as i16;
             apply_war_tile_bonus_effect(state, Faction::Britain, wt.bonus_effect, data);
         }
-        if let Some(&bt_idx) = fr_basic.get(t_idx) {
-            let wt = &data.war_tiles[bt_idx];
+        for &wt_idx in &theater_slot.france_tiles {
+            let wt = &data.war_tiles[wt_idx];
             fr_str += wt.strength as i16;
             apply_war_tile_bonus_effect(state, Faction::France, wt.bonus_effect, data);
         }
 
-        // 3. Distribute Bonus War Tiles across theaters round-robin
-        for b_i in 0..br_bonus_cnt {
-            if b_i % theater_tags.len() == t_idx {
-                if let Some(&wt_idx) = br_bonus.get(b_i) {
-                    let wt = &data.war_tiles[wt_idx];
-                    br_str += wt.strength as i16;
-                    apply_war_tile_bonus_effect(state, Faction::Britain, wt.bonus_effect, data);
-                }
-            }
-        }
-        for b_i in 0..fr_bonus_cnt {
-            if b_i % theater_tags.len() == t_idx {
-                if let Some(&wt_idx) = fr_bonus.get(b_i) {
-                    let wt = &data.war_tiles[wt_idx];
-                    fr_str += wt.strength as i16;
-                    apply_war_tile_bonus_effect(state, Faction::France, wt.bonus_effect, data);
-                }
-            }
-        }
-
-        // 4. Byng Marker (+1 to first theater if owned)
+        // 3. Byng Marker (+1 to first theater if owned)
         if t_idx == 0 {
             if let Some(owner) = state.byng_marker_owner {
                 match owner {
@@ -1468,7 +1423,7 @@ fn apply_war_resolution(state: &mut GameState, data: &GameData) {
             }
         }
 
-        // 5. Theater Spoils (winner gains 2 VP + 1 TP; tie = 0 VP)
+        // 4. Theater Spoils (winner gains 2 VP + 1 TP; tie = 0 VP)
         if br_str > fr_str {
             state.score_vp_for(Faction::Britain, 2);
             state.tracks_mut(Faction::Britain).treaty_points += 1;
@@ -1492,16 +1447,20 @@ fn apply_war_resolution(state: &mut GameState, data: &GameData) {
         return;
     }
 
-    // War Step 3-4: Cleanup & advance to next Peace Turn (or GameOver if Turn 6 completed)
+    // War Step 3-4: Cleanup, advance to next Peace Turn, and deal the next upcoming War's initial War Tiles
     state.byng_marker_owner = None;
     state.tracks_mut(Faction::Britain).bonus_war_tiles_assigned = 0;
     state.tracks_mut(Faction::France).bonus_war_tiles_assigned = 0;
 
-    // Advance to next Peace Turn (or GameOver if Turn 6 completed)
     if state.turn >= 6 {
         finalize_game_winner(state);
     } else {
         state.turn += 1;
+        if let Some(next_war) = WarCode::upcoming_for_turn(state.turn) {
+            state.setup_upcoming_war(next_war, data);
+        } else {
+            state.upcoming_war = None;
+        }
         state.phase = Phase::TurnSetup;
     }
 }

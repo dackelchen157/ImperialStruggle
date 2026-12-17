@@ -302,8 +302,57 @@ impl WarCode {
         }
     }
 
+    /// Standard UI abbreviation for the War Display (`WSS`, `WAS`, `SYW`, `AWI`).
+    pub fn display_abbr(self) -> &'static str {
+        match self {
+            WarCode::Wss => "WSS",
+            WarCode::Was => "WAS",
+            WarCode::SevenYears => "SYW",
+            WarCode::Awi => "AWI",
+        }
+    }
+
+    pub fn full_name(self) -> &'static str {
+        match self {
+            WarCode::Wss => "War of the Spanish Succession",
+            WarCode::Was => "War of the Austrian Succession",
+            WarCode::SevenYears => "Seven Years' War",
+            WarCode::Awi => "American War of Independence",
+        }
+    }
+
+    /// Exact 4 regional conflict display names (Positions 1..=4) for each War Phase.
+    pub fn theater_names(self) -> [&'static str; 4] {
+        match self {
+            WarCode::Wss => [
+                "Central Europe",
+                "Spain",
+                "Queen Anne's War",
+                "Jacobite Rebellion",
+            ],
+            WarCode::Was => [
+                "Central Europe",
+                "King George's War",
+                "First Carnatic War",
+                "Jacobite Rebellion",
+            ],
+            WarCode::SevenYears => [
+                "Atlantic Dominance",
+                "Third Carnatic War",
+                "French & Indian War",
+                "Prussia's Wars",
+            ],
+            WarCode::Awi => [
+                "American Revolution",
+                "Mysore War",
+                "Antilles War",
+                "Not Used",
+            ],
+        }
+    }
+
     /// Standard Imperial Struggle Turn Track war schedule:
-    /// WSS after Turn 1, WAS after Turn 3, 7YW after Turn 4, AWI after Turn 5.
+    /// WSS after Turn 1, WAS after Turn 3, SYW (7YW) after Turn 4, AWI after Turn 5.
     pub fn after_turn(turn: u8) -> Option<Self> {
         match turn {
             1 => Some(WarCode::Wss),
@@ -314,7 +363,18 @@ impl WarCode {
         }
     }
 
-    /// Number of theaters in each War (matching Vassal War Display boards).
+    /// Returns the next upcoming War Phase being prepared during Peace Turn `turn` (`1..=6`).
+    pub fn upcoming_for_turn(turn: u8) -> Option<Self> {
+        match turn {
+            1 => Some(WarCode::Wss),
+            2 | 3 => Some(WarCode::Was),
+            4 => Some(WarCode::SevenYears),
+            5 => Some(WarCode::Awi),
+            _ => None,
+        }
+    }
+
+    /// Number of active theaters in each War (4 for WSS/WAS/SYW; 3 for AWI where Position 4 is Not Used).
     pub fn theater_count(self) -> usize {
         match self {
             WarCode::Wss => 4,

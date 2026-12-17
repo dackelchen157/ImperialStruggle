@@ -379,6 +379,84 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
+
+        <!-- Pending War Theater Faction Squares (Red Britain / Blue France / Gray Not Used) -->
+        <Style x:Key="WarBritainSquareStyle" TargetType="Border">
+            <Setter Property="Width" Value="26" />
+            <Setter Property="Height" Value="26" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Background" Value="#D9383A" />
+            <Setter Property="BorderBrush" Value="#FF8587" />
+            <Setter Property="BorderThickness" Value="1.2" />
+            <Setter Property="Cursor" Value="Arrow" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsNotUsed}" Value="True">
+                    <Setter Property="Background" Value="#5C5566" />
+                    <Setter Property="BorderBrush" Value="#7A7285" />
+                    <Setter Property="Opacity" Value="0.65" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsBritainClickable}" Value="True">
+                    <Setter Property="Cursor" Value="Hand" />
+                    <Setter Property="BorderBrush" Value="#F3D998" />
+                    <Setter Property="BorderThickness" Value="1.5" />
+                </DataTrigger>
+                <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                        <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True" />
+                        <Condition Binding="{Binding IsBritainClickable}" Value="True" />
+                    </MultiDataTrigger.Conditions>
+                    <Setter Property="Background" Value="#F04648" />
+                    <Setter Property="BorderBrush" Value="#FFD700" />
+                    <Setter Property="BorderThickness" Value="2" />
+                </MultiDataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="WarFranceSquareStyle" TargetType="Border">
+            <Setter Property="Width" Value="26" />
+            <Setter Property="Height" Value="26" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Background" Value="#2B6CB0" />
+            <Setter Property="BorderBrush" Value="#7DB4F0" />
+            <Setter Property="BorderThickness" Value="1.2" />
+            <Setter Property="Cursor" Value="Arrow" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsNotUsed}" Value="True">
+                    <Setter Property="Background" Value="#5C5566" />
+                    <Setter Property="BorderBrush" Value="#7A7285" />
+                    <Setter Property="Opacity" Value="0.65" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsFranceClickable}" Value="True">
+                    <Setter Property="Cursor" Value="Hand" />
+                    <Setter Property="BorderBrush" Value="#F3D998" />
+                    <Setter Property="BorderThickness" Value="1.5" />
+                </DataTrigger>
+                <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                        <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True" />
+                        <Condition Binding="{Binding IsFranceClickable}" Value="True" />
+                    </MultiDataTrigger.Conditions>
+                    <Setter Property="Background" Value="#3A82CF" />
+                    <Setter Property="BorderBrush" Value="#FFD700" />
+                    <Setter Property="BorderThickness" Value="2" />
+                </MultiDataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="WarTheaterRowTitleStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="#F5EEDB" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsNotUsed}" Value="True">
+                    <Setter Property="Foreground" Value="#988CA6" />
+                    <Setter Property="FontStyle" Value="Italic" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
     </UserControl.Resources>
 
     <Border Background="#290E2D" BorderBrush="#6B3178" BorderThickness="0,0,1.5,0" ClipToBounds="False">
@@ -616,7 +694,88 @@
                         </StackPanel>
                     </Border>
 
-                    <!-- 3. Investment Tile Display (Unified Two-Row 5 + 4 Grid with Faction Borders & Draft Badges) -->
+                    <!-- 3. Pending War Theater Box (WSS / WAS / SYW / AWI — 4 stacked regional conflicts) -->
+                    <Border Style="{StaticResource SectionCardStyle}"
+                            Visibility="{Binding HasPendingWarBox, Converter={StaticResource BoolToVis}}">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,6" ToolTip="{Binding PendingWarFullName}">
+                                <TextBlock DockPanel.Dock="Right"
+                                           Text="Click your # to view"
+                                           FontSize="9"
+                                           Foreground="#C9B3E6"
+                                           VerticalAlignment="Center" />
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="PENDING WAR: "
+                                               FontSize="11"
+                                               FontWeight="Bold"
+                                               Foreground="#C8A96B" />
+                                    <TextBlock Text="{Binding PendingWarAbbreviation}"
+                                               FontSize="11.5"
+                                               FontWeight="Bold"
+                                               Foreground="#FFD700" />
+                                </StackPanel>
+                            </DockPanel>
+
+                            <ItemsControl ItemsSource="{Binding PendingWarTheaters}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:WarTheaterSlotViewModel}">
+                                        <Border Background="#290E2D"
+                                                BorderBrush="#6B3178"
+                                                BorderThickness="1"
+                                                CornerRadius="5"
+                                                Padding="4,3"
+                                                Margin="0,0,0,4">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+
+                                                <!-- Britain Red Square (left) -->
+                                                <Border Grid.Column="0"
+                                                        Style="{StaticResource WarBritainSquareStyle}"
+                                                        ToolTip="{Binding BritainSquareToolTip}">
+                                                    <Border.InputBindings>
+                                                        <MouseBinding MouseAction="LeftClick" Command="{Binding InspectBritainCommand}" />
+                                                    </Border.InputBindings>
+                                                    <TextBlock Text="{Binding BritainCountText}"
+                                                               FontSize="13"
+                                                               FontWeight="Bold"
+                                                               Foreground="#FFFFFF"
+                                                               HorizontalAlignment="Center"
+                                                               VerticalAlignment="Center" />
+                                                </Border>
+
+                                                <!-- Regional Conflict Name (center) -->
+                                                <TextBlock Grid.Column="1"
+                                                           Text="{Binding Name}"
+                                                           Style="{StaticResource WarTheaterRowTitleStyle}"
+                                                           Margin="6,0" />
+
+                                                <!-- France Blue Square (right) -->
+                                                <Border Grid.Column="2"
+                                                        Style="{StaticResource WarFranceSquareStyle}"
+                                                        ToolTip="{Binding FranceSquareToolTip}">
+                                                    <Border.InputBindings>
+                                                        <MouseBinding MouseAction="LeftClick" Command="{Binding InspectFranceCommand}" />
+                                                    </Border.InputBindings>
+                                                    <TextBlock Text="{Binding FranceCountText}"
+                                                               FontSize="13"
+                                                               FontWeight="Bold"
+                                                               Foreground="#FFFFFF"
+                                                               HorizontalAlignment="Center"
+                                                               VerticalAlignment="Center" />
+                                                </Border>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 4. Investment Tile Display (Unified Two-Row 5 + 4 Grid with Faction Borders & Draft Badges) -->
                     <Border Style="{StaticResource SectionCardStyle}">
                         <StackPanel>
                             <TextBlock Text="INVESTMENT TILE DISPLAY (5 + 4)" Style="{StaticResource SectionHeaderStyle}" />

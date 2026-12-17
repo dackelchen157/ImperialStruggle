@@ -7556,7 +7556,7 @@
     "conflict": "Assets/Counters/Conflict.png",
     "exhausted": "Assets/Counters/Exhausted.png",
     "huguenot": "Assets/Counters/Huguenot.png",
-    "vp": "Assets/Counters/VP.png",
+    "vp": "Assets/Counters/Markers_VictoryPoints.png",
     "game_turn": "Assets/Counters/GameTurn.png",
     "initiative_britain": "Assets/Counters/Initiative_Britain.png",
     "initiative_france": "Assets/Counters/Initiative_France.png",

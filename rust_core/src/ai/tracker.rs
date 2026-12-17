@@ -45,6 +45,14 @@ pub struct CardTracker {
     /// Sorted multiset of the remaining unrevealed tiles from the 8-tile Era Award pool
     /// (deduced strictly by subtracting publicly revealed tiles from `AwardTileKind::ERA_POOL`).
     pub remaining_award_pool: Vec<AwardTileKind>,
+    /// `ai_faction`'s own War Tiles per theater (`0..4`) in the upcoming War (visible to AI).
+    pub own_war_theaters: [Vec<usize>; 4],
+    /// Publicly visible opponent War Tile counts (`0..=3`) per theater (`0..4`) — never reads opponent tile IDs!
+    pub opponent_war_tile_counts: [usize; 4],
+    /// Sorted pool of all Basic War Tile indices belonging to opponent (for zero-leakage War Tile sampling).
+    pub opponent_basic_war_pool: Vec<usize>,
+    /// Sorted pool of all Bonus War Tile indices belonging to opponent for the upcoming War.
+    pub opponent_bonus_war_pool: Vec<usize>,
 }
 
 impl CardTracker {
@@ -155,7 +163,45 @@ impl CardTracker {
         }
         remaining_award_pool.sort();
 
-        // `unseen_pool`, `opponent_possible_ministries`, and `remaining_award_pool` are sorted (zero leakage)
+        // Strict zero-leakage War Tile visibility:
+        // AI sees its own allocated War Tiles + opponent's PUBLIC tile counts per theater ONLY
+        // (never reads opponent's tile identities or remaining shuffled deck order!).
+        let mut own_war_theaters: [Vec<usize>; 4] = Default::default();
+        let mut opponent_war_tile_counts: [usize; 4] = [0; 4];
+        let mut opponent_basic_war_pool = Vec::new();
+        let mut opponent_bonus_war_pool = Vec::new();
+
+        if let Some(uw) = &state.upcoming_war {
+            for i in 0..4 {
+                let th = &uw.theaters[i];
+                if th.is_used {
+                    match ai_faction {
+                        Faction::Britain => {
+                            own_war_theaters[i] = th.britain_tiles.clone();
+                            opponent_war_tile_counts[i] = th.france_tile_count as usize;
+                        }
+                        Faction::France => {
+                            own_war_theaters[i] = th.france_tiles.clone();
+                            opponent_war_tile_counts[i] = th.britain_tile_count as usize;
+                        }
+                    }
+                }
+            }
+            opponent_basic_war_pool = data
+                .war_tiles
+                .iter()
+                .filter(|t| t.is_basic && t.faction == opp)
+                .map(|t| t.idx)
+                .collect();
+            opponent_bonus_war_pool = data
+                .war_tiles
+                .iter()
+                .filter(|t| !t.is_basic && t.faction == opp && t.war_code == Some(uw.war_code))
+                .map(|t| t.idx)
+                .collect();
+        }
+
+        // `unseen_pool`, `opponent_possible_ministries`, `remaining_award_pool`, and opponent War pools are sorted (zero leakage)
         Self {
             ai_faction,
             current_era: state.era,
@@ -173,6 +219,10 @@ impl CardTracker {
             revealed_region_awards,
             hidden_bottom_award_regions,
             remaining_award_pool,
+            own_war_theaters,
+            opponent_war_tile_counts,
+            opponent_basic_war_pool,
+            opponent_bonus_war_pool,
         }
     }
 
@@ -285,7 +335,45 @@ impl CardTracker {
             }
         }
 
-        // 4. Re-seed determinized world's RNG so simulations never peek at true future shuffles
+        // 4. Determinize opponent's hidden War Tiles per theater (matching public counts ONLY, zero leakage)
+        if let Some(uw) = &mut det.upcoming_war {
+            let mut opp_basic = self.opponent_basic_war_pool.clone();
+            let mut opp_bonus = self.opponent_bonus_war_pool.clone();
+            rng.shuffle(&mut opp_basic);
+            rng.shuffle(&mut opp_bonus);
+
+            for i in 0..4 {
+                if !uw.theaters[i].is_used {
+                    continue;
+                }
+                let cnt = self.opponent_war_tile_counts[i];
+                let mut sampled = Vec::with_capacity(cnt);
+                if cnt >= 1 {
+                    if let Some(b_tid) = opp_basic.pop() {
+                        sampled.push(b_tid);
+                    }
+                }
+                for _ in 1..cnt {
+                    if let Some(bn_tid) = opp_bonus.pop() {
+                        sampled.push(bn_tid);
+                    }
+                }
+                match opp {
+                    Faction::Britain => {
+                        uw.theaters[i].britain_tiles = sampled;
+                        uw.theaters[i].britain_tile_count = uw.theaters[i].britain_tiles.len() as u8;
+                    }
+                    Faction::France => {
+                        uw.theaters[i].france_tiles = sampled;
+                        uw.theaters[i].france_tile_count = uw.theaters[i].france_tiles.len() as u8;
+                    }
+                }
+            }
+            uw.remaining_basic_pool[opp.idx()] = opp_basic;
+            uw.remaining_bonus_pool[opp.idx()] = opp_bonus;
+        }
+
+        // 5. Re-seed determinized world's RNG so simulations never peek at true future shuffles
         det.rng = FastRng::new(rng.next_u64());
         det
     }

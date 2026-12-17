@@ -108,6 +108,34 @@ pub struct RegionAwardBox {
     pub bottom: Option<RegionAwardSlot>,
 }
 
+/// One of the 4 regional conflict positions (1..=4) in the upcoming War Display.
+/// Public tile counts (`britain_tile_count`, `france_tile_count`) are visible to both players,
+/// while tile identities (`britain_tiles`, `france_tiles`) remain hidden from the opponent
+/// until War Resolution (enforced by `CardTracker::determinize`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WarTheaterSlot {
+    pub position: u8,
+    pub name: String,
+    pub is_used: bool,
+    pub britain_tiles: Vec<usize>,
+    pub france_tiles: Vec<usize>,
+    pub britain_tile_count: u8,
+    pub france_tile_count: u8,
+}
+
+/// Complete War Tile allocation state for the upcoming War Phase (WSS, WAS, SYW, or AWI).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UpcomingWarState {
+    pub war_code: WarCode,
+    pub abbreviation: String,
+    pub full_name: String,
+    pub theaters: [WarTheaterSlot; 4],
+    /// Remaining undealt Basic War Tile pools `[Britain, France]`.
+    pub remaining_basic_pool: [Vec<usize>; 2],
+    /// Remaining undealt Bonus War Tile pools `[Britain, France]` for this War.
+    pub remaining_bonus_pool: [Vec<usize>; 2],
+}
+
 /// One of a faction's two active Ministry Card slots for the current Peace Turn.
 /// Starts face-down (`is_revealed: false`) upon selection and flips face-up
 /// (`is_revealed: true`) automatically once triggered or used during play.
@@ -249,6 +277,9 @@ pub struct GameState {
 
     /// Pending War to resolve if `phase == Phase::WarResolution`.
     pub pending_war: Option<WarCode>,
+    /// Pre-dealt War Tiles & public theater counts for the upcoming War Phase (WSS, WAS, SYW, AWI).
+    #[serde(default)]
+    pub upcoming_war: Option<UpcomingWarState>,
     /// Last War summary log (for UI display / tests).
     pub last_war_vp_swing: i8,
 
@@ -343,12 +374,173 @@ impl GameState {
             ministry_phase_done: [false, false],
             ministry_slot_exchanged: [[false, false], [false, false]],
             pending_war: None,
+            upcoming_war: None,
             last_war_vp_swing: 0,
             rng,
         };
 
         state.initialize_starting_advantages(data);
+        state.setup_upcoming_war(WarCode::Wss, data);
         state
+    }
+
+    /// Initializes the upcoming War Display (`WSS`, `WAS`, `SYW`, or `AWI`):
+    /// - Deals 1 random Basic War Tile per player into each active regional conflict (4 for WSS/WAS/SYW; 3 for AWI).
+    /// - Per the Living Playbook, deals 1 random WSS Bonus War Tile to France in WSS Position 1 (Central Europe)
+    ///   so France starts WSS Position 1 with 2 tiles.
+    pub fn setup_upcoming_war(&mut self, war: WarCode, data: &GameData) {
+        let mut br_basic: Vec<usize> = data
+            .war_tiles
+            .iter()
+            .filter(|t| t.is_basic && t.faction == Faction::Britain)
+            .map(|t| t.idx)
+            .collect();
+        let mut fr_basic: Vec<usize> = data
+            .war_tiles
+            .iter()
+            .filter(|t| t.is_basic && t.faction == Faction::France)
+            .map(|t| t.idx)
+            .collect();
+        let mut br_bonus: Vec<usize> = data
+            .war_tiles
+            .iter()
+            .filter(|t| !t.is_basic && t.faction == Faction::Britain && t.war_code == Some(war))
+            .map(|t| t.idx)
+            .collect();
+        let mut fr_bonus: Vec<usize> = data
+            .war_tiles
+            .iter()
+            .filter(|t| !t.is_basic && t.faction == Faction::France && t.war_code == Some(war))
+            .map(|t| t.idx)
+            .collect();
+
+        self.rng.shuffle(&mut br_basic);
+        self.rng.shuffle(&mut fr_basic);
+        self.rng.shuffle(&mut br_bonus);
+        self.rng.shuffle(&mut fr_bonus);
+
+        let names = war.theater_names();
+        let active_count = war.theater_count();
+        let mut theaters: [WarTheaterSlot; 4] = Default::default();
+
+        for i in 0..4 {
+            let is_used = i < active_count;
+            let mut br_t = Vec::new();
+            let mut fr_t = Vec::new();
+            if is_used {
+                if let Some(tid) = br_basic.pop() {
+                    br_t.push(tid);
+                }
+                if let Some(tid) = fr_basic.pop() {
+                    fr_t.push(tid);
+                }
+            }
+            theaters[i] = WarTheaterSlot {
+                position: (i + 1) as u8,
+                name: names[i].to_string(),
+                is_used,
+                britain_tile_count: br_t.len() as u8,
+                france_tile_count: fr_t.len() as u8,
+                britain_tiles: br_t,
+                france_tiles: fr_t,
+            };
+        }
+
+        self.tracks_mut(Faction::Britain).bonus_war_tiles_assigned = 0;
+        self.tracks_mut(Faction::France).bonus_war_tiles_assigned = 0;
+
+        // Living Playbook WSS setup: France starts with 1 Bonus War Tile in Position 1 (Central Europe)
+        if war == WarCode::Wss {
+            if let Some(bonus_tid) = fr_bonus.pop() {
+                theaters[0].france_tiles.push(bonus_tid);
+                theaters[0].france_tile_count = theaters[0].france_tiles.len() as u8;
+                self.tracks_mut(Faction::France).bonus_war_tiles_assigned = 1;
+            }
+        }
+
+        self.upcoming_war = Some(UpcomingWarState {
+            war_code: war,
+            abbreviation: war.display_abbr().to_string(),
+            full_name: war.full_name().to_string(),
+            theaters,
+            remaining_basic_pool: [br_basic, fr_basic],
+            remaining_bonus_pool: [br_bonus, fr_bonus],
+        });
+    }
+
+    /// Assigns 1 random Bonus War Tile for `faction` into an active theater with `< 3` tiles
+    /// (enforcing max 3 War Tiles per player per regional conflict). Returns `true` if assigned.
+    pub fn assign_bonus_war_tile(&mut self, faction: Faction, preferred_slot: Option<usize>) -> bool {
+        let Some(uw) = &mut self.upcoming_war else {
+            return false;
+        };
+        let f_idx = faction.idx();
+        if uw.remaining_bonus_pool[f_idx].is_empty() {
+            return false;
+        }
+        // Choose preferred slot if valid & < 3 tiles, else pick the active theater with the fewest tiles
+        let target_idx = preferred_slot
+            .filter(|&i| {
+                i < 4
+                    && uw.theaters[i].is_used
+                    && match faction {
+                        Faction::Britain => uw.theaters[i].britain_tiles.len() < 3,
+                        Faction::France => uw.theaters[i].france_tiles.len() < 3,
+                    }
+            })
+            .or_else(|| {
+                (0..4)
+                    .filter(|&i| {
+                        uw.theaters[i].is_used
+                            && match faction {
+                                Faction::Britain => uw.theaters[i].britain_tiles.len() < 3,
+                                Faction::France => uw.theaters[i].france_tiles.len() < 3,
+                            }
+                    })
+                    .min_by_key(|&i| match faction {
+                        Faction::Britain => (uw.theaters[i].britain_tiles.len(), i),
+                        Faction::France => (uw.theaters[i].france_tiles.len(), i),
+                    })
+            });
+
+        let Some(slot_i) = target_idx else {
+            return false;
+        };
+        let Some(tile_idx) = uw.remaining_bonus_pool[f_idx].pop() else {
+            return false;
+        };
+
+        match faction {
+            Faction::Britain => {
+                uw.theaters[slot_i].britain_tiles.push(tile_idx);
+                uw.theaters[slot_i].britain_tile_count = uw.theaters[slot_i].britain_tiles.len() as u8;
+            }
+            Faction::France => {
+                uw.theaters[slot_i].france_tiles.push(tile_idx);
+                uw.theaters[slot_i].france_tile_count = uw.theaters[slot_i].france_tiles.len() as u8;
+            }
+        }
+        self.tracks_mut(faction).bonus_war_tiles_assigned =
+            self.tracks(faction).bonus_war_tiles_assigned.saturating_add(1);
+        true
+    }
+
+    /// Returns true if `faction` can still receive a Bonus War Tile in the upcoming War (< 3 tiles in at least one active theater).
+    pub fn can_assign_bonus_war_tile(&self, faction: Faction) -> bool {
+        let Some(uw) = &self.upcoming_war else {
+            return false;
+        };
+        let f_idx = faction.idx();
+        if uw.remaining_bonus_pool[f_idx].is_empty() {
+            return false;
+        }
+        uw.theaters.iter().any(|th| {
+            th.is_used
+                && match faction {
+                    Faction::Britain => th.britain_tiles.len() < 3,
+                    Faction::France => th.france_tiles.len() < 3,
+                }
+        })
     }
 
     #[inline]

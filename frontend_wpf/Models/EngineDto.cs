@@ -98,8 +98,50 @@ public sealed class GameStateDto
     [JsonPropertyName("pending_war")]
     public string? PendingWar { get; set; }
 
+    [JsonPropertyName("upcoming_war")]
+    public UpcomingWarStateDto? UpcomingWar { get; set; }
+
     [JsonPropertyName("last_war_vp_swing")]
     public int LastWarVpSwing { get; set; }
+}
+
+public sealed class WarTheaterSlotDto
+{
+    [JsonPropertyName("position")]
+    public int Position { get; set; }
+
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = string.Empty;
+
+    [JsonPropertyName("is_used")]
+    public bool IsUsed { get; set; }
+
+    [JsonPropertyName("britain_tiles")]
+    public List<int> BritainTiles { get; set; } = new();
+
+    [JsonPropertyName("france_tiles")]
+    public List<int> FranceTiles { get; set; } = new();
+
+    [JsonPropertyName("britain_tile_count")]
+    public int BritainTileCount { get; set; }
+
+    [JsonPropertyName("france_tile_count")]
+    public int FranceTileCount { get; set; }
+}
+
+public sealed class UpcomingWarStateDto
+{
+    [JsonPropertyName("war_code")]
+    public string WarCode { get; set; } = string.Empty;
+
+    [JsonPropertyName("abbreviation")]
+    public string Abbreviation { get; set; } = string.Empty;
+
+    [JsonPropertyName("full_name")]
+    public string FullName { get; set; } = string.Empty;
+
+    [JsonPropertyName("theaters")]
+    public List<WarTheaterSlotDto> Theaters { get; set; } = new();
 }
 
 public sealed class RegionAwardSlotDto
@@ -414,6 +456,39 @@ public sealed class TilesCatalogFile
 
     [JsonPropertyName("award_tiles")]
     public List<AwardTileMetaDto> AwardTiles { get; set; } = new();
+
+    [JsonPropertyName("war_tiles")]
+    public List<WarTileMetaDto> WarTiles { get; set; } = new();
+}
+
+public sealed class WarTileMetaDto
+{
+    [JsonPropertyName("id")]
+    public string Id { get; set; } = string.Empty;
+
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = string.Empty;
+
+    [JsonPropertyName("tile_class")]
+    public string TileClass { get; set; } = "Basic";
+
+    [JsonPropertyName("faction")]
+    public string Faction { get; set; } = string.Empty;
+
+    [JsonPropertyName("war_code")]
+    public string WarCode { get; set; } = string.Empty;
+
+    [JsonPropertyName("strength")]
+    public int Strength { get; set; }
+
+    [JsonPropertyName("bonus_effects")]
+    public List<string> BonusEffects { get; set; } = new();
+
+    [JsonPropertyName("image")]
+    public string? Image { get; set; }
+
+    [JsonPropertyName("image_file")]
+    public string? ImageFile { get; set; }
 }
 
 public sealed class AwardTileMetaDto

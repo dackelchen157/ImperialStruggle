@@ -216,7 +216,7 @@ def main() -> None:
         "conflict": ("Markers_Conflict.png", "Counters/Conflict.png"),
         "exhausted": ("Markers_Exhausted.png", "Counters/Exhausted.png"),
         "huguenot": ("Markers_NewWorldHuguenots.png", "Counters/Huguenot.png"),
-        "vp": ("Markers_VP.png", "Counters/VP.png"),
+        "vp": ("Markers_VictoryPoints.png", "Counters/Markers_VictoryPoints.png"),
         "game_turn": ("Markers_Game Turn.png", "Counters/GameTurn.png"),
         "initiative_britain": ("Markers_Initiative-BR.png", "Counters/Initiative_Britain.png"),
         "initiative_france": ("Markers_Initiative-FR.png", "Counters/Initiative_France.png"),

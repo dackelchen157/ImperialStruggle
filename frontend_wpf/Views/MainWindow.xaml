@@ -223,5 +223,101 @@
             </Border>
         </Border>
 
+        <!-- Modal Overlay: Human Player's Face-Up War Tiles for Selected Regional Conflict -->
+        <Border Grid.RowSpan="2"
+                Visibility="{Binding IsWarTileModalOpen, Converter={StaticResource BoolToVis}}"
+                Background="#C8160619"
+                Panel.ZIndex="520">
+            <Border Width="540"
+                    MaxHeight="420"
+                    Background="#401449"
+                    BorderBrush="#C8A96B"
+                    BorderThickness="2"
+                    CornerRadius="8"
+                    Padding="16"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                        <Button Content="Close"
+                                DockPanel.Dock="Right"
+                                Command="{Binding CloseWarTileModalCommand}"
+                                Style="{StaticResource RoyalButtonStyle}"
+                                Background="#5A2266"
+                                BorderBrush="#8A4899"
+                                Foreground="#FFFFFF"
+                                Padding="14,5" />
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="{Binding WarTileModalTitle}"
+                                       FontSize="15"
+                                       FontWeight="Bold"
+                                       Foreground="#F3D998" />
+                            <TextBlock Text="{Binding WarTileModalSubtitle}"
+                                       FontSize="11"
+                                       Foreground="#D4BFE0"
+                                       Margin="0,2,0,0" />
+                        </StackPanel>
+                    </DockPanel>
+
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <ItemsControl ItemsSource="{Binding WarTileModalItems}" HorizontalAlignment="Center">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel Orientation="Horizontal" HorizontalAlignment="Center" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:WarTileVisualViewModel}">
+                                    <Border Width="148"
+                                            Background="#290E2D"
+                                            BorderBrush="#9E7D4E"
+                                            BorderThickness="1.5"
+                                            CornerRadius="6"
+                                            Padding="6"
+                                            Margin="6"
+                                            ToolTip="{Binding ToolTipText}">
+                                        <StackPanel HorizontalAlignment="Center">
+                                            <Border Width="126"
+                                                    Height="126"
+                                                    CornerRadius="5"
+                                                    ClipToBounds="True"
+                                                    Background="#1E0922"
+                                                    Visibility="{Binding HasTileImage, Converter={StaticResource BoolToVis}}">
+                                                <Image Source="{Binding TileImage}"
+                                                       Stretch="Uniform"
+                                                       RenderOptions.BitmapScalingMode="HighQuality" />
+                                            </Border>
+                                            <TextBlock Text="{Binding Name}"
+                                                       FontSize="11"
+                                                       FontWeight="Bold"
+                                                       Foreground="#FFF2D6"
+                                                       TextAlignment="Center"
+                                                       TextWrapping="Wrap"
+                                                       Margin="0,6,0,2" />
+                                            <TextBlock FontSize="10.5"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="#FFD700"
+                                                       TextAlignment="Center">
+                                                <Run Text="{Binding TileClass, Mode=OneWay}" />
+                                                <Run Text=" • Strength " />
+                                                <Run Text="{Binding StrengthText, Mode=OneWay}" />
+                                            </TextBlock>
+                                            <TextBlock Text="{Binding EffectText}"
+                                                       Visibility="{Binding HasEffect, Converter={StaticResource BoolToVis}}"
+                                                       FontSize="9.5"
+                                                       Foreground="#D8C8E6"
+                                                       TextAlignment="Center"
+                                                       TextWrapping="Wrap"
+                                                       Margin="0,2,0,0" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+        </Border>
+
     </Grid>
 </Window>

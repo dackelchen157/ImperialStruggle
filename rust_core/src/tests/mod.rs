@@ -1330,3 +1330,116 @@ fn test_regional_award_era_lifecycle_scoring_and_zero_leakage() {
         jump_award1
     );
 }
+
+#[test]
+fn test_war_theater_setup_living_playbook_and_zero_leakage() {
+    use crate::ai::tracker::CardTracker;
+
+    let data = load_repo_data();
+    let mut state = GameState::new(&data, 2026);
+
+    // 1. Turn 1 initial setup: WSS with exact 4 conflict names + France Bonus tile in Position 1
+    let wss = state.upcoming_war.as_ref().expect("WSS upcoming_war must be initialized at Turn 1");
+    assert_eq!(wss.war_code, WarCode::Wss);
+    assert_eq!(wss.abbreviation, "WSS");
+    assert_eq!(wss.full_name, "War of the Spanish Succession");
+    assert_eq!(
+        wss.theaters.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(),
+        vec!["Central Europe", "Spain", "Queen Anne's War", "Jacobite Rebellion"]
+    );
+    assert!(wss.theaters.iter().all(|t| t.is_used));
+    // Living Playbook: Britain has 1 Basic tile in each of 4 theaters; France has 2 in Pos 1 (1 Basic + 1 Bonus) and 1 in Pos 2..4
+    assert_eq!(wss.theaters[0].britain_tile_count, 1);
+    assert_eq!(wss.theaters[0].france_tile_count, 2);
+    assert!(data.war_tiles[wss.theaters[0].france_tiles[0]].is_basic);
+    assert!(!data.war_tiles[wss.theaters[0].france_tiles[1]].is_basic);
+    assert_eq!(data.war_tiles[wss.theaters[0].france_tiles[1]].war_code, Some(WarCode::Wss));
+    for i in 1..4 {
+        assert_eq!(wss.theaters[i].britain_tile_count, 1);
+        assert_eq!(wss.theaters[i].france_tile_count, 1);
+    }
+
+    // 2. Max 3 tiles per player per theater enforced on Bonus War Tile assignment
+    assert!(state.assign_bonus_war_tile(Faction::Britain, Some(0)));
+    assert!(state.assign_bonus_war_tile(Faction::Britain, Some(0)));
+    assert_eq!(state.upcoming_war.as_ref().unwrap().theaters[0].britain_tile_count, 3);
+    // Slot 0 is now full (3 tiles), so requesting slot 0 spills to slot 1
+    assert!(state.assign_bonus_war_tile(Faction::Britain, Some(0)));
+    assert_eq!(state.upcoming_war.as_ref().unwrap().theaters[0].britain_tile_count, 3);
+    assert_eq!(state.upcoming_war.as_ref().unwrap().theaters[1].britain_tile_count, 2);
+
+    // 3. Zero-leakage proof: France AI must NEVER see Britain's hidden War Tile identities!
+    let tracker_orig = CardTracker::from_state(&state, Faction::France, &data);
+    assert_eq!(tracker_orig.opponent_war_tile_counts, [3, 2, 1, 1]);
+
+    // Mutate Britain's hidden tiles in Position 0 (swap with different Basic/Bonus British tiles)
+    let mut swapped = state.clone();
+    let other_br_basic = swapped.upcoming_war.as_ref().unwrap().remaining_basic_pool[0][0];
+    let other_br_bonus = swapped.upcoming_war.as_ref().unwrap().remaining_bonus_pool[0][0];
+    {
+        let uw = swapped.upcoming_war.as_mut().unwrap();
+        uw.theaters[0].britain_tiles[0] = other_br_basic;
+        uw.theaters[0].britain_tiles[1] = other_br_bonus;
+    }
+    let tracker_swapped = CardTracker::from_state(&swapped, Faction::France, &data);
+    assert_eq!(
+        tracker_orig, tracker_swapped,
+        "CardTracker leaked human player's hidden War Tile identities!"
+    );
+
+    let mut r1 = FastRng::new(7777);
+    let mut r2 = FastRng::new(7777);
+    let det1 = tracker_orig.determinize(&state, &mut r1);
+    let det2 = tracker_swapped.determinize(&swapped, &mut r2);
+    assert_eq!(
+        det1.upcoming_war.as_ref().unwrap().theaters[0].britain_tiles,
+        det2.upcoming_war.as_ref().unwrap().theaters[0].britain_tiles
+    );
+
+    // Determinized opponent War Tiles must vary across seeds while preserving exact public counts
+    let mut seen_t0 = HashSet::new();
+    for s in 0u64..25 {
+        let mut r = FastRng::new(9000 + s);
+        let det = tracker_orig.determinize(&state, &mut r);
+        let uw = det.upcoming_war.as_ref().unwrap();
+        assert_eq!(uw.theaters[0].britain_tiles.len(), 3);
+        assert_eq!(uw.theaters[1].britain_tiles.len(), 2);
+        assert_eq!(uw.theaters[2].britain_tiles.len(), 1);
+        assert_eq!(uw.theaters[3].britain_tiles.len(), 1);
+        seen_t0.insert(uw.theaters[0].britain_tiles.clone());
+    }
+    assert!(seen_t0.len() > 3, "Determinized opponent War Tiles should vary across seeds");
+
+    // 4. Verify WAS, SYW, and AWI (Position 4 = Not Used) theater setups
+    state.setup_upcoming_war(WarCode::Was, &data);
+    let was = state.upcoming_war.as_ref().unwrap();
+    assert_eq!(was.abbreviation, "WAS");
+    assert_eq!(
+        was.theaters.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(),
+        vec!["Central Europe", "King George's War", "First Carnatic War", "Jacobite Rebellion"]
+    );
+    assert!(was.theaters.iter().all(|t| t.is_used && t.britain_tile_count == 1 && t.france_tile_count == 1));
+
+    state.setup_upcoming_war(WarCode::SevenYears, &data);
+    let syw = state.upcoming_war.as_ref().unwrap();
+    assert_eq!(syw.abbreviation, "SYW");
+    assert_eq!(
+        syw.theaters.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(),
+        vec!["Atlantic Dominance", "Third Carnatic War", "French & Indian War", "Prussia's Wars"]
+    );
+    assert!(syw.theaters.iter().all(|t| t.is_used && t.britain_tile_count == 1 && t.france_tile_count == 1));
+
+    state.setup_upcoming_war(WarCode::Awi, &data);
+    let awi = state.upcoming_war.as_ref().unwrap();
+    assert_eq!(awi.abbreviation, "AWI");
+    assert_eq!(
+        awi.theaters.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(),
+        vec!["American Revolution", "Mysore War", "Antilles War", "Not Used"]
+    );
+    for i in 0..3 {
+        assert!(awi.theaters[i].is_used && awi.theaters[i].britain_tile_count == 1 && awi.theaters[i].france_tile_count == 1);
+    }
+    assert!(!awi.theaters[3].is_used);
+    assert_eq!(awi.theaters[3].britain_tile_count, 0);
+    assert_eq!(awi.theaters[3].france_tile_count, 0);
+}
