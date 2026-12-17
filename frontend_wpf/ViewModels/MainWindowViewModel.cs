@@ -553,11 +553,13 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
         ActionLog.Add("[T2 AR3] Britain: Shifted Scotland (Alliance) (Diplomacy)");
         ActionLog.Add("[T2 AR3] Britain: Drafted Tile [Diplomacy 3 / Economic 2 + Event]");
-        ActionLog.Add("[T2 AR2] AI (France): Shifted Gibraltar (Military)");
-        ActionLog.Add("[T2 AR2] AI (France): Played Event [Acts of Union]");
-        ActionLog.Add("[T2 AR2] AI (France): Drafted Tile [Diplomacy 4 / Economic 2]");
+        ActionLog.Add("[T2 AR2] France places a hidden War Tile in Central Europe");
+        ActionLog.Add("[T2 AR2] France: Shifted Gibraltar (Military)");
+        ActionLog.Add("[T2 AR2] France: Played Event [Acts of Union]");
+        ActionLog.Add("[T2 AR2] France: Drafted Tile [Diplomacy 4 / Economic 2]");
         ActionLog.Add("[T2 AR1] Britain: Deployed Squadron to Gulf of Maine");
-        ActionLog.Add("[T2 AR1] Engine: SetupTurn (Global Demand: Furs • Sugar • Cotton)");
+        ActionLog.Add("[T2 AR0] France selects 2 hidden Ministry cards");
+        ActionLog.Add("[T2 AR0] Britain draws 3 Event cards; France draws 3 Event cards");
     }
 
     public static string ResolveDataDir()
@@ -1072,6 +1074,8 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     }
 
     public string OpponentFaction => SelectedHumanFaction == "Britain" ? "France" : "Britain";
+    public IReadOnlyList<string> EnginePublicLog => _snapshot.PublicLog;
+    public UiStateSnapshotDto CurrentSnapshot => _snapshot;
 
     public async Task ExecuteHumanActionAsync(ActionDto action)
     {
@@ -1080,11 +1084,13 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
         try
         {
+            var beforeSnap = _snapshot;
             string actionJson = JsonSerializer.Serialize(action, JsonOpts);
             string nextJson = _bridge.ApplyActionJson(actionJson);
-            AddLog($"{SelectedHumanFaction}: {DescribeAction(action)}");
             RecordEventIfPlayed(action);
             ApplySnapshot(nextJson);
+            LogHumanAction(action, beforeSnap, _snapshot);
+            LogNewlyRevealedMinistries(beforeSnap, _snapshot);
             await AdvanceEngineAndAiTurnsAsync();
         }
         catch (Exception ex)
@@ -1151,9 +1157,11 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                     "Scoring" => "ResolveScoring",
                     _ => "ResolveWar"
                 };
+                var beforeSnap = _snapshot;
                 string nextJson = _bridge.ApplyActionJson(JsonSerializer.Serialize(new ActionDto { Type = stepType }, JsonOpts));
-                AddLog($"Engine: {stepType} (Turn {_snapshot.State.Turn})");
                 ApplySnapshot(nextJson);
+                LogEngineTransition(stepType, beforeSnap, _snapshot);
+                LogNewlyRevealedMinistries(beforeSnap, _snapshot);
                 continue;
             }
 
@@ -1165,18 +1173,22 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
             // AI's turn -> execute IS-MCTS asynchronously off the UI thread
             IsAiThinking = true;
-            StatusBanner = $"AI Thinking... ({_snapshot.State.ActivePlayer} — {SelectedDifficulty})";
+            string aiFaction = _snapshot.State.ActivePlayer;
+            StatusBanner = $"AI Thinking... ({aiFaction} — {SelectedDifficulty})";
             try
             {
+                var beforeSnap = _snapshot;
                 string aiActionJson = await Task.Run(() => _bridge.ComputeAiMoveJson(diff));
                 var aiAction = JsonSerializer.Deserialize<ActionDto>(aiActionJson, JsonOpts);
                 string nextJson = _bridge.ApplyActionJson(aiActionJson);
                 if (aiAction is not null)
-                {
-                    AddLog($"AI ({_snapshot.State.ActivePlayer}): {DescribeAction(aiAction)}");
                     RecordEventIfPlayed(aiAction);
-                }
                 ApplySnapshot(nextJson);
+                if (aiAction is not null)
+                {
+                    LogAiActionSanitized(aiFaction, aiAction, beforeSnap, _snapshot);
+                    LogNewlyRevealedMinistries(beforeSnap, _snapshot);
+                }
             }
             finally
             {
@@ -2176,6 +2188,175 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         _ => $"Turn {Turn} ({Era}) — {Phase}"
     };
 
+    private void LogHumanAction(ActionDto act, UiStateSnapshotDto beforeSnap, UiStateSnapshotDto afterSnap)
+    {
+        if (act.Type == "BuyBonusWarTile")
+        {
+            LogWarTilePlacement(SelectedHumanFaction, revealDetails: true, beforeSnap, afterSnap);
+            return;
+        }
+        AddLog($"{SelectedHumanFaction}: {DescribeAction(act)}");
+        // Also log any Event-granted War Tile placement with full human tile details
+        LogWarTilePlacement(SelectedHumanFaction, revealDetails: true, beforeSnap, afterSnap);
+    }
+
+    /// <summary>
+    /// Logs an AI (opponent) action while strictly masking all private hidden information:
+    /// unrevealed Ministries, private Event Card draws/trims, and hidden War Tile identities.
+    /// </summary>
+    private void LogAiActionSanitized(string aiFaction, ActionDto act, UiStateSnapshotDto beforeSnap, UiStateSnapshotDto afterSnap)
+    {
+        switch (act.Type)
+        {
+            case "SelectMinistry":
+            {
+                int fIdx = aiFaction == "Britain" ? 0 : 1;
+                int beforeCnt = fIdx < beforeSnap.State.Factions.Count
+                    ? beforeSnap.State.Factions[fIdx].ActiveMinistries.Count(s => s is not null)
+                    : 0;
+                int afterCnt = fIdx < afterSnap.State.Factions.Count
+                    ? afterSnap.State.Factions[fIdx].ActiveMinistries.Count(s => s is not null)
+                    : 0;
+                if (beforeCnt < 2 && afterCnt == 2)
+                    AddLog($"{aiFaction} selects 2 hidden Ministry cards");
+                return;
+            }
+            case "ExchangeMinistry":
+                AddLog($"{aiFaction} exchanges a hidden Ministry card");
+                return;
+            case "FinishMinistryPhase":
+                AddLog($"{aiFaction} keeps its face-down Ministry cards");
+                return;
+            case "BuyBonusWarTile":
+                LogWarTilePlacement(aiFaction, revealDetails: false, beforeSnap, afterSnap);
+                return;
+            default:
+                AddLog($"{aiFaction}: {DescribeAction(act)}");
+                break;
+        }
+
+        // If an Event Card caused the AI to draw Event cards or place a hidden War Tile, log counts/theater only
+        string aiHandZone = aiFaction == "Britain" ? "InBritainHand" : "InFranceHand";
+        int beforeHand = beforeSnap.State.CardZones.Count(z => z == aiHandZone);
+        int afterHand = afterSnap.State.CardZones.Count(z => z == aiHandZone);
+        int netDrawn = afterHand - beforeHand + (act.Type == "PlayEventCard" ? 1 : 0);
+        if (netDrawn > 0)
+            AddLog($"{aiFaction} draws {netDrawn} Event card{(netDrawn == 1 ? "" : "s")}");
+
+        LogWarTilePlacement(aiFaction, revealDetails: false, beforeSnap, afterSnap);
+    }
+
+    private void LogEngineTransition(string stepType, UiStateSnapshotDto beforeSnap, UiStateSnapshotDto afterSnap)
+    {
+        if (stepType == "SetupTurn")
+        {
+            AddLog($"Turn {afterSnap.State.Turn} ({afterSnap.State.Era}) Setup — Global Demand: {GlobalDemandText}");
+            foreach (string faction in new[] { "Britain", "France" })
+            {
+                string zone = faction == "Britain" ? "InBritainHand" : "InFranceHand";
+                int beforeHand = beforeSnap.State.CardZones.Count(z => z == zone);
+                int afterHand = afterSnap.State.CardZones.Count(z => z == zone);
+                AddLog($"{faction} draws 3 Event cards");
+                int trimmed = Math.Max(0, beforeHand + 3 - afterHand);
+                if (trimmed > 0)
+                    AddLog($"{faction} discards {trimmed} excess Event card{(trimmed == 1 ? "" : "s")} down to 3");
+            }
+            return;
+        }
+
+        if (stepType == "ResolveScoring")
+        {
+            AddLog($"End-of-Turn {beforeSnap.State.Turn} Scoring resolved (VP: {afterSnap.State.Vp})");
+            return;
+        }
+
+        if (stepType == "ResolveWar")
+        {
+            var uw = beforeSnap.State.UpcomingWar;
+            if (uw is not null && _catalog is not null)
+            {
+                AddLog($"War Resolution: {uw.FullName} ({uw.Abbreviation})");
+                foreach (var th in uw.Theaters)
+                {
+                    if (!th.IsUsed) continue;
+                    string Fmt(List<int> ids) => string.Join(", ", ids
+                        .Where(i => i >= 0 && i < _catalog.Tiles.WarTiles.Count)
+                        .Select(i =>
+                        {
+                            var wt = _catalog.Tiles.WarTiles[i];
+                            string s = wt.Strength > 0 ? $"+{wt.Strength}" : wt.Strength.ToString();
+                            return $"{wt.Name} ({s})";
+                        }));
+                    AddLog($"{uw.Abbreviation} — {th.Name}: Britain [{Fmt(th.BritainTiles)}] vs France [{Fmt(th.FranceTiles)}]");
+                }
+                int swing = afterSnap.State.LastWarVpSwing;
+                string swingStr = swing >= 0 ? $"+{swing}" : swing.ToString();
+                AddLog($"{uw.Abbreviation} complete (VP swing: {swingStr}, VP now {afterSnap.State.Vp})");
+            }
+            else
+            {
+                AddLog($"Engine: ResolveWar (Turn {beforeSnap.State.Turn})");
+            }
+        }
+    }
+
+    private void LogWarTilePlacement(string faction, bool revealDetails, UiStateSnapshotDto beforeSnap, UiStateSnapshotDto afterSnap)
+    {
+        var buw = beforeSnap.State.UpcomingWar;
+        var auw = afterSnap.State.UpcomingWar;
+        if (buw is null || auw is null || buw.WarCode != auw.WarCode)
+            return;
+
+        bool isBritain = faction == "Britain";
+        for (int i = 0; i < auw.Theaters.Count && i < buw.Theaters.Count; i++)
+        {
+            var bth = buw.Theaters[i];
+            var ath = auw.Theaters[i];
+            if (!ath.IsUsed) continue;
+
+            var bList = isBritain ? bth.BritainTiles : bth.FranceTiles;
+            var aList = isBritain ? ath.BritainTiles : ath.FranceTiles;
+            if (aList.Count <= bList.Count) continue;
+
+            for (int k = bList.Count; k < aList.Count; k++)
+            {
+                if (revealDetails && _catalog is not null && aList[k] >= 0 && aList[k] < _catalog.Tiles.WarTiles.Count)
+                {
+                    var wt = _catalog.Tiles.WarTiles[aList[k]];
+                    string strTxt = wt.Strength > 0 ? $"+{wt.Strength}" : wt.Strength.ToString();
+                    AddLog($"{faction}: Placed War Tile [{wt.Name} ({strTxt})] in {ath.Name}");
+                }
+                else
+                {
+                    AddLog($"{faction} places a hidden War Tile in {ath.Name}");
+                }
+            }
+        }
+    }
+
+    private void LogNewlyRevealedMinistries(UiStateSnapshotDto beforeSnap, UiStateSnapshotDto afterSnap)
+    {
+        if (_catalog is null)
+            return;
+        for (int fIdx = 0; fIdx < 2 && fIdx < beforeSnap.State.Factions.Count && fIdx < afterSnap.State.Factions.Count; fIdx++)
+        {
+            string factionName = fIdx == 0 ? "Britain" : "France";
+            var bSlots = beforeSnap.State.Factions[fIdx].ActiveMinistries;
+            var aSlots = afterSnap.State.Factions[fIdx].ActiveMinistries;
+            for (int s = 0; s < aSlots.Count && s < 2; s++)
+            {
+                var aSlot = aSlots[s];
+                if (aSlot is null || !aSlot.IsRevealed) continue;
+                bool wasRevealed = s < bSlots.Count && bSlots[s] is { } bs && bs.MinistryIdx == aSlot.MinistryIdx && bs.IsRevealed;
+                if (!wasRevealed && aSlot.MinistryIdx >= 0 && aSlot.MinistryIdx < _catalog.Cards.MinistryCards.Count)
+                {
+                    string title = _catalog.Cards.MinistryCards[aSlot.MinistryIdx].Title;
+                    AddLog($"{factionName} reveals Ministry [{title}]");
+                }
+            }
+        }
+    }
+
     private string DescribeAction(ActionDto act)
     {
         if (_catalog is null)
@@ -2183,11 +2364,11 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         return act.Type switch
         {
             "SelectMinistry" when act.MinistryIdx is int mi && mi < _catalog.Cards.MinistryCards.Count
-                => $"Selected Ministry [{_catalog.Cards.MinistryCards[mi].Title}]",
+                => $"Selected Ministry [{_catalog.Cards.MinistryCards[mi].Title}] (hidden from AI)",
             "ExchangeMinistry" when act.MinistryIdx is int mi && mi < _catalog.Cards.MinistryCards.Count
-                => $"Exchanged Face-Down Ministry -> [{_catalog.Cards.MinistryCards[mi].Title}]",
+                => $"Exchanged hidden Ministry -> [{_catalog.Cards.MinistryCards[mi].Title}]",
             "FinishMinistryPhase"
-                => "Kept Face-Down Ministries (Step 7b)",
+                => "Kept face-down Ministries (Step 7b)",
             "DraftInvestmentTile" when act.TileIdx is int ti && ti < _catalog.Tiles.InvestmentTiles.Count
                 => $"Drafted Tile [{_catalog.Tiles.InvestmentTiles[ti].Name}]",
             "PlayEventCard" when act.CardIdx is int ci && ci < _catalog.Cards.EventCards.Count
@@ -2201,7 +2382,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             "RemoveConflict" when act.SpaceIdx is int si && si < _catalog.Spaces.Spaces.Count
                 => $"Removed Conflict at {_catalog.Spaces.Spaces[si].Name}",
             "ActivateAdvantage" when act.AdvantageIdx is int ai
-                => $"Activated Advantage #{ai + 1}",
+                => $"Activated Advantage [{(ai < BoardSpaces.Count ? BoardSpaces.FirstOrDefault(b => b.AdvantageIndex == ai)?.Name ?? $"#{ai + 1}" : $"#{ai + 1}")}]",
             _ => act.Type
         };
     }

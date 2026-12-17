@@ -9,23 +9,26 @@ mod tests;
 
 use ai::{choose_action_with_difficulty, choose_best_action, Difficulty};
 use data::GameData;
-use rules::{apply_action, get_legal_actions, Action};
+use rules::{apply_action, collect_public_action_logs, get_legal_actions, Action};
 use serde::Serialize;
 use state::GameState;
 use std::ffi::{CStr, CString};
 use std::os::raw::c_char;
 use std::path::Path;
 
-/// Container held across the C-ABI boundary for C# / Avalonia P/Invoke interop.
+/// Container held across the C-ABI boundary for C# / WPF P/Invoke interop.
 pub struct EngineHandle {
     pub data: GameData,
     pub state: GameState,
+    /// Strictly sanitized public action log (never leaks hidden Ministry, Event hand, or War Tile identities).
+    pub public_log: Vec<String>,
 }
 
 #[derive(Serialize)]
 struct UiStateSnapshot<'a> {
     state: &'a GameState,
     legal_actions: Vec<Action>,
+    public_log: &'a [String],
 }
 
 /// Initializes a new Imperial Struggle game engine from the JSON `data/` directory.
@@ -43,7 +46,11 @@ pub unsafe extern "C" fn init_game(data_dir_path: *const c_char, seed: u64) -> *
             return std::ptr::null_mut();
         };
         let state = GameState::new(&data, seed);
-        Box::into_raw(Box::new(EngineHandle { data, state }))
+        Box::into_raw(Box::new(EngineHandle {
+            data,
+            state,
+            public_log: Vec::new(),
+        }))
     }))
     .unwrap_or(std::ptr::null_mut())
 }
@@ -61,6 +68,7 @@ pub unsafe extern "C" fn get_ui_state_json(handle: *const EngineHandle) -> *mut 
         let snapshot = UiStateSnapshot {
             state: &engine.state,
             legal_actions,
+            public_log: &engine.public_log,
         };
         match serde_json::to_string(&snapshot) {
             Ok(json) => CString::new(json).map_or(std::ptr::null_mut(), CString::into_raw),
@@ -87,9 +95,12 @@ pub unsafe extern "C" fn apply_action_json(
         let Ok(action) = serde_json::from_str::<Action>(json_str) else {
             return std::ptr::null_mut();
         };
+        let before = engine.state.clone();
         if apply_action(&mut engine.state, &engine.data, &action).is_err() {
             return std::ptr::null_mut();
         }
+        let mut new_logs = collect_public_action_logs(&before, &engine.state, &action, &engine.data);
+        engine.public_log.append(&mut new_logs);
         get_ui_state_json(handle)
     }))
     .unwrap_or(std::ptr::null_mut())

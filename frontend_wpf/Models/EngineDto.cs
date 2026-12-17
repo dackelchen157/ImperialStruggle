@@ -16,6 +16,9 @@ public sealed class UiStateSnapshotDto
 
     [JsonPropertyName("legal_actions")]
     public List<ActionDto> LegalActions { get; set; } = new();
+
+    [JsonPropertyName("public_log")]
+    public List<string> PublicLog { get; set; } = new();
 }
 
 public sealed class GameStateDto

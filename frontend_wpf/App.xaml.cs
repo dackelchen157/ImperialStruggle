@@ -313,6 +313,61 @@ public partial class App : Application
             }
 
             Console.WriteLine($"[SmokeTest] After Human Turn + Async AI Response: AR={vm.ActionRound} Phase={vm.Phase} Active={vm.ActivePlayer} VP={vm.Vp}");
+
+            // Verify zero-leakage Action & Combat Log sanitization for AI private information
+            string combinedUiLog = string.Join("\n", vm.ActionLog);
+            string combinedEngineLog = string.Join("\n", vm.EnginePublicLog);
+            if (!combinedUiLog.Contains("France selects 2 hidden Ministry cards"))
+                throw new Exception("ActionLog missing sanitized AI Ministry selection message ('France selects 2 hidden Ministry cards').");
+            if (!combinedUiLog.Contains("France draws 3 Event cards"))
+                throw new Exception("ActionLog missing sanitized Event card draw message ('France draws 3 Event cards').");
+
+            // No unrevealed AI Ministry card name may appear in ActionLog or Rust public_log
+            foreach (var oppMin in vm.OpponentActiveMinistries.Where(m => !m.IsEmptySlot && !m.IsRevealed))
+            {
+                if (combinedUiLog.Contains(oppMin.Title, StringComparison.OrdinalIgnoreCase))
+                    throw new Exception($"ActionLog leaked unrevealed AI Ministry '{oppMin.Title}'!");
+                if (combinedEngineLog.Contains(oppMin.Title, StringComparison.OrdinalIgnoreCase))
+                    throw new Exception($"Rust public_log leaked unrevealed AI Ministry '{oppMin.Title}'!");
+            }
+
+            // No unrevealed AI Bonus War Tile name may appear in ActionLog or Rust public_log prior to War Resolution
+            var uwLive = vm.CurrentSnapshot.State.UpcomingWar;
+            if (uwLive is not null)
+            {
+                foreach (var th in uwLive.Theaters.Where(t => t.IsUsed))
+                {
+                    foreach (int wtIdx in th.FranceTiles)
+                    {
+                        if (wtIdx >= 0 && wtIdx < catalog.Tiles.WarTiles.Count)
+                        {
+                            var wt = catalog.Tiles.WarTiles[wtIdx];
+                            if (!string.Equals(wt.TileClass, "Basic", StringComparison.OrdinalIgnoreCase))
+                            {
+                                if (combinedUiLog.Contains(wt.Name, StringComparison.OrdinalIgnoreCase))
+                                    throw new Exception($"ActionLog leaked unrevealed AI Bonus War Tile '{wt.Name}'!");
+                                if (combinedEngineLog.Contains(wt.Name, StringComparison.OrdinalIgnoreCase))
+                                    throw new Exception($"Rust public_log leaked unrevealed AI Bonus War Tile '{wt.Name}'!");
+                            }
+                        }
+                    }
+                }
+            }
+
+            // No Event card currently hidden in AI's hand may appear in ActionLog or Rust public_log
+            for (int ci = 0; ci < vm.CurrentSnapshot.State.CardZones.Count && ci < catalog.Cards.EventCards.Count; ci++)
+            {
+                if (vm.CurrentSnapshot.State.CardZones[ci] == "InFranceHand")
+                {
+                    string evTitle = catalog.Cards.EventCards[ci].Title;
+                    if (combinedUiLog.Contains(evTitle, StringComparison.OrdinalIgnoreCase))
+                        throw new Exception($"ActionLog leaked hidden AI Event Card '{evTitle}'!");
+                    if (combinedEngineLog.Contains(evTitle, StringComparison.OrdinalIgnoreCase))
+                        throw new Exception($"Rust public_log leaked hidden AI Event Card '{evTitle}'!");
+                }
+            }
+            Console.WriteLine("[SmokeTest] Verified zero-leakage Action & Combat Log (0 unrevealed AI Ministries, Event Cards, or War Tiles leaked)!");
+
             Console.WriteLine($"[SmokeTest] Action Log Entries: {vm.ActionLog.Count} | Cached Bitmaps: {AssetImageLoader.CachedBitmapCount}");
             Console.WriteLine("[SmokeTest] PASSED!");
             testWindow?.Close();

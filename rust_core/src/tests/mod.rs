@@ -1443,3 +1443,135 @@ fn test_war_theater_setup_living_playbook_and_zero_leakage() {
     assert_eq!(awi.theaters[3].britain_tile_count, 0);
     assert_eq!(awi.theaters[3].france_tile_count, 0);
 }
+
+#[test]
+fn test_public_action_log_zero_leakage() {
+    use crate::rules::collect_public_action_logs;
+
+    let data = load_repo_data();
+    let mut state = GameState::new(&data, 2026);
+    let mut public_log: Vec<String> = Vec::new();
+
+    let step = |st: &mut GameState, log: &mut Vec<String>, act: &Action| {
+        let before = st.clone();
+        apply_action(st, &data, act).unwrap();
+        let mut logs = collect_public_action_logs(&before, st, act, &data);
+        log.append(&mut logs);
+    };
+
+    // 1. Turn 1 Setup (Event card draws)
+    step(&mut state, &mut public_log, &Action::SetupTurn);
+    assert!(public_log.iter().any(|l| l == "Britain draws 3 Event cards"));
+    assert!(public_log.iter().any(|l| l == "France draws 3 Event cards"));
+
+    // 2. Ministry Selection for both factions (France picks M-1 & M-2; Britain picks M-6 & M-7)
+    let fr_m0 = data.ministry_cards.iter().find(|c| c.id == "M-1").unwrap().idx;
+    let fr_m1 = data.ministry_cards.iter().find(|c| c.id == "M-2").unwrap().idx;
+    let br_m0 = data.ministry_cards.iter().find(|c| c.id == "M-6").unwrap().idx;
+    let br_m1 = data.ministry_cards.iter().find(|c| c.id == "M-7").unwrap().idx;
+
+    step(&mut state, &mut public_log, &Action::SelectMinistry { ministry_idx: fr_m0 });
+    step(&mut state, &mut public_log, &Action::SelectMinistry { ministry_idx: fr_m1 });
+    step(&mut state, &mut public_log, &Action::SelectMinistry { ministry_idx: br_m0 });
+    step(&mut state, &mut public_log, &Action::SelectMinistry { ministry_idx: br_m1 });
+
+    assert!(public_log.iter().any(|l| l == "France selects 2 hidden Ministry cards"));
+    assert!(public_log.iter().any(|l| l == "Britain selects 2 hidden Ministry cards"));
+
+    // 3. France places a hidden Bonus War Tile during AR 1
+    let tile_act = get_legal_actions(&state, &data)[0].clone();
+    step(&mut state, &mut public_log, &tile_act);
+    step(&mut state, &mut public_log, &Action::SkipEvent);
+    state.mil_ap = state.mil_ap.max(2);
+    step(&mut state, &mut public_log, &Action::BuyBonusWarTile);
+
+    assert!(
+        public_log
+            .iter()
+            .any(|l| l.starts_with("France places a hidden War Tile in ")),
+        "Expected sanitized War Tile placement entry in public_log: {:?}",
+        public_log
+    );
+
+    // 4. ZERO-LEAKAGE CHECK before reveal:
+    //    - NO unrevealed Ministry title appears anywhere in public_log
+    //    - NO Event card title currently held in either hand appears anywhere in public_log
+    //    - NO War Tile name allocated in upcoming_war appears anywhere in public_log
+    let joined_before = public_log.join("\n");
+    for m_idx in [fr_m0, fr_m1, br_m0, br_m1] {
+        let title = &data.ministry_cards[m_idx].title;
+        assert!(
+            !joined_before.contains(title),
+            "Public log leaked unrevealed Ministry '{}':\n{}",
+            title,
+            joined_before
+        );
+    }
+    for faction in [Faction::Britain, Faction::France] {
+        for c_idx in state.hand_cards(faction) {
+            let title = &data.event_cards[c_idx].title;
+            assert!(
+                !joined_before.contains(title),
+                "Public log leaked private Event card '{}' in {:?} hand:\n{}",
+                title,
+                faction,
+                joined_before
+            );
+        }
+    }
+    if let Some(uw) = &state.upcoming_war {
+        for th in &uw.theaters {
+            for &wt_idx in th.britain_tiles.iter().chain(th.france_tiles.iter()) {
+                let wt = &data.war_tiles[wt_idx];
+                // Only check Bonus tile unique names (Basic names like "+1" could appear in generic AP text)
+                if !wt.is_basic {
+                    assert!(
+                        !joined_before.contains(&wt.name),
+                        "Public log leaked unrevealed Bonus War Tile '{}':\n{}",
+                        wt.name,
+                        joined_before
+                    );
+                }
+            }
+        }
+    }
+
+    // 5. Reveal check: triggering M-6 (Jonathan Swift) on Scotland MUST log the newly revealed Ministry!
+    let scot = data.space_idx("Space_032").unwrap();
+    state.active_player = Faction::Britain;
+    state.phase = Phase::ActionRoundSpendAp;
+    state.dip_ap = 2;
+    step(
+        &mut state,
+        &mut public_log,
+        &Action::ShiftSpace {
+            space_idx: scot,
+            ap_type: crate::data::ApType::Diplomacy,
+        },
+    );
+    let swift_title = &data.ministry_cards[br_m0].title;
+    assert!(
+        public_log
+            .iter()
+            .any(|l| l == &format!("Britain reveals Ministry [{}]", swift_title)),
+        "Expected revealed Ministry announcement for '{}', got: {:?}",
+        swift_title,
+        public_log
+    );
+
+    // 6. War Resolution reveal check: ResolveWar MUST reveal War Tile names in public_log!
+    let expected_bonus_name = {
+        let uw = state.upcoming_war.as_ref().unwrap();
+        let fr_bonus_idx = uw.theaters[0].france_tiles[1];
+        data.war_tiles[fr_bonus_idx].name.clone()
+    };
+    state.pending_war = Some(WarCode::Wss);
+    state.phase = Phase::WarResolution;
+    step(&mut state, &mut public_log, &Action::ResolveWar);
+    assert!(
+        public_log.iter().any(|l| l.contains(&expected_bonus_name)),
+        "Expected War Resolution to reveal WSS Bonus War Tile '{}', got: {:?}",
+        expected_bonus_name,
+        public_log
+    );
+}

@@ -1531,3 +1531,213 @@ fn finalize_game_winner(state: &mut GameState) {
         };
     }
 }
+
+/// Produces strictly sanitized, zero-leakage public Action & Combat Log entries for a single
+/// applied `Action` by comparing `before` and `after` game states.
+///
+/// Hidden information guarantees:
+/// - Never logs unrevealed Ministry card titles (only logs `"<Faction> selects 2 hidden Ministry cards"`
+///   or `"<Faction> exchanges a hidden Ministry card"`, revealing names ONLY when `is_revealed` flips `true`).
+/// - Never logs card names drawn into hands or trimmed (only logs `"<Faction> draws <N> Event cards"`).
+/// - Never logs War Tile names/values on placement (only logs `"<Faction> places a hidden War Tile in <Theater>"`,
+///   revealing tile names/values ONLY during `ResolveWar`).
+pub fn collect_public_action_logs(
+    before: &GameState,
+    after: &GameState,
+    action: &Action,
+    data: &GameData,
+) -> Vec<String> {
+    let mut entries = Vec::new();
+    let actor = before.active_player;
+    let actor_name = match actor {
+        Faction::Britain => "Britain",
+        Faction::France => "France",
+    };
+
+    match action {
+        Action::SetupTurn => {
+            entries.push(format!("Turn {} ({:?}) Setup started", after.turn, after.era));
+            for f in [Faction::Britain, Faction::France] {
+                let fname = match f {
+                    Faction::Britain => "Britain",
+                    Faction::France => "France",
+                };
+                entries.push(format!("{} draws 3 Event cards", fname));
+                let before_hand = before.hand_cards(f).len();
+                let after_hand = after.hand_cards(f).len();
+                let trimmed = (before_hand + 3).saturating_sub(after_hand);
+                if trimmed > 0 {
+                    entries.push(format!(
+                        "{} discards {} excess Event card(s) down to 3",
+                        fname, trimmed
+                    ));
+                }
+            }
+            if !after.global_demand.is_empty() {
+                let gd: Vec<String> = after.global_demand.iter().map(|c| format!("{:?}", c)).collect();
+                entries.push(format!("Global Demand revealed: {}", gd.join(", ")));
+            }
+        }
+        Action::SelectMinistry { .. } => {
+            let before_cnt = before.tracks(actor).active_ministries.iter().flatten().count();
+            let after_cnt = after.tracks(actor).active_ministries.iter().flatten().count();
+            if before_cnt < 2 && after_cnt == 2 {
+                entries.push(format!("{} selects 2 hidden Ministry cards", actor_name));
+            }
+        }
+        Action::ExchangeMinistry { .. } => {
+            entries.push(format!("{} exchanges a hidden Ministry card", actor_name));
+        }
+        Action::FinishMinistryPhase => {
+            entries.push(format!("{} keeps its face-down Ministry cards", actor_name));
+        }
+        Action::DraftInvestmentTile { tile_idx } => {
+            if let Some(t) = data.investment_tiles.get(*tile_idx) {
+                entries.push(format!("{} drafts Investment Tile [{}]", actor_name, t.name));
+            }
+        }
+        Action::PlayEventCard { card_idx, pay_tp } => {
+            if let Some(c) = data.event_cards.get(*card_idx) {
+                let tp_note = if *pay_tp { " (paid 1 TP)" } else { "" };
+                entries.push(format!("{} plays Event [{}]{}", actor_name, c.title, tp_note));
+            }
+        }
+        Action::SkipEvent => {
+            entries.push(format!("{} skips Event play", actor_name));
+        }
+        Action::ShiftSpace { space_idx, ap_type } => {
+            if let Some(s) = data.spaces.get(*space_idx) {
+                entries.push(format!("{} shifts {} ({:?})", actor_name, s.name, ap_type));
+            }
+        }
+        Action::BuildOrRepairFort { space_idx } => {
+            if let Some(s) = data.spaces.get(*space_idx) {
+                entries.push(format!("{} builds/repairs Fort at {}", actor_name, s.name));
+            }
+        }
+        Action::DeploySquadron { space_idx } => {
+            if let Some(s) = data.spaces.get(*space_idx) {
+                entries.push(format!("{} deploys Squadron to {}", actor_name, s.name));
+            }
+        }
+        Action::ConstructSquadron => {
+            entries.push(format!("{} constructs a new Naval Squadron", actor_name));
+        }
+        Action::RemoveConflict { space_idx } => {
+            if let Some(s) = data.spaces.get(*space_idx) {
+                entries.push(format!("{} removes Conflict marker at {}", actor_name, s.name));
+            }
+        }
+        Action::BuyBonusWarTile => {
+            // Theater placement is logged cleanly below via War Theater count diff (zero tile-identity leakage)
+        }
+        Action::ReduceDebt { ap_type } => {
+            entries.push(format!("{} reduces Debt by 1 ({:?})", actor_name, ap_type));
+        }
+        Action::TakeDebtForAp { ap_type } => {
+            entries.push(format!("{} takes +1 Debt for +1 {:?} AP", actor_name, ap_type));
+        }
+        Action::ActivateAdvantage { advantage_idx } => {
+            if let Some(a) = data.advantages.get(*advantage_idx) {
+                entries.push(format!("{} activates Advantage [{}]", actor_name, a.name));
+            }
+        }
+        Action::EndActionRound => {
+            entries.push(format!("{} ends Action Round {}", actor_name, before.action_round));
+        }
+        Action::ResolveScoring => {
+            entries.push(format!(
+                "End-of-Turn {} Scoring resolved (VP: {})",
+                before.turn, after.vp
+            ));
+        }
+        Action::ResolveWar => {
+            // During War Resolution, all allocated War Tiles are now legally revealed!
+            if let Some(uw) = &before.upcoming_war {
+                entries.push(format!("War Resolution: {} ({})", uw.full_name, uw.abbreviation));
+                for th in &uw.theaters {
+                    if !th.is_used {
+                        continue;
+                    }
+                    let fmt_tiles = |ids: &[usize]| -> String {
+                        ids.iter()
+                            .filter_map(|&idx| data.war_tiles.get(idx))
+                            .map(|wt| {
+                                if wt.strength > 0 {
+                                    format!("{} (+{})", wt.name, wt.strength)
+                                } else {
+                                    format!("{} ({})", wt.name, wt.strength)
+                                }
+                            })
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    };
+                    entries.push(format!(
+                        "{} — {}: Britain [{}] vs France [{}]",
+                        uw.abbreviation,
+                        th.name,
+                        fmt_tiles(&th.britain_tiles),
+                        fmt_tiles(&th.france_tiles)
+                    ));
+                }
+                entries.push(format!(
+                    "{} complete (VP swing: {:+}, VP now {})",
+                    uw.abbreviation, after.last_war_vp_swing, after.vp
+                ));
+            }
+        }
+    }
+
+    // Detect any hidden War Tiles newly placed in a theater (from BuyBonusWarTile or Event card effects)
+    if let (Some(buw), Some(auw)) = (&before.upcoming_war, &after.upcoming_war) {
+        if buw.war_code == auw.war_code {
+            for i in 0..4 {
+                if !auw.theaters[i].is_used {
+                    continue;
+                }
+                let br_delta = auw.theaters[i]
+                    .britain_tile_count
+                    .saturating_sub(buw.theaters[i].britain_tile_count);
+                for _ in 0..br_delta {
+                    entries.push(format!(
+                        "Britain places a hidden War Tile in {}",
+                        auw.theaters[i].name
+                    ));
+                }
+                let fr_delta = auw.theaters[i]
+                    .france_tile_count
+                    .saturating_sub(buw.theaters[i].france_tile_count);
+                for _ in 0..fr_delta {
+                    entries.push(format!(
+                        "France places a hidden War Tile in {}",
+                        auw.theaters[i].name
+                    ));
+                }
+            }
+        }
+    }
+
+    // Detect any Ministry card newly flipped face-up (`is_revealed: false -> true`) and announce its revealed title!
+    for f in [Faction::Britain, Faction::France] {
+        let fname = match f {
+            Faction::Britain => "Britain",
+            Faction::France => "France",
+        };
+        let b_slots = before.tracks(f).active_ministries;
+        let a_slots = after.tracks(f).active_ministries;
+        for slot_i in 0..2 {
+            if let Some(a_slot) = a_slots[slot_i] {
+                let was_revealed = b_slots[slot_i].map_or(false, |bs| {
+                    bs.ministry_idx == a_slot.ministry_idx && bs.is_revealed
+                });
+                if a_slot.is_revealed && !was_revealed {
+                    if let Some(mdef) = data.ministry_cards.get(a_slot.ministry_idx) {
+                        entries.push(format!("{} reveals Ministry [{}]", fname, mdef.title));
+                    }
+                }
+            }
+        }
+    }
+
+    entries
+}
