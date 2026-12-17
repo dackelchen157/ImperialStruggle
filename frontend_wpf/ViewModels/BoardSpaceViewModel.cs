@@ -41,6 +41,11 @@ public sealed class BoardSpaceViewModel : ViewModelBase
     private BitmapImage? _squadronImage;
     private BitmapSource? _advantageImage;
     private BitmapImage? _conflictImage;
+    private BitmapImage? _topAwardImage;
+    private BitmapImage? _bottomAwardImage;
+    private string _topAwardToolTip = string.Empty;
+    private string _bottomAwardToolTip = string.Empty;
+    private bool _showEmptyTopAwardSlot;
 
     public string Id { get; init; } = string.Empty;
     public int? SpaceIndex { get; init; }
@@ -133,6 +138,62 @@ public sealed class BoardSpaceViewModel : ViewModelBase
         }
     }
     public bool HasConflictImage => _conflictImage is not null;
+
+    // --- Stacked Regional Award Tiles (Top & Bottom inside Region Award Box) ---
+    public BitmapImage? TopAwardImage
+    {
+        get => _topAwardImage;
+        private set
+        {
+            if (SetProperty(ref _topAwardImage, value))
+                OnPropertyChanged(nameof(HasTopAwardImage));
+        }
+    }
+    public bool HasTopAwardImage => _topAwardImage is not null;
+
+    public string TopAwardToolTip
+    {
+        get => _topAwardToolTip;
+        private set => SetProperty(ref _topAwardToolTip, value);
+    }
+
+    public bool ShowEmptyTopAwardSlot
+    {
+        get => _showEmptyTopAwardSlot;
+        private set => SetProperty(ref _showEmptyTopAwardSlot, value);
+    }
+
+    public BitmapImage? BottomAwardImage
+    {
+        get => _bottomAwardImage;
+        private set
+        {
+            if (SetProperty(ref _bottomAwardImage, value))
+                OnPropertyChanged(nameof(HasBottomAwardImage));
+        }
+    }
+    public bool HasBottomAwardImage => _bottomAwardImage is not null;
+
+    public string BottomAwardToolTip
+    {
+        get => _bottomAwardToolTip;
+        private set => SetProperty(ref _bottomAwardToolTip, value);
+    }
+
+    /// <summary>
+    /// Updates the stacked Top &amp; Bottom Regional Award tile slots inside a Region Award box.
+    /// When the Top tile has been scored and removed while a Bottom tile remains (Turns 2, 4, 6),
+    /// renders an empty Top slot above the revealed Bottom tile.
+    /// </summary>
+    public void SetRegionalAwardTiles(BitmapImage? topImg, string topTip, BitmapImage? bottomImg, string bottomTip)
+    {
+        TopAwardImage = topImg;
+        TopAwardToolTip = topTip;
+        BottomAwardImage = bottomImg;
+        BottomAwardToolTip = bottomTip;
+        ShowEmptyTopAwardSlot = IsAwardBox && topImg is null && bottomImg is not null;
+        OnPropertyChanged(nameof(ToolTipText));
+    }
 
     // --- Live General Records Track Markers (VP, Debt, Debt Limit, Treaty Points on 0-30) ---
     public ObservableCollection<TrackMarkerViewModel> TrackMarkers { get; } = new();
@@ -471,6 +532,20 @@ public sealed class BoardSpaceViewModel : ViewModelBase
                     ? $"\nClick: {LegalActionHint}"
                     : "";
                 return $"Navy Box\nBritain: {brSq} Squadron(s) | France: {frSq} Squadron(s){navyHint}";
+            }
+
+            if (IsAwardBox)
+            {
+                string prettyRegion = Region.Replace('_', ' ');
+                string topLine = HasTopAwardImage
+                    ? $"Top: {TopAwardToolTip.Replace("\n", " — ")}"
+                    : ShowEmptyTopAwardSlot
+                        ? "Top: Empty (Scored & Removed)"
+                        : "Top: Empty";
+                string botLine = HasBottomAwardImage
+                    ? $"Bottom: {BottomAwardToolTip.Replace("\n", " — ")}"
+                    : "Bottom: Empty";
+                return $"{Name} ({prettyRegion})\n{topLine}\n{botLine}";
             }
 
             if (AdvantageIndex.HasValue)

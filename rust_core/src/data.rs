@@ -384,10 +384,96 @@ struct MissingVassalSpaceRaw {
     center: Point2D,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum AwardTileKind {
+    /// 1x copy: +3 VP, requires leading region by +2 or more flags
+    Award3,
+    /// 1x copy: +2 VP, requires leading region by +2 or more flags
+    Award2,
+    /// 2x copies: +1 VP, requires simple majority (+1 or more flags)
+    Award1,
+    /// 2x copies: +1 VP + 1 Treaty Point, requires simple majority (+1 or more flags)
+    Award1Trp,
+    /// 2x copies: 0 VP + 1 Treaty Point, requires simple majority (+1 or more flags)
+    Award0Trp,
+}
+
+impl AwardTileKind {
+    /// Full 8-tile Regional Award Era pool (distributed 2 per region at the start of Turns 1, 3, 5).
+    pub const ERA_POOL: [AwardTileKind; 8] = [
+        AwardTileKind::Award3,
+        AwardTileKind::Award2,
+        AwardTileKind::Award1,
+        AwardTileKind::Award1,
+        AwardTileKind::Award1Trp,
+        AwardTileKind::Award1Trp,
+        AwardTileKind::Award0Trp,
+        AwardTileKind::Award0Trp,
+    ];
+
+    pub fn parse_id(id: &str) -> Option<Self> {
+        match id {
+            "AWARD_3" => Some(Self::Award3),
+            "AWARD_2" => Some(Self::Award2),
+            "AWARD_1" => Some(Self::Award1),
+            "AWARD_1_TRP" => Some(Self::Award1Trp),
+            "AWARD_0_TRP" => Some(Self::Award0Trp),
+            _ => None,
+        }
+    }
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Award3 => "AWARD_3",
+            Self::Award2 => "AWARD_2",
+            Self::Award1 => "AWARD_1",
+            Self::Award1Trp => "AWARD_1_TRP",
+            Self::Award0Trp => "AWARD_0_TRP",
+        }
+    }
+
+    pub fn vp(self) -> i8 {
+        match self {
+            Self::Award3 => 3,
+            Self::Award2 => 2,
+            Self::Award1 | Self::Award1Trp => 1,
+            Self::Award0Trp => 0,
+        }
+    }
+
+    pub fn tp(self) -> u8 {
+        match self {
+            Self::Award1Trp | Self::Award0Trp => 1,
+            _ => 0,
+        }
+    }
+
+    pub fn min_margin(self) -> u8 {
+        match self {
+            Self::Award3 | Self::Award2 => 2,
+            Self::Award1 | Self::Award1Trp | Self::Award0Trp => 1,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct AwardTileRaw {
+    id: String,
+    name: String,
+    vp: i8,
+    tp: u8,
+    min_margin: u8,
+    copies: u8,
+    #[serde(default)]
+    rules_text: String,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 struct TilesFileRaw {
     investment_tiles: Vec<InvestmentTileRaw>,
     war_tiles: Vec<WarTileRaw>,
+    #[serde(default)]
+    award_tiles: Vec<AwardTileRaw>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -539,6 +625,18 @@ pub struct MinistryCardDef {
 }
 
 #[derive(Debug, Clone)]
+pub struct AwardTileDef {
+    pub id: String,
+    pub kind: AwardTileKind,
+    pub name: String,
+    pub vp: i8,
+    pub tp: u8,
+    pub min_margin: u8,
+    pub copies: u8,
+    pub rules_text: String,
+}
+
+#[derive(Debug, Clone)]
 pub struct GameData {
     pub spaces: Vec<SpaceDef>,
     pub map_space_indices: Vec<usize>,
@@ -547,6 +645,7 @@ pub struct GameData {
     pub advantage_by_name: HashMap<String, usize>,
     pub investment_tiles: Vec<InvestmentTileDef>,
     pub war_tiles: Vec<WarTileDef>,
+    pub award_tiles: Vec<AwardTileDef>,
     pub event_cards: Vec<EventCardDef>,
     pub ministry_cards: Vec<MinistryCardDef>,
     pub spaces_by_war_theater: HashMap<String, Vec<usize>>,
@@ -764,6 +863,25 @@ impl GameData {
             })
             .collect();
 
+        // Regional Award Tiles (5 distinct designs expanding to 8-tile Era pool)
+        let award_tiles: Vec<AwardTileDef> = tiles_raw
+            .award_tiles
+            .into_iter()
+            .filter_map(|ar| {
+                let kind = AwardTileKind::parse_id(&ar.id)?;
+                Some(AwardTileDef {
+                    id: ar.id,
+                    kind,
+                    name: ar.name,
+                    vp: ar.vp,
+                    tp: ar.tp,
+                    min_margin: ar.min_margin,
+                    copies: ar.copies,
+                    rules_text: ar.rules_text,
+                })
+            })
+            .collect();
+
         Ok(Self {
             spaces,
             map_space_indices,
@@ -772,6 +890,7 @@ impl GameData {
             advantage_by_name,
             investment_tiles,
             war_tiles,
+            award_tiles,
             event_cards,
             ministry_cards,
             spaces_by_war_theater,

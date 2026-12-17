@@ -44,13 +44,18 @@ pub fn raw_strategic_score(state: &GameState, faction: Faction, data: &GameData)
     }
 
     // 2. Projected Region Award Dominance (Europe, North America, Caribbean, India)
+    // Uses the currently face-up Award tile's exact VP, TP, and required margin (+2 for Award_3/Award_2, +1 otherwise).
     for region in Region::MAP_REGIONS {
         let br_flags = count_region_flags(state, region, Faction::Britain, data) as i32;
         let fr_flags = count_region_flags(state, region, Faction::France, data) as i32;
         let diff = (br_flags - fr_flags) * (sign as i32);
 
+        let active_award = state.active_revealed_award(region);
+        let min_margin = active_award.map_or(1, |a| a.min_margin() as i32);
+        let mut award_vp = active_award.map_or(1.5, |a| a.vp() as f64);
+        let award_tp = active_award.map_or(0.0, |a| a.tp() as f64);
+
         // Award value (accounts for M-3 Court of the Sun King & M-18 Samuel Johnson in Europe)
-        let mut award_vp = 2.0;
         if region == Region::Europe {
             if state.has_active_ministry(Faction::Britain, "M-18", data) && faction == Faction::Britain {
                 award_vp += 1.0;
@@ -60,15 +65,26 @@ pub fn raw_strategic_score(state: &GameState, faction: Faction, data: &GameData)
             }
         }
 
-        // Projected Region Award swing + incremental board presence
-        let award_weight = if state.action_round >= 6 { 2.4 } else { 1.7 };
-        if diff > 0 {
-            score += award_vp * award_weight;
-        } else if diff < 0 {
-            score -= award_vp * award_weight;
+        let award_value = award_vp + award_tp * 1.15;
+        let award_weight = if state.action_round >= 6 { 2.6 } else { 1.9 };
+
+        if diff >= min_margin {
+            score += award_value * award_weight;
+        } else if diff <= -min_margin {
+            score -= award_value * award_weight;
+        } else if min_margin >= 2 {
+            // When Award_3 or Award_2 (+2 margin required) is face-up, reward stepping from 0 -> +1
+            // so the AI actively pushes for the +2 margin (and penalize falling to -1)
+            if diff == 1 {
+                score += award_value * award_weight * 0.48;
+            } else if diff == -1 {
+                score -= award_value * award_weight * 0.48;
+            }
         }
-        // Marginal value per extra flag (diminishing returns beyond +3 margin)
-        score += (diff.clamp(-5, 5) as f64) * 0.55;
+
+        // Marginal value per extra flag (higher per-flag weight when chasing a +2 margin Award_3 / Award_2)
+        let flag_scale = if min_margin >= 2 { 0.80 } else { 0.55 };
+        score += (diff.clamp(-5, 5) as f64) * flag_scale;
     }
 
     // 3. Global Demand Commodity Control (3 active commodities this turn)
@@ -258,6 +274,15 @@ pub fn score_action_prior(
                 if sd.war_theaters.iter().any(|w| w.starts_with(code)) {
                     value += 2.4;
                 }
+            }
+            // O(1) Regional Award priority (strongly favor regions with face-up +2-margin Award_3 / Award_2)
+            if let Some(award) = state.active_revealed_award(sd.region) {
+                value += match award {
+                    crate::data::AwardTileKind::Award3 => 2.2,
+                    crate::data::AwardTileKind::Award2 => 1.4,
+                    crate::data::AwardTileKind::Award1Trp => 0.7,
+                    crate::data::AwardTileKind::Award1 | crate::data::AwardTileKind::Award0Trp => 0.35,
+                };
             }
             // Connected Advantage bonus
             if sd.connected_advantage.is_some() {

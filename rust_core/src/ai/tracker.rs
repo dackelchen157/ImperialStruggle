@@ -1,5 +1,7 @@
-use crate::data::{Era, Faction, GameData};
-use crate::state::{ActiveMinistrySlot, CardZone, FastRng, GameState};
+use crate::data::{AwardTileKind, Era, Faction, GameData};
+use crate::state::{
+    ActiveMinistrySlot, CardZone, FastRng, GameState, RegionAwardBox, RegionAwardSlot,
+};
 use serde::{Deserialize, Serialize};
 
 /// Card, Deck, & Ministry Tracker for Information Set MCTS.
@@ -36,6 +38,13 @@ pub struct CardTracker {
     pub opponent_hidden_ministry_count: usize,
     /// Sorted pool of plausible Era-available opponent Ministry indices for hidden slots.
     pub opponent_possible_ministries: Vec<usize>,
+    /// Publicly visible Regional Award slots (`Some` ONLY when `is_revealed == true`).
+    pub revealed_region_awards: [RegionAwardBox; 4],
+    /// Region indices (`0..4`) that currently hold an unrevealed (`is_revealed == false`) Bottom Award tile.
+    pub hidden_bottom_award_regions: Vec<usize>,
+    /// Sorted multiset of the remaining unrevealed tiles from the 8-tile Era Award pool
+    /// (deduced strictly by subtracting publicly revealed tiles from `AwardTileKind::ERA_POOL`).
+    pub remaining_award_pool: Vec<AwardTileKind>,
 }
 
 impl CardTracker {
@@ -116,7 +125,37 @@ impl CardTracker {
             all_era_opp
         };
 
-        // `unseen_pool` and `opponent_possible_ministries` are naturally sorted by index (zero leakage)
+        // Strict zero-leakage Regional Award visibility:
+        // Only copy slots with `is_revealed == true`; deduce remaining pool strictly from
+        // `AwardTileKind::ERA_POOL` minus publicly revealed tiles (never reads hidden Bottom tiles!).
+        let mut revealed_region_awards = [RegionAwardBox::default(); 4];
+        let mut hidden_bottom_award_regions = Vec::new();
+        let mut remaining_award_pool = AwardTileKind::ERA_POOL.to_vec();
+
+        for r_idx in 0..4 {
+            let bx = state.region_awards[r_idx];
+            if let Some(top) = bx.top {
+                if top.is_revealed {
+                    revealed_region_awards[r_idx].top = Some(top);
+                    if let Some(pos) = remaining_award_pool.iter().position(|&k| k == top.tile) {
+                        remaining_award_pool.swap_remove(pos);
+                    }
+                }
+            }
+            if let Some(bot) = bx.bottom {
+                if bot.is_revealed {
+                    revealed_region_awards[r_idx].bottom = Some(bot);
+                    if let Some(pos) = remaining_award_pool.iter().position(|&k| k == bot.tile) {
+                        remaining_award_pool.swap_remove(pos);
+                    }
+                } else {
+                    hidden_bottom_award_regions.push(r_idx);
+                }
+            }
+        }
+        remaining_award_pool.sort();
+
+        // `unseen_pool`, `opponent_possible_ministries`, and `remaining_award_pool` are sorted (zero leakage)
         Self {
             ai_faction,
             current_era: state.era,
@@ -131,6 +170,9 @@ impl CardTracker {
             opponent_revealed_ministries,
             opponent_hidden_ministry_count,
             opponent_possible_ministries,
+            revealed_region_awards,
+            hidden_bottom_award_regions,
+            remaining_award_pool,
         }
     }
 
@@ -229,7 +271,21 @@ impl CardTracker {
             }
         }
 
-        // 3. Re-seed determinized world's RNG so simulations never peek at true future shuffles
+        // 3. Determinize unrevealed (`is_revealed == false`) Bottom Regional Award tiles from remaining Era pool
+        if !self.hidden_bottom_award_regions.is_empty() {
+            let mut award_pool = self.remaining_award_pool.clone();
+            rng.shuffle(&mut award_pool);
+            for (k, &r_idx) in self.hidden_bottom_award_regions.iter().enumerate() {
+                if let Some(&sampled_tile) = award_pool.get(k) {
+                    det.region_awards[r_idx].bottom = Some(RegionAwardSlot {
+                        tile: sampled_tile,
+                        is_revealed: false,
+                    });
+                }
+            }
+        }
+
+        // 4. Re-seed determinized world's RNG so simulations never peek at true future shuffles
         det.rng = FastRng::new(rng.next_u64());
         det
     }

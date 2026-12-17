@@ -86,6 +86,9 @@ public partial class App : Application
                         !a.ToolTipText.Contains("until after the Reset Phase", StringComparison.OrdinalIgnoreCase)) ||
                     !designVm.HumanAdvantages.Any(a => a.IsExhausted && a.TileImage is not null && a.TileImage.IsFrozen))
                     throw new Exception("Design-time HumanAdvantages missing Ready / Red Acquired tooltip / Frozen Grayscale Exhausted sample tiles.");
+                var designAwardBoxes = designVm.BoardSpaces.Where(s => s.IsAwardBox).ToList();
+                if (designAwardBoxes.Count != 4 || designAwardBoxes.Any(b => !b.HasTopAwardImage || !b.HasBottomAwardImage))
+                    throw new Exception("Design-time Region Award boxes must render stacked Top (face-up) and Bottom (Award_Back) tiles for Blend preview.");
             }
 
             using var vm = new MainWindowViewModel(dataDir);
@@ -211,6 +214,9 @@ public partial class App : Application
                 throw new Exception($"Unexpected Turn 1 starting Advantages: Human='{vm.HumanAdvantages[0].Name}' ({vm.HumanAdvantages[0].ToolTipText}), Opponent='{vm.OpponentAdvantages[0].Name}' ({vm.OpponentAdvantages[0].ToolTipText})");
             if (vm.BoardSpaces.Where(s => s.AdvantageIndex.HasValue).Any(s => string.IsNullOrWhiteSpace(s.AdvantageRulesText)))
                 throw new Exception("One or more board Advantage pentagons are missing official AdvantageRulesText!");
+            var liveAwardBoxes = vm.BoardSpaces.Where(s => s.IsAwardBox).ToList();
+            if (liveAwardBoxes.Count != 4 || liveAwardBoxes.Any(b => !b.HasTopAwardImage || !b.HasBottomAwardImage || !b.BottomAwardToolTip.Contains("Face-Down")))
+                throw new Exception("Expected 4 Region Award boxes on Turn 1 with revealed Top tile and face-down Bottom Award_Back tile.");
             if (trackMarkerCount != 7)
                 throw new Exception($"Expected 7 General Records Track markers with decoded images, got {trackMarkerCount}");
             if (turnMarkerCount != 1)
@@ -343,6 +349,9 @@ public partial class App : Application
         foreach (var gd in catalog.Tiles.GlobalDemandTiles)
             AssertLoads($"GlobalDemand/{gd.Commodity}", gd.ImageFile);
         AssertLoads("GlobalDemandBack", catalog.Tiles.GlobalDemandBackImage);
+        AssertLoads("RegionalAwardBack", catalog.Tiles.AwardBackImage);
+        foreach (var aw in catalog.Tiles.AwardTiles)
+            AssertLoads($"RegionalAward/{aw.Id}", aw.ImageFile);
 
         // 3. Core Counters + 22 Advantage Tiles (Active + Exhausted)
         foreach (var kv in catalog.Spaces.CounterImages)

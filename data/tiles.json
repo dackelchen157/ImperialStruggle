@@ -3019,5 +3019,63 @@
       "image": "Global Demand_Cotton.png",
       "image_file": "Assets/Tiles/GD_Cotton.png"
     }
+  ],
+  "award_back_image": "Assets/Counters/Award_Back.png",
+  "award_tiles": [
+    {
+      "id": "AWARD_3",
+      "name": "3 VP Award",
+      "vp": 3,
+      "tp": 0,
+      "min_margin": 2,
+      "copies": 1,
+      "image": "Award_3.png",
+      "image_file": "Assets/Counters/Award_3.png",
+      "rules_text": "+3 VP if leading this region by +2 or more flags."
+    },
+    {
+      "id": "AWARD_2",
+      "name": "2 VP Award",
+      "vp": 2,
+      "tp": 0,
+      "min_margin": 2,
+      "copies": 1,
+      "image": "Award_2.png",
+      "image_file": "Assets/Counters/Award_2.png",
+      "rules_text": "+2 VP if leading this region by +2 or more flags."
+    },
+    {
+      "id": "AWARD_1",
+      "name": "1 VP Award",
+      "vp": 1,
+      "tp": 0,
+      "min_margin": 1,
+      "copies": 2,
+      "image": "Award_1(x2).png",
+      "image_file": "Assets/Counters/Award_1(x2).png",
+      "rules_text": "+1 VP for controlling a simple majority (+1 or more flags) in this region."
+    },
+    {
+      "id": "AWARD_1_TRP",
+      "name": "1 VP + 1 TP Award",
+      "vp": 1,
+      "tp": 1,
+      "min_margin": 1,
+      "copies": 2,
+      "image": "Award_1 TRP(x2).png",
+      "image_file": "Assets/Counters/Award_1 TRP(x2).png",
+      "rules_text": "+1 VP and +1 Treaty Point for controlling a simple majority (+1 or more flags) in this region."
+    },
+    {
+      "id": "AWARD_0_TRP",
+      "name": "1 TP Award",
+      "vp": 0,
+      "tp": 1,
+      "min_margin": 1,
+      "copies": 2,
+      "image": "Award_0 TRP(x2).png",
+      "image_file": "Assets/Counters/Award_0 TRP(x2).png",
+      "rules_text": "+1 Treaty Point (0 VP) for controlling a simple majority (+1 or more flags) in this region."
+    }
   ]
 }

@@ -155,6 +155,34 @@ def main() -> None:
     tiles_data["global_demand_back_image"] = gd_back
     tiles_data["global_demand_tiles"] = gd_list
 
+    # Regional Award Tiles (8-tile Era pool from 5 distinct front designs + Award_Back.png)
+    award_back = copy_asset(img_dir, "Award_Back.png", assets_root, "Counters/Award_Back.png")
+    copied_count += 1
+    award_specs = [
+        ("AWARD_3", "3 VP Award", 3, 0, 2, 1, "Award_3.png", "+3 VP if leading this region by +2 or more flags."),
+        ("AWARD_2", "2 VP Award", 2, 0, 2, 1, "Award_2.png", "+2 VP if leading this region by +2 or more flags."),
+        ("AWARD_1", "1 VP Award", 1, 0, 1, 2, "Award_1(x2).png", "+1 VP for controlling a simple majority (+1 or more flags) in this region."),
+        ("AWARD_1_TRP", "1 VP + 1 TP Award", 1, 1, 1, 2, "Award_1 TRP(x2).png", "+1 VP and +1 Treaty Point for controlling a simple majority (+1 or more flags) in this region."),
+        ("AWARD_0_TRP", "1 TP Award", 0, 1, 1, 2, "Award_0 TRP(x2).png", "+1 Treaty Point (0 VP) for controlling a simple majority (+1 or more flags) in this region."),
+    ]
+    award_list = []
+    for aid, name, vp, tp, min_margin, copies, src_name, rules_text in award_specs:
+        rel = copy_asset(img_dir, src_name, assets_root, f"Counters/{src_name}")
+        copied_count += 1
+        award_list.append({
+            "id": aid,
+            "name": name,
+            "vp": vp,
+            "tp": tp,
+            "min_margin": min_margin,
+            "copies": copies,
+            "image": src_name,
+            "image_file": rel,
+            "rules_text": rules_text,
+        })
+    tiles_data["award_back_image"] = award_back
+    tiles_data["award_tiles"] = award_list
+
     # War Tiles (deduplicated file copies for shared Basic War Tile art)
     copied_war_map: Dict[str, str] = {}
     for wt in tiles_data["war_tiles"]:

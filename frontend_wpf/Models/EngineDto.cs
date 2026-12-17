@@ -56,6 +56,9 @@ public sealed class GameStateDto
     [JsonPropertyName("global_demand")]
     public List<string> GlobalDemand { get; set; } = new();
 
+    [JsonPropertyName("region_awards")]
+    public List<RegionAwardBoxDto> RegionAwards { get; set; } = new();
+
     [JsonPropertyName("available_tiles")]
     public List<int> AvailableTiles { get; set; } = new();
 
@@ -97,6 +100,24 @@ public sealed class GameStateDto
 
     [JsonPropertyName("last_war_vp_swing")]
     public int LastWarVpSwing { get; set; }
+}
+
+public sealed class RegionAwardSlotDto
+{
+    [JsonPropertyName("tile")]
+    public string Tile { get; set; } = string.Empty;
+
+    [JsonPropertyName("is_revealed")]
+    public bool IsRevealed { get; set; }
+}
+
+public sealed class RegionAwardBoxDto
+{
+    [JsonPropertyName("top")]
+    public RegionAwardSlotDto? Top { get; set; }
+
+    [JsonPropertyName("bottom")]
+    public RegionAwardSlotDto? Bottom { get; set; }
 }
 
 public sealed class TurnTileSlotDto
@@ -387,6 +408,42 @@ public sealed class TilesCatalogFile
 
     [JsonPropertyName("global_demand_tiles")]
     public List<GlobalDemandTileMetaDto> GlobalDemandTiles { get; set; } = new();
+
+    [JsonPropertyName("award_back_image")]
+    public string? AwardBackImage { get; set; }
+
+    [JsonPropertyName("award_tiles")]
+    public List<AwardTileMetaDto> AwardTiles { get; set; } = new();
+}
+
+public sealed class AwardTileMetaDto
+{
+    [JsonPropertyName("id")]
+    public string Id { get; set; } = string.Empty;
+
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = string.Empty;
+
+    [JsonPropertyName("vp")]
+    public int Vp { get; set; }
+
+    [JsonPropertyName("tp")]
+    public int Tp { get; set; }
+
+    [JsonPropertyName("min_margin")]
+    public int MinMargin { get; set; } = 1;
+
+    [JsonPropertyName("copies")]
+    public int Copies { get; set; } = 1;
+
+    [JsonPropertyName("image")]
+    public string? Image { get; set; }
+
+    [JsonPropertyName("image_file")]
+    public string? ImageFile { get; set; }
+
+    [JsonPropertyName("rules_text")]
+    public string RulesText { get; set; } = string.Empty;
 }
 
 public sealed class GlobalDemandTileMetaDto

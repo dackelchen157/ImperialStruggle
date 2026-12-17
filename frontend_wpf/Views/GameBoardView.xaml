@@ -253,6 +253,58 @@
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
 
+                                <!-- Stacked Top & Bottom Regional Award Tiles inside each Region Award Box -->
+                                <Grid Visibility="{Binding IsAwardBox, Converter={StaticResource BoolToVis}}"
+                                      HorizontalAlignment="Center"
+                                      VerticalAlignment="Center">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="98" />
+                                        <RowDefinition Height="8" />
+                                        <RowDefinition Height="98" />
+                                    </Grid.RowDefinitions>
+
+                                    <!-- Top Award Slot (Turns 1, 3, 5: face-up active tile; Turns 2, 4, 6: empty scored slot) -->
+                                    <Border Grid.Row="0"
+                                            Width="98"
+                                            Height="98"
+                                            BorderBrush="#D91B0721"
+                                            BorderThickness="2"
+                                            CornerRadius="6"
+                                            ClipToBounds="True"
+                                            ToolTip="{Binding TopAwardToolTip}"
+                                            Visibility="{Binding HasTopAwardImage, Converter={StaticResource BoolToVis}}">
+                                        <Image Source="{Binding TopAwardImage}"
+                                               Stretch="Uniform"
+                                               RenderOptions.BitmapScalingMode="HighQuality" />
+                                    </Border>
+                                    <Rectangle Grid.Row="0"
+                                               Width="94"
+                                               Height="94"
+                                               RadiusX="6"
+                                               RadiusY="6"
+                                               Fill="#18120518"
+                                               Stroke="#88C8A96B"
+                                               StrokeThickness="2"
+                                               StrokeDashArray="4 3"
+                                               ToolTip="Top Regional Award — Scored &amp; Removed"
+                                               Visibility="{Binding ShowEmptyTopAwardSlot, Converter={StaticResource BoolToVis}}" />
+
+                                    <!-- Bottom Award Slot (Turns 1, 3, 5: Award_Back.png face-down; Turns 2, 4, 6: revealed face-up tile) -->
+                                    <Border Grid.Row="2"
+                                            Width="98"
+                                            Height="98"
+                                            BorderBrush="#D91B0721"
+                                            BorderThickness="2"
+                                            CornerRadius="6"
+                                            ClipToBounds="True"
+                                            ToolTip="{Binding BottomAwardToolTip}"
+                                            Visibility="{Binding HasBottomAwardImage, Converter={StaticResource BoolToVis}}">
+                                        <Image Source="{Binding BottomAwardImage}"
+                                               Stretch="Uniform"
+                                               RenderOptions.BitmapScalingMode="HighQuality" />
+                                    </Border>
+                                </Grid>
+
                                 <!-- Live Status Badge (Multi-Conflict / Navy Box Count / Fallback) -->
                                 <Border Visibility="{Binding HasStatusBadge, Converter={StaticResource BoolToVis}}"
                                         IsHitTestVisible="False"

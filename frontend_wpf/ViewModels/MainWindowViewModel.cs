@@ -455,6 +455,38 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         BoardSpaces.Add(gr2);
         BoardSpaces.Add(gr6);
         BoardSpaces.Add(gr17);
+
+        // Sample Stacked Top (face-up) & Bottom (Award_Back.png) Regional Award Boxes for Blend Designer
+        BitmapImage? designAwardBack = AssetImageLoader.TryLoad("Assets/Counters/Award_Back.png");
+        var designAwardBoxes = new (string Region, string Name, double Cx, double Cy, string TopKind)[]
+        {
+            ("North_America", "North America Award", 1454, 187, "Award3"),
+            ("Europe", "Europe Award", 2730, 1164, "Award2"),
+            ("Caribbean", "Caribbean Award", 2317, 2577, "Award1Trp"),
+            ("India", "India Award", 2991, 1869, "Award1"),
+        };
+        foreach (var ab in designAwardBoxes)
+        {
+            var boxVm = new BoardSpaceViewModel
+            {
+                Id = $"Award_{ab.Region}",
+                IsAwardBox = true,
+                Name = ab.Name,
+                Region = ab.Region,
+                Category = "Award",
+                SubCategory = "Award",
+                Shape = "Square",
+                Left = ab.Cx - 108.0,
+                Top = ab.Cy - 108.0,
+                Width = 216.0,
+                Height = 216.0
+            };
+            var (topImg, topTip) = ResolveAwardTileVisual(ab.TopKind, isRevealed: true, isTopSlot: true, ab.Name, designAwardBack);
+            var (botImg, botTip) = ResolveAwardTileVisual("Award0Trp", isRevealed: false, isTopSlot: false, ab.Name, designAwardBack);
+            boxVm.SetRegionalAwardTiles(topImg, topTip, botImg, botTip);
+            BoardSpaces.Add(boxVm);
+        }
+
         UpdateGeneralRecordsTrackMarkers();
         UpdateTurnInitiativeAndNavyMarkers();
 
@@ -1286,9 +1318,10 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         // Rebuild 2 x 6 (12-slot) Advantage Tile Trays for Human (Left Sidebar) and AI Opponent (Right Sidebar)
         RebuildAdvantageTrays(st);
 
-        // Update live markers on General Records (0-30), Turn Track, Initiative Box, and Navy Box
+        // Update live markers on General Records (0-30), Turn Track, Initiative Box, Navy Box, and Regional Awards
         UpdateGeneralRecordsTrackMarkers();
         UpdateTurnInitiativeAndNavyMarkers();
+        UpdateRegionalAwardTiles(st);
 
         // Rebuild Investment Tiles lists (unified fixed-order 5 + 4 grid + legacy Available/Used collections)
         AvailableTiles.Clear();
@@ -1698,6 +1731,92 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                 space.StatusBadge = (sqBr is not null && sqFr is not null) ? string.Empty : $"BR:{_brNavyBox}  FR:{_frNavyBox}";
             }
         }
+    }
+
+    private void UpdateRegionalAwardTiles(GameStateDto st)
+    {
+        BitmapImage? awardBack = AssetImageLoader.TryLoad(
+            _catalog?.Tiles.AwardBackImage ?? "Assets/Counters/Award_Back.png");
+
+        foreach (var space in BoardSpaces)
+        {
+            if (!space.IsAwardBox)
+                continue;
+
+            int regionIdx = space.Region switch
+            {
+                "North_America" or "North America" => 0,
+                "Europe" => 1,
+                "Caribbean" => 2,
+                "India" => 3,
+                _ => -1
+            };
+
+            if (regionIdx < 0 || regionIdx >= st.RegionAwards.Count)
+            {
+                space.SetRegionalAwardTiles(null, string.Empty, null, string.Empty);
+                continue;
+            }
+
+            var box = st.RegionAwards[regionIdx];
+            BitmapImage? topImg = null;
+            string topTip = "Top Regional Award — Scored & Removed";
+            if (box.Top is not null)
+            {
+                (topImg, topTip) = ResolveAwardTileVisual(box.Top.Tile, box.Top.IsRevealed, isTopSlot: true, space.Name, awardBack);
+            }
+
+            BitmapImage? botImg = null;
+            string botTip = string.Empty;
+            if (box.Bottom is not null)
+            {
+                (botImg, botTip) = ResolveAwardTileVisual(box.Bottom.Tile, box.Bottom.IsRevealed, isTopSlot: false, space.Name, awardBack);
+            }
+
+            space.SetRegionalAwardTiles(topImg, topTip, botImg, botTip);
+        }
+    }
+
+    private (BitmapImage? Image, string ToolTip) ResolveAwardTileVisual(
+        string tileKind,
+        bool isRevealed,
+        bool isTopSlot,
+        string boxName,
+        BitmapImage? awardBack)
+    {
+        string slotLabel = isTopSlot ? "Top Award" : "Bottom Award";
+        if (!isRevealed)
+        {
+            return (awardBack, $"{boxName} — {slotLabel} (Face-Down)\nRevealed on the next Peace Turn of this Era.");
+        }
+
+        string awardId = tileKind switch
+        {
+            "Award3" or "AWARD_3" => "AWARD_3",
+            "Award2" or "AWARD_2" => "AWARD_2",
+            "Award1" or "AWARD_1" => "AWARD_1",
+            "Award1Trp" or "AWARD_1_TRP" => "AWARD_1_TRP",
+            "Award0Trp" or "AWARD_0_TRP" => "AWARD_0_TRP",
+            _ => "AWARD_1"
+        };
+
+        var meta = _catalog?.Tiles.AwardTiles.FirstOrDefault(a =>
+            string.Equals(a.Id, awardId, StringComparison.OrdinalIgnoreCase));
+
+        (string name, string fallbackPath, string rules) = awardId switch
+        {
+            "AWARD_3" => ("3 VP Award", "Assets/Counters/Award_3.png", "+3 VP if leading this region by +2 or more flags."),
+            "AWARD_2" => ("2 VP Award", "Assets/Counters/Award_2.png", "+2 VP if leading this region by +2 or more flags."),
+            "AWARD_1" => ("1 VP Award", "Assets/Counters/Award_1(x2).png", "+1 VP for controlling a simple majority (+1 or more flags) in this region."),
+            "AWARD_1_TRP" => ("1 VP + 1 TP Award", "Assets/Counters/Award_1 TRP(x2).png", "+1 VP and +1 Treaty Point for controlling a simple majority (+1 or more flags) in this region."),
+            _ => ("1 TP Award", "Assets/Counters/Award_0 TRP(x2).png", "+1 Treaty Point (0 VP) for controlling a simple majority (+1 or more flags) in this region.")
+        };
+
+        string finalName = !string.IsNullOrWhiteSpace(meta?.Name) ? meta!.Name : name;
+        string finalRules = !string.IsNullOrWhiteSpace(meta?.RulesText) ? meta!.RulesText : rules;
+        string imgPath = !string.IsNullOrWhiteSpace(meta?.ImageFile) ? meta!.ImageFile! : fallbackPath;
+
+        return (AssetImageLoader.TryLoad(imgPath), $"{boxName} — {slotLabel}: {finalName}\n{finalRules}");
     }
 
     private static string NormalizeWarCode(string? pendingWar, int turn)

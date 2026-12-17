@@ -1,11 +1,14 @@
 use crate::data::{
-    Alignment, ApType, Commodity, Era, Faction, GameData, Region, SpaceCategory, SpaceSubCategory,
-    WarCode, WarTileBonusEffect,
+    Alignment, ApType, AwardTileKind, Commodity, Era, Faction, GameData, Region, SpaceCategory,
+    SpaceSubCategory, WarCode, WarTileBonusEffect,
 };
 use crate::effects::{
     count_commodity_markets, count_region_flags, event_card_effect, execute_card_effect,
 };
-use crate::state::{ActiveMinistrySlot, CardZone, GameState, Phase, TurnTileSlot, TurnTileStatus};
+use crate::state::{
+    ActiveMinistrySlot, CardZone, GameState, Phase, RegionAwardBox, RegionAwardSlot, TurnTileSlot,
+    TurnTileStatus,
+};
 use serde::{Deserialize, Serialize};
 
 /// Every legal player or engine transition in Imperial Struggle.
@@ -1015,6 +1018,51 @@ fn apply_turn_setup(state: &mut GameState, data: &GameData) {
     state.rng.shuffle(&mut comms);
     state.global_demand = comms.into_iter().take(3).collect();
 
+    // Regional Award Tile Era Setup & Reveal:
+    // - Turns 1, 3, 5 (start of an Era): randomly distribute all 8 Award tiles across the 4 regions
+    //   as 2 per box (Top = revealed face-up, Bottom = face-down).
+    // - Turns 2, 4, 6 (second turn of an Era): reveal the remaining Bottom tile in each box.
+    let is_era_start_turn = state.turn % 2 == 1;
+    if is_era_start_turn {
+        let mut pool = AwardTileKind::ERA_POOL;
+        state.rng.shuffle(&mut pool);
+        for i in 0..4 {
+            state.region_awards[i] = RegionAwardBox {
+                top: Some(RegionAwardSlot {
+                    tile: pool[i * 2],
+                    is_revealed: true,
+                }),
+                bottom: Some(RegionAwardSlot {
+                    tile: pool[i * 2 + 1],
+                    is_revealed: false,
+                }),
+            };
+        }
+    } else {
+        let has_any_bottom = state.region_awards.iter().any(|b| b.bottom.is_some());
+        if has_any_bottom {
+            for bx in &mut state.region_awards {
+                bx.top = None;
+                if let Some(bot) = &mut bx.bottom {
+                    bot.is_revealed = true;
+                }
+            }
+        } else {
+            // Defensive fallback if jumping directly into Turn 2/4/6 without prior Turn 1/3/5 setup
+            let mut pool = AwardTileKind::ERA_POOL;
+            state.rng.shuffle(&mut pool);
+            for i in 0..4 {
+                state.region_awards[i] = RegionAwardBox {
+                    top: None,
+                    bottom: Some(RegionAwardSlot {
+                        tile: pool[i],
+                        is_revealed: true,
+                    }),
+                };
+            }
+        }
+    }
+
     // Deal 9 Investment Tiles face-up (official Imperial Struggle Peace Turn pool: 9 tiles for 8 ARs)
     let mut tile_pool: Vec<usize> = (0..data.investment_tiles.len()).collect();
     state.rng.shuffle(&mut tile_pool);
@@ -1151,25 +1199,41 @@ fn apply_end_of_turn_scoring(state: &mut GameState, data: &GameData) {
         }
     }
 
-    // Peace Step 12 — 1. Score all 4 Region Awards
+    // Peace Step 12 — 1. Score all 4 Regional Award Tiles (Top tile on Turns 1/3/5, Bottom tile on Turns 2/4/6)
     let mut br_awards_won: u8 = 0;
     let mut fr_awards_won: u8 = 0;
     for region in Region::MAP_REGIONS {
+        let r_idx = region.idx().unwrap_or(0);
+        // Take and remove the active tile (Top first on odd turns, Bottom on even turns)
+        let scored_tile = if let Some(top) = state.region_awards[r_idx].top.take() {
+            top.tile
+        } else if let Some(bot) = state.region_awards[r_idx].bottom.take() {
+            bot.tile
+        } else {
+            AwardTileKind::Award1
+        };
+
         let br = count_region_flags(state, region, Faction::Britain, data);
         let fr = count_region_flags(state, region, Faction::France, data);
-        let mut base_vp: i8 = match region {
-            Region::Europe => 2,
-            Region::NorthAmerica | Region::Caribbean | Region::India => 2,
-            _ => 0,
-        };
-        if br > fr {
+        let margin = br.abs_diff(fr);
+        let min_margin = scored_tile.min_margin();
+
+        let mut base_vp: i8 = scored_tile.vp();
+        let base_tp: u8 = scored_tile.tp();
+
+        if br > fr && margin >= min_margin {
             br_awards_won += 1;
             if region == Region::Europe && state.has_active_ministry(Faction::Britain, "M-18", data) {
                 base_vp += 1;
                 state.reveal_ministry(Faction::Britain, "M-18", data);
             }
-            state.score_vp_for(Faction::Britain, base_vp);
-        } else if fr > br {
+            if base_vp > 0 {
+                state.score_vp_for(Faction::Britain, base_vp);
+            }
+            if base_tp > 0 {
+                state.tracks_mut(Faction::Britain).treaty_points += base_tp;
+            }
+        } else if fr > br && margin >= min_margin {
             fr_awards_won += 1;
             if region == Region::Europe {
                 if state.has_active_ministry(Faction::France, "M-3", data) {
@@ -1181,7 +1245,12 @@ fn apply_end_of_turn_scoring(state: &mut GameState, data: &GameData) {
                     state.reveal_ministry(Faction::Britain, "M-18", data);
                 }
             }
-            state.score_vp_for(Faction::France, base_vp);
+            if base_vp > 0 {
+                state.score_vp_for(Faction::France, base_vp);
+            }
+            if base_tp > 0 {
+                state.tracks_mut(Faction::France).treaty_points += base_tp;
+            }
             if region == Region::India && state.has_active_ministry(Faction::France, "M-12", data) {
                 state.tracks_mut(Faction::France).treaty_points += 1;
                 state.reveal_ministry(Faction::France, "M-12", data);

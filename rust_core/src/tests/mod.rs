@@ -1092,18 +1092,24 @@ fn test_2nd_printing_sequence_of_play_rules() {
     let mut sweep = GameState::new(&data, 777);
     apply_action(&mut sweep, &data, &Action::SetupTurn).unwrap();
     sweep.vp = 15; // Midpoint VP — not near 30 — to verify sweep victory independent of VP=30!
-    // Give Britain 1 flag in each of the 4 regions + 1 market of each active Global Demand commodity (and 0 for France)
+    // Give Britain 2 flags in each of the 4 regions (satisfying even +2 margin Award_3/Award_2)
+    // + 1 market of each active Global Demand commodity (and 0 for France)
     for s in &mut sweep.spaces {
         s.alignment = Alignment::Neutral;
     }
     for region in crate::data::Region::MAP_REGIONS {
-        if let Some(&idx) = data.map_space_indices.iter().find(|&&i| {
-            data.spaces[i].region == region
-                && matches!(
-                    data.spaces[i].category,
-                    crate::data::SpaceCategory::Political | crate::data::SpaceCategory::Market
-                )
-        }) {
+        for &idx in data
+            .map_space_indices
+            .iter()
+            .filter(|&&i| {
+                data.spaces[i].region == region
+                    && matches!(
+                        data.spaces[i].category,
+                        crate::data::SpaceCategory::Political | crate::data::SpaceCategory::Market
+                    )
+            })
+            .take(2)
+        {
             sweep.spaces[idx].alignment = Alignment::Britain;
         }
     }
@@ -1137,4 +1143,190 @@ fn test_2nd_printing_sequence_of_play_rules() {
     assert_eq!(war_win.phase, Phase::GameOver, "War Step 2 must trigger instant victory at 30 VP");
     assert_eq!(war_win.winner, Some(Faction::Britain));
     assert_eq!(war_win.vp, 30);
+}
+
+#[test]
+fn test_regional_award_era_lifecycle_scoring_and_zero_leakage() {
+    use crate::ai::heuristic::raw_strategic_score;
+    use crate::ai::tracker::CardTracker;
+    use crate::data::{AwardTileKind, Region};
+    use crate::state::{RegionAwardBox, RegionAwardSlot};
+
+    let data = load_repo_data();
+    assert_eq!(data.award_tiles.len(), 5, "Expected 5 Regional Award designs in tiles.json");
+    let total_copies: u8 = data.award_tiles.iter().map(|a| a.copies).sum();
+    assert_eq!(total_copies, 8, "Regional Award Era pool must sum to 8 tiles");
+
+    // 1. Era start (Turn 1) distributes all 8 tiles across 4 regions: Top revealed, Bottom hidden
+    let mut state = GameState::new(&data, 9090);
+    apply_action(&mut state, &data, &Action::SetupTurn).unwrap();
+
+    let mut dealt: Vec<AwardTileKind> = Vec::new();
+    for bx in &state.region_awards {
+        let top = bx.top.expect("Top Award tile must exist on Turn 1");
+        let bot = bx.bottom.expect("Bottom Award tile must exist on Turn 1");
+        assert!(top.is_revealed, "Top Award tile must be revealed on Turn 1");
+        assert!(!bot.is_revealed, "Bottom Award tile must be face-down on Turn 1");
+        dealt.push(top.tile);
+        dealt.push(bot.tile);
+    }
+    dealt.sort();
+    let mut expected = AwardTileKind::ERA_POOL.to_vec();
+    expected.sort();
+    assert_eq!(dealt, expected, "Turn 1 must deal exact 8-tile Era Award multiset");
+
+    // 2. Zero-leakage proof: permuting hidden Bottom Award tiles must NOT alter CardTracker or determinizations
+    let tracker_orig = CardTracker::from_state(&state, Faction::Britain, &data);
+    assert_eq!(tracker_orig.hidden_bottom_award_regions, vec![0, 1, 2, 3]);
+    assert_eq!(tracker_orig.remaining_award_pool.len(), 4);
+
+    let mut rotated = state.clone();
+    let orig_bots = [
+        rotated.region_awards[0].bottom,
+        rotated.region_awards[1].bottom,
+        rotated.region_awards[2].bottom,
+        rotated.region_awards[3].bottom,
+    ];
+    for i in 0..4 {
+        rotated.region_awards[i].bottom = orig_bots[(i + 1) % 4];
+    }
+    let tracker_rot = CardTracker::from_state(&rotated, Faction::Britain, &data);
+    assert_eq!(
+        tracker_orig, tracker_rot,
+        "CardTracker leaked hidden Bottom Regional Award tiles!"
+    );
+
+    let mut rng1 = FastRng::new(12345);
+    let mut rng2 = FastRng::new(12345);
+    let det1 = tracker_orig.determinize(&state, &mut rng1);
+    let det2 = tracker_rot.determinize(&rotated, &mut rng2);
+    assert_eq!(det1.region_awards, det2.region_awards);
+
+    // Determinized Bottom tiles must always be a valid permutation of the 4 remaining tiles (never leaked)
+    let mut seen_assignments = HashSet::new();
+    for s in 0u64..30 {
+        let mut r = FastRng::new(5000 + s);
+        let det = tracker_orig.determinize(&state, &mut r);
+        let mut bots: Vec<AwardTileKind> = det
+            .region_awards
+            .iter()
+            .map(|b| b.bottom.unwrap().tile)
+            .collect();
+        seen_assignments.insert(bots.clone());
+        bots.sort();
+        assert_eq!(bots, tracker_orig.remaining_award_pool);
+    }
+    assert!(seen_assignments.len() > 2, "Determinized Bottom Award tiles should sample across permutations");
+
+    // 3. Exact margin & reward scoring verification (+2 required for Award3/Award2, +1 for others)
+    let mut sc = GameState::new(&data, 9091);
+    apply_action(&mut sc, &data, &Action::SetupTurn).unwrap();
+    sc.vp = 15;
+    sc.tracks_mut(Faction::Britain).treaty_points = 0;
+    sc.tracks_mut(Faction::France).treaty_points = 0;
+    for sp in &mut sc.spaces {
+        sp.alignment = Alignment::Neutral;
+    }
+    // Clear Global Demand so only Regional Awards contribute VP/TP
+    sc.global_demand.clear();
+    sc.region_awards = [
+        // North America: Award3 (+3 VP, needs +2) -> give Britain ONLY +1 flag (must NOT score!)
+        RegionAwardBox {
+            top: Some(RegionAwardSlot { tile: AwardTileKind::Award3, is_revealed: true }),
+            bottom: Some(RegionAwardSlot { tile: AwardTileKind::Award1, is_revealed: false }),
+        },
+        // Europe: Award2 (+2 VP, needs +2) -> give Britain +2 flags (MUST score +2 VP!)
+        RegionAwardBox {
+            top: Some(RegionAwardSlot { tile: AwardTileKind::Award2, is_revealed: true }),
+            bottom: Some(RegionAwardSlot { tile: AwardTileKind::Award1, is_revealed: false }),
+        },
+        // Caribbean: Award1Trp (+1 VP +1 TP, needs +1) -> give Britain +1 flag (MUST score +1 VP +1 TP!)
+        RegionAwardBox {
+            top: Some(RegionAwardSlot { tile: AwardTileKind::Award1Trp, is_revealed: true }),
+            bottom: Some(RegionAwardSlot { tile: AwardTileKind::Award0Trp, is_revealed: false }),
+        },
+        // India: Award0Trp (0 VP +1 TP, needs +1) -> give France +1 flag (MUST score 0 VP +1 TP!)
+        RegionAwardBox {
+            top: Some(RegionAwardSlot { tile: AwardTileKind::Award0Trp, is_revealed: true }),
+            bottom: Some(RegionAwardSlot { tile: AwardTileKind::Award1Trp, is_revealed: false }),
+        },
+    ];
+
+    let set_region_flags = |st: &mut GameState, reg: Region, fac: Alignment, count: usize| {
+        for &idx in data
+            .map_space_indices
+            .iter()
+            .filter(|&&i| {
+                data.spaces[i].region == reg
+                    && matches!(
+                        data.spaces[i].category,
+                        crate::data::SpaceCategory::Political | crate::data::SpaceCategory::Market
+                    )
+            })
+            .take(count)
+        {
+            st.spaces[idx].alignment = fac;
+        }
+    };
+    set_region_flags(&mut sc, Region::NorthAmerica, Alignment::Britain, 1); // +1 < +2 -> NO score
+    set_region_flags(&mut sc, Region::Europe, Alignment::Britain, 2);       // +2 >= +2 -> +2 VP
+    set_region_flags(&mut sc, Region::Caribbean, Alignment::Britain, 1);    // +1 >= +1 -> +1 VP, +1 TP
+    set_region_flags(&mut sc, Region::India, Alignment::France, 1);         // +1 >= +1 -> 0 VP, +1 TP
+
+    sc.phase = Phase::Scoring;
+    apply_action(&mut sc, &data, &Action::ResolveScoring).unwrap();
+    assert_eq!(sc.vp, 18, "Expected 15 + 0 (NA Award3 missed) + 2 (EU Award2) + 1 (Carib Award1Trp) = 18 VP");
+    assert_eq!(sc.tracks(Faction::Britain).treaty_points, 1, "Britain should earn +1 TP from Award1Trp");
+    assert_eq!(sc.tracks(Faction::France).treaty_points, 1, "France should earn +1 TP from Award0Trp");
+
+    // Top tiles must now be removed; Bottom tiles still present and hidden until Turn 2 setup
+    for bx in &sc.region_awards {
+        assert!(bx.top.is_none(), "Top Award tile must be removed after Turn 1 Scoring");
+        let bot = bx.bottom.expect("Bottom Award tile must remain for Turn 2");
+        assert!(!bot.is_revealed);
+    }
+
+    // Advance past WSS War into Turn 2 -> Bottom tiles reveal, Top stays empty, AI sees all 4 exact tiles
+    apply_action(&mut sc, &data, &Action::ResolveWar).unwrap();
+    assert_eq!(sc.turn, 2);
+    apply_action(&mut sc, &data, &Action::SetupTurn).unwrap();
+    for bx in &sc.region_awards {
+        assert!(bx.top.is_none(), "Top Award slot must remain empty on Turn 2");
+        let bot = bx.bottom.expect("Bottom Award tile must be present on Turn 2");
+        assert!(bot.is_revealed, "Bottom Award tile must flip face-up on Turn 2");
+    }
+    let tracker_t2 = CardTracker::from_state(&sc, Faction::Britain, &data);
+    assert!(tracker_t2.hidden_bottom_award_regions.is_empty(), "No hidden Awards remain on Turn 2");
+
+    // 4. Heuristic prioritization: chasing +2 margin on face-up Award3 yields higher marginal value than Award1
+    let mut h_base = GameState::new(&data, 9092);
+    apply_action(&mut h_base, &data, &Action::SetupTurn).unwrap();
+    for sp in &mut h_base.spaces {
+        sp.alignment = Alignment::Neutral;
+    }
+    h_base.global_demand.clear();
+    h_base.region_awards[0] = RegionAwardBox {
+        top: Some(RegionAwardSlot { tile: AwardTileKind::Award3, is_revealed: true }),
+        bottom: None,
+    };
+    let mut h_a3_1 = h_base.clone();
+    set_region_flags(&mut h_a3_1, Region::NorthAmerica, Alignment::Britain, 1);
+    let mut h_a3_2 = h_base.clone();
+    set_region_flags(&mut h_a3_2, Region::NorthAmerica, Alignment::Britain, 2);
+    let jump_award3 = raw_strategic_score(&h_a3_2, Faction::Britain, &data)
+        - raw_strategic_score(&h_a3_1, Faction::Britain, &data);
+
+    let mut h_a1_1 = h_a3_1.clone();
+    let mut h_a1_2 = h_a3_2.clone();
+    h_a1_1.region_awards[0].top = Some(RegionAwardSlot { tile: AwardTileKind::Award1, is_revealed: true });
+    h_a1_2.region_awards[0].top = Some(RegionAwardSlot { tile: AwardTileKind::Award1, is_revealed: true });
+    let jump_award1 = raw_strategic_score(&h_a1_2, Faction::Britain, &data)
+        - raw_strategic_score(&h_a1_1, Faction::Britain, &data);
+
+    assert!(
+        jump_award3 > jump_award1 * 2.0,
+        "Heuristic must strongly prioritize achieving +2 margin for Award3 ({:.2} vs {:.2})",
+        jump_award3,
+        jump_award1
+    );
 }

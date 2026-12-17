@@ -1,4 +1,7 @@
-use crate::data::{Alignment, ApType, Commodity, Era, Faction, GameData, SpaceCategory, WarCode};
+use crate::data::{
+    Alignment, ApType, AwardTileKind, Commodity, Era, Faction, GameData, Region, SpaceCategory,
+    WarCode,
+};
 use serde::{Deserialize, Serialize};
 
 /// Five mutually exclusive Event Card zones for card-aware IS-MCTS tracking
@@ -88,6 +91,21 @@ pub struct TurnTileSlot {
     pub status: TurnTileStatus,
     pub drafted_by: Option<Faction>,
     pub draft_order: Option<u8>,
+}
+
+/// A single Regional Award tile occupying either the Top or Bottom slot of a Region Award box.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RegionAwardSlot {
+    pub tile: AwardTileKind,
+    pub is_revealed: bool,
+}
+
+/// Stacked Top & Bottom Regional Award tiles for one of the 4 Map Regions
+/// (indexed by `Region::idx()`: 0 = NorthAmerica, 1 = Europe, 2 = Caribbean, 3 = India).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RegionAwardBox {
+    pub top: Option<RegionAwardSlot>,
+    pub bottom: Option<RegionAwardSlot>,
 }
 
 /// One of a faction's two active Ministry Card slots for the current Peace Turn.
@@ -185,6 +203,10 @@ pub struct GameState {
     pub advantages: Vec<AdvantageState>,
     /// Current turn's 3 revealed Global Demand commodities.
     pub global_demand: Vec<Commodity>,
+    /// Stacked Top/Bottom Regional Award tiles for the 4 Map Regions
+    /// (`[NorthAmerica, Europe, Caribbean, India]`).
+    #[serde(default)]
+    pub region_awards: [RegionAwardBox; 4],
     /// Whether Byng marker is placed for the next War (from Card 18).
     pub byng_marker_owner: Option<Faction>,
 
@@ -299,6 +321,7 @@ impl GameState {
             spaces,
             advantages,
             global_demand: Vec::new(),
+            region_awards: [RegionAwardBox::default(); 4],
             byng_marker_owner: None,
             available_tiles: Vec::new(),
             discarded_tiles: Vec::new(),
@@ -528,6 +551,24 @@ impl GameState {
                 // Preserve `st.is_exhausted` across mid-turn ownership loss/return until Reset Phase!
             }
         }
+    }
+
+    /// Returns the currently active (face-up) Regional Award tile for `region`, if any.
+    /// On Turns 1/3/5 this is the Top slot; on Turns 2/4/6 (after Top is removed) this is the Bottom slot.
+    pub fn active_revealed_award(&self, region: Region) -> Option<AwardTileKind> {
+        let idx = region.idx()?;
+        let bx = self.region_awards[idx];
+        if let Some(top) = bx.top {
+            if top.is_revealed {
+                return Some(top.tile);
+            }
+        }
+        if let Some(bot) = bx.bottom {
+            if bot.is_revealed {
+                return Some(bot.tile);
+            }
+        }
+        None
     }
 
     /// Counts squadrons belonging to `faction` currently deployed on the map (optionally in a region).
