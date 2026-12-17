@@ -217,8 +217,14 @@ public sealed class AdvantageStateDto
     [JsonPropertyName("owner")]
     public string? Owner { get; set; }
 
-    [JsonPropertyName("exhausted")]
-    public bool Exhausted { get; set; }
+    [JsonPropertyName("is_face_up")]
+    public bool IsFaceUp { get; set; }
+
+    [JsonPropertyName("acquired_this_turn")]
+    public bool AcquiredThisTurn { get; set; }
+
+    [JsonPropertyName("is_exhausted")]
+    public bool IsExhausted { get; set; }
 }
 
 public sealed class ActionDto

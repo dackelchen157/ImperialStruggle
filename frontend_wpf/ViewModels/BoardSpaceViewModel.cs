@@ -37,7 +37,7 @@ public sealed class BoardSpaceViewModel : ViewModelBase
     private BitmapImage? _controlFlagImage;
     private BitmapImage? _fortImage;
     private BitmapImage? _squadronImage;
-    private BitmapImage? _advantageImage;
+    private BitmapSource? _advantageImage;
     private BitmapImage? _conflictImage;
 
     public string Id { get; init; } = string.Empty;
@@ -109,7 +109,7 @@ public sealed class BoardSpaceViewModel : ViewModelBase
     }
     public bool HasSquadronImage => _squadronImage is not null;
 
-    public BitmapImage? AdvantageImage
+    public BitmapSource? AdvantageImage
     {
         get => _advantageImage;
         set

@@ -9,14 +9,19 @@ namespace ImperialStruggle.WPF.Views;
 
 /// <summary>
 /// Pure view-layer zoom/pan camera controller for the 5100 x 3300 Imperial Struggle BoardCanvas.
-/// Contains zero game logic — space clicks simply forward to <see cref="BoardSpaceViewModel.ClickCommand"/>.
+/// Accounts for the visible height of the docked <see cref="PlayerHandView"/> drawer at the bottom
+/// of the center column so Fit All and region quick-focus buttons frame cleanly in the unobstructed
+/// upper viewport.
 /// </summary>
 public partial class GameBoardView : UserControl
 {
     private const double BoardW = 5100.0;
     private const double BoardH = 3300.0;
-    private const double MinZoom = 0.14;
+    private const double MinZoom = 0.12;
     private const double MaxZoom = 2.00;
+    private const double TopViewportMargin = 38.0;
+    private const double BottomViewportMargin = 14.0;
+    private const double SideViewportMargin = 14.0;
 
     private readonly ScaleTransform _boardScale = new(0.22, 0.22);
     private readonly TranslateTransform _boardTranslate = new(0, 0);
@@ -26,6 +31,10 @@ public partial class GameBoardView : UserControl
     private double _panStartTy;
     private bool _hasInitialFit;
 
+    public double CurrentScale => _boardScale.ScaleX;
+    public double CurrentTranslateX => _boardTranslate.X;
+    public double CurrentTranslateY => _boardTranslate.Y;
+
     public GameBoardView()
     {
         InitializeComponent();
@@ -33,6 +42,35 @@ public partial class GameBoardView : UserControl
         group.Children.Add(_boardScale);
         group.Children.Add(_boardTranslate);
         BoardCanvas.RenderTransform = group;
+    }
+
+    /// <summary>
+    /// Queries the actual visible height of the docked <see cref="PlayerHandView"/> drawer in the
+    /// same center-column container (returns 0 when the drawer is collapsed or popped out).
+    /// </summary>
+    public double GetBottomObstructionHeight()
+    {
+        if (DataContext is MainWindowViewModel vm && (!vm.IsHandDocked || !vm.IsHandDrawerOpen))
+            return 0.0;
+
+        if (VisualTreeHelper.GetParent(this) is Panel parentPanel)
+        {
+            foreach (UIElement child in parentPanel.Children)
+            {
+                if (child is PlayerHandView handView)
+                {
+                    if (handView.Visibility != Visibility.Visible || handView.IsInPopoutWindow)
+                        return 0.0;
+
+                    double h = handView.ActualHeight;
+                    if (h <= 10.0 && !double.IsNaN(handView.Height))
+                        h = handView.Height;
+                    return Math.Max(0.0, h);
+                }
+            }
+        }
+
+        return 0.0;
     }
 
     private void OnViewportSizeChanged(object sender, SizeChangedEventArgs e)
@@ -112,24 +150,33 @@ public partial class GameBoardView : UserControl
         _isPanning = false;
     }
 
-    private void FocusBoardRect(double rx, double ry, double rw, double rh)
+    public void FocusBoardRect(double rx, double ry, double rw, double rh)
     {
         double vw = ViewportHost.ActualWidth;
-        double vh = ViewportHost.ActualHeight;
-        if (vw <= 10 || vh <= 10)
+        double totalVh = ViewportHost.ActualHeight;
+        if (vw <= 10 || totalVh <= 10)
             return;
 
-        double scale = Math.Clamp(Math.Min(vw / rw, vh / rh) * 0.96, MinZoom, MaxZoom);
+        double bottomObstruction = GetBottomObstructionHeight();
+        double usableW = Math.Max(80.0, vw - 2.0 * SideViewportMargin);
+        double usableH = Math.Max(80.0, totalVh - bottomObstruction - TopViewportMargin - BottomViewportMargin);
+
+        double scale = Math.Clamp(Math.Min(usableW / rw, usableH / rh), MinZoom, MaxZoom);
         _boardScale.ScaleX = scale;
         _boardScale.ScaleY = scale;
 
         double cx = rx + rw / 2.0;
         double cy = ry + rh / 2.0;
-        _boardTranslate.X = vw / 2.0 - cx * scale;
-        _boardTranslate.Y = vh / 2.0 - cy * scale;
+        double viewCenterX = vw / 2.0;
+        double viewCenterY = TopViewportMargin + usableH / 2.0;
+
+        _boardTranslate.X = viewCenterX - cx * scale;
+        _boardTranslate.Y = viewCenterY - cy * scale;
     }
 
-    private void OnFocusFitAll(object sender, RoutedEventArgs e) => FocusBoardRect(0, 0, BoardW, BoardH);
+    public void FitAll() => FocusBoardRect(0, 0, BoardW, BoardH);
+
+    private void OnFocusFitAll(object sender, RoutedEventArgs e) => FitAll();
     private void OnFocusNorthAmerica(object sender, RoutedEventArgs e) => FocusBoardRect(0, 0, 2600, 1950);
     private void OnFocusEurope(object sender, RoutedEventArgs e) => FocusBoardRect(2450, 0, 2650, 1850);
     private void OnFocusCaribbean(object sender, RoutedEventArgs e) => FocusBoardRect(450, 1300, 2250, 2000);

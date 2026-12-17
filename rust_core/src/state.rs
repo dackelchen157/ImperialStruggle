@@ -52,14 +52,21 @@ impl Default for SpaceState {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AdvantageState {
     pub owner: Option<Faction>,
-    pub exhausted: bool,
+    /// `false` while unowned on the board pentagon, `true` once earned onto a player mat.
+    pub is_face_up: bool,
+    /// `true` on the turn earned so it cannot be activated until the next turn's Reset Phase.
+    pub acquired_this_turn: bool,
+    /// `true` once activated until Reset Phase (persists even if lost/returned to board mid-turn).
+    pub is_exhausted: bool,
 }
 
 impl Default for AdvantageState {
     fn default() -> Self {
         Self {
             owner: None,
-            exhausted: false,
+            is_face_up: false,
+            acquired_this_turn: false,
+            is_exhausted: false,
         }
     }
 }
@@ -307,7 +314,7 @@ impl GameState {
             rng,
         };
 
-        state.recompute_advantage_owners(data);
+        state.initialize_starting_advantages(data);
         state
     }
 
@@ -449,9 +456,37 @@ impl GameState {
         false
     }
 
+    /// Initializes starting Advantage Tile placement at Turn 1 setup:
+    /// Britain starts with `Wheat` and France starts with `Algonquin Raids` face-up and ready
+    /// on their respective player mats (`is_face_up = true, acquired_this_turn = false, is_exhausted = false`),
+    /// while all other Advantages begin unowned on their board pentagons.
+    pub fn initialize_starting_advantages(&mut self, data: &GameData) {
+        for adv in &mut self.advantages {
+            *adv = AdvantageState::default();
+        }
+        if let Some(&wheat_idx) = data.advantage_by_name.get("Wheat") {
+            self.advantages[wheat_idx] = AdvantageState {
+                owner: Some(Faction::Britain),
+                is_face_up: true,
+                acquired_this_turn: false,
+                is_exhausted: false,
+            };
+        }
+        if let Some(&algonquin_idx) = data.advantage_by_name.get("Algonquin Raids") {
+            self.advantages[algonquin_idx] = AdvantageState {
+                owner: Some(Faction::France),
+                is_face_up: true,
+                acquired_this_turn: false,
+                is_exhausted: false,
+            };
+        }
+    }
+
     /// Recomputes ownership of all 22 Advantage tiles from current board space control.
-    /// An Advantage is owned by a faction if it controls at least one linked space and
-    /// the opponent controls none (or strictly more linked spaces for multi-space links).
+    /// - Earning/claiming an Advantage moves it face-up onto the owner's player mat with
+    ///   `is_face_up = true` and `acquired_this_turn = true` (cannot be activated until Reset Phase).
+    /// - Losing an Advantage returns it to its board pentagon (`owner = None, is_face_up = false,
+    ///   acquired_this_turn = false`) while preserving `is_exhausted` until Reset Phase.
     pub fn recompute_advantage_owners(&mut self, data: &GameData) {
         for adv in &data.advantages {
             let mut br = 0u8;
@@ -470,12 +505,17 @@ impl GameState {
             } else {
                 None
             };
-            if self.advantages[adv.idx].owner != new_owner {
-                self.advantages[adv.idx].owner = new_owner;
-                // Newly claimed advantages enter unexhausted
-                if new_owner.is_none() {
-                    self.advantages[adv.idx].exhausted = false;
+            let st = &mut self.advantages[adv.idx];
+            if st.owner != new_owner {
+                st.owner = new_owner;
+                if new_owner.is_some() {
+                    st.is_face_up = true;
+                    st.acquired_this_turn = true;
+                } else {
+                    st.is_face_up = false;
+                    st.acquired_this_turn = false;
                 }
+                // Preserve `st.is_exhausted` across mid-turn ownership loss/return until Reset Phase!
             }
         }
     }

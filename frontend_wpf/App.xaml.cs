@@ -78,6 +78,12 @@ public partial class App : Application
                     designAllTiles.Count(t => t.IsUsedByBritain && t.DraftOrder is 1 or 2) != 2 ||
                     designAllTiles.Count(t => t.IsUsedByFrance && t.DraftOrder == 1) != 1)
                     throw new Exception("Design-time 5+4 tile grid missing expected Active / Britain 1-2 / France 1 sample states.");
+                if (designVm.HumanAdvantages.Count != 12 || designVm.OpponentAdvantages.Count != 12)
+                    throw new Exception("Design-time Advantage trays must each have 12 slots (2x6).");
+                if (!designVm.HumanAdvantages.Any(a => a.IsReady) ||
+                    !designVm.HumanAdvantages.Any(a => a.ShowRedAcquiredBorder) ||
+                    !designVm.HumanAdvantages.Any(a => a.IsExhausted && a.TileImage is System.Windows.Media.Imaging.FormatConvertedBitmap))
+                    throw new Exception("Design-time HumanAdvantages missing Ready / Red Acquired / Grayscale Exhausted sample tiles.");
             }
 
             using var vm = new MainWindowViewModel(dataDir);
@@ -106,6 +112,15 @@ public partial class App : Application
                 testWindow.Show();
                 Console.WriteLine("[SmokeTest] MainWindow + all WPF XAML views (Left/Right Sidebars, Board, Hand Drawer) instantiated and rendered cleanly!");
 
+                // Verify camera framing accounts for docked PlayerHandView height (Open -> Collapsed -> Open)
+                testWindow.UpdateLayout();
+                double openObs = testWindow.BoardView.GetBottomObstructionHeight();
+                testWindow.BoardView.FitAll();
+                double openFittedBottom = testWindow.BoardView.CurrentTranslateY + 3300.0 * testWindow.BoardView.CurrentScale;
+                double openAvailableLimit = testWindow.BoardView.ActualHeight - openObs;
+                if (openObs < 200.0 || openFittedBottom > openAvailableLimit + 1.0)
+                    throw new Exception($"Map camera FitAll overlapped docked hand drawer! obs={openObs:F1}, fittedBottom={openFittedBottom:F1}, limit={openAvailableLimit:F1}");
+
                 // Verify horizontal flyout drawer toggle (Open -> Collapsed -> Open)
                 if (!vm.IsHandDrawerOpen || !vm.IsHandDocked)
                     throw new Exception("PlayerHandView should start Open and Docked by default.");
@@ -113,10 +128,14 @@ public partial class App : Application
                 await Task.Delay(260);
                 if (vm.IsHandDrawerOpen)
                     throw new Exception("ToggleHandDrawerCommand failed to collapse drawer.");
+                double collapsedObs = testWindow.BoardView.GetBottomObstructionHeight();
+                if (collapsedObs > 0.1)
+                    throw new Exception($"Expected 0 bottom obstruction when drawer collapsed, got {collapsedObs:F1}");
                 vm.ToggleHandDrawerCommand.Execute(null);
                 await Task.Delay(260);
                 if (!vm.IsHandDrawerOpen)
                     throw new Exception("ToggleHandDrawerCommand failed to reopen drawer.");
+                Console.WriteLine($"[SmokeTest] Verified camera FitAll obstruction framing (openObs={openObs:F0}px -> fittedBottom={openFittedBottom:F0}px <= {openAvailableLimit:F0}px; collapsedObs={collapsedObs:F0}px)!");
 
                 // Verify detachable floating HandPopoutWindow toggle (Pop Out -> Zoom 0.6x..2.5x -> Reset -> Dock)
                 vm.ToggleHandPopoutCommand.Execute(null);
@@ -177,8 +196,13 @@ public partial class App : Application
                 throw new Exception("Global Demand board tiles missing expected BoardCanvas coordinates, size (115..125), or bonus tooltip.");
             if (loadedFlagArt == 0)
                 throw new Exception("No board space ControlFlagImage bitmaps loaded.");
-            if (loadedAdvArt != 22)
-                throw new Exception($"Expected 22 Advantage pentagon bitmaps, got {loadedAdvArt}");
+            int humanStartingAdv = vm.HumanAdvantages.Count(a => a.IsOccupied && a.HasTileImage);
+            int oppStartingAdv = vm.OpponentAdvantages.Count(a => a.IsOccupied && a.HasTileImage);
+            if (loadedAdvArt != 20 || humanStartingAdv != 1 || oppStartingAdv != 1)
+                throw new Exception($"Expected 20 board Advantages + 1 Human (Wheat) + 1 Opponent (Algonquin Raids), got board={loadedAdvArt}, human={humanStartingAdv}, opp={oppStartingAdv}");
+            if (vm.HumanAdvantages[0].Name != "Wheat" || !vm.HumanAdvantages[0].IsReady ||
+                vm.OpponentAdvantages[0].Name != "Algonquin Raids" || !vm.OpponentAdvantages[0].IsReady)
+                throw new Exception($"Unexpected Turn 1 starting Advantages: Human='{vm.HumanAdvantages[0].Name}', Opponent='{vm.OpponentAdvantages[0].Name}'");
             if (trackMarkerCount != 7)
                 throw new Exception($"Expected 7 General Records Track markers with decoded images, got {trackMarkerCount}");
             if (turnMarkerCount != 1)

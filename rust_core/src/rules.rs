@@ -382,11 +382,11 @@ pub fn get_legal_actions(state: &GameState, data: &GameData) -> Vec<Action> {
                 });
             }
 
-            // 6. Activate an owned unexhausted Advantage tile (once per Action Round)
+            // 6. Activate an owned ready (not newly acquired and not exhausted) Advantage tile (once per AR)
             if !state.advantage_used_this_ar {
                 for adv in &data.advantages {
                     let st = state.advantages[adv.idx];
-                    if st.owner == Some(p) && !st.exhausted {
+                    if st.owner == Some(p) && !st.acquired_this_turn && !st.is_exhausted {
                         actions.push(Action::ActivateAdvantage {
                             advantage_idx: adv.idx,
                         });
@@ -778,10 +778,10 @@ pub fn apply_action(
                 .advantages
                 .get(*advantage_idx)
                 .ok_or("Invalid advantage_idx")?;
-            if ast.owner != Some(p) || ast.exhausted {
-                return Err("Advantage is not owned or already exhausted.".into());
+            if ast.owner != Some(p) || ast.acquired_this_turn || ast.is_exhausted {
+                return Err("Advantage is not owned, was acquired this turn, or is already exhausted.".into());
             }
-            state.advantages[*advantage_idx].exhausted = true;
+            state.advantages[*advantage_idx].is_exhausted = true;
             state.advantage_used_this_ar = true;
 
             // Grant region-appropriate immediate Advantage benefit (+1 AP or +1 TP)
@@ -1038,7 +1038,7 @@ fn apply_end_of_turn_scoring(state: &mut GameState, data: &GameData) {
         for name in ["Textiles", "Silk", "Fruit", "Fur Trade", "Rum"] {
             if let Some(&a_idx) = data.advantage_by_name.get(name) {
                 let st = state.advantages[a_idx];
-                if st.owner == Some(Faction::Britain) && !st.exhausted {
+                if st.owner == Some(Faction::Britain) && !st.is_exhausted {
                     trade_advs += 1;
                 }
             }
@@ -1052,9 +1052,10 @@ fn apply_end_of_turn_scoring(state: &mut GameState, data: &GameData) {
         }
     }
 
-    // 4. Housekeeping: refresh Advantages, track exhausted Ministries, clear exhausted flags
+    // 4. Housekeeping / Reset Phase: refresh all Advantages (clear exhausted & acquired_this_turn)
     for adv in &mut state.advantages {
-        adv.exhausted = false;
+        adv.is_exhausted = false;
+        adv.acquired_this_turn = false;
     }
     state.ministries_exhausted_prev_turn.fill(false);
     for f in [Faction::Britain, Faction::France] {

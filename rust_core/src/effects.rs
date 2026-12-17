@@ -822,9 +822,9 @@ pub fn execute_card_effect(
                 }
                 if region.map_or(true, |r| adv.region == r)
                     && state.advantages[adv.idx].owner == Some(faction)
-                    && state.advantages[adv.idx].exhausted
+                    && state.advantages[adv.idx].is_exhausted
                 {
-                    state.advantages[adv.idx].exhausted = false;
+                    state.advantages[adv.idx].is_exhausted = false;
                     done += 1;
                 }
             }
@@ -837,9 +837,9 @@ pub fn execute_card_effect(
                     break;
                 }
                 if state.advantages[adv.idx].owner == Some(opp)
-                    && !state.advantages[adv.idx].exhausted
+                    && !state.advantages[adv.idx].is_exhausted
                 {
-                    state.advantages[adv.idx].exhausted = true;
+                    state.advantages[adv.idx].is_exhausted = true;
                     done += 1;
                 }
             }

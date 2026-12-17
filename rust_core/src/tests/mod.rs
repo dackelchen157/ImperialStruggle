@@ -625,6 +625,112 @@ fn test_turn_tiles_fixed_order_and_per_faction_draft_sequence() {
 }
 
 #[test]
+fn test_advantage_setup_states_and_mid_turn_persistence() {
+    let data = load_repo_data();
+    let mut state = GameState::new(&data, 4040);
+
+    let wheat_idx = *data.advantage_by_name.get("Wheat").expect("Wheat advantage");
+    let algonquin_idx = *data
+        .advantage_by_name
+        .get("Algonquin Raids")
+        .expect("Algonquin Raids advantage");
+    let fur_idx = *data
+        .advantage_by_name
+        .get("Fur Trade")
+        .expect("Fur Trade advantage");
+
+    // 1. Initial Setup: Britain starts with Wheat, France starts with Algonquin Raids (both face-up & ready)
+    let wheat = state.advantages[wheat_idx];
+    assert_eq!(wheat.owner, Some(Faction::Britain));
+    assert!(wheat.is_face_up);
+    assert!(!wheat.acquired_this_turn);
+    assert!(!wheat.is_exhausted);
+
+    let alg = state.advantages[algonquin_idx];
+    assert_eq!(alg.owner, Some(Faction::France));
+    assert!(alg.is_face_up);
+    assert!(!alg.acquired_this_turn);
+    assert!(!alg.is_exhausted);
+
+    // All other 20 Advantages start unowned & face-down on board pentagons
+    for (idx, adv) in state.advantages.iter().enumerate() {
+        if idx != wheat_idx && idx != algonquin_idx {
+            assert_eq!(adv.owner, None);
+            assert!(!adv.is_face_up);
+            assert!(!adv.acquired_this_turn);
+            assert!(!adv.is_exhausted);
+        }
+    }
+
+    // 2. Britain activates starting Wheat on Turn 1 -> becomes is_exhausted = true
+    state.phase = Phase::ActionRoundSpendAp;
+    state.active_player = Faction::Britain;
+    state.advantage_used_this_ar = false;
+    assert!(get_legal_actions(&state, &data).contains(&Action::ActivateAdvantage {
+        advantage_idx: wheat_idx
+    }));
+    apply_action(
+        &mut state,
+        &data,
+        &Action::ActivateAdvantage {
+            advantage_idx: wheat_idx,
+        },
+    )
+    .unwrap();
+    assert!(state.advantages[wheat_idx].is_exhausted);
+
+    // 3. Britain flags Hudson Bay (Space_001) mid-turn -> earns Fur Trade with acquired_this_turn = true
+    let hudson_idx = data.space_idx("Space_001").unwrap();
+    state.spaces[hudson_idx].alignment = Alignment::Britain;
+    state.recompute_advantage_owners(&data);
+    let fur = state.advantages[fur_idx];
+    assert_eq!(fur.owner, Some(Faction::Britain));
+    assert!(fur.is_face_up);
+    assert!(fur.acquired_this_turn);
+    assert!(!fur.is_exhausted);
+
+    // Newly acquired Fur Trade cannot be activated until next turn's Reset Phase
+    state.advantage_used_this_ar = false;
+    assert!(!get_legal_actions(&state, &data).contains(&Action::ActivateAdvantage {
+        advantage_idx: fur_idx
+    }));
+    assert!(apply_action(
+        &mut state,
+        &data,
+        &Action::ActivateAdvantage {
+            advantage_idx: fur_idx,
+        }
+    )
+    .is_err());
+
+    // 4. Exhausted Wheat is lost mid-turn (Chesapeake unflagged) -> returns to board pentagon keeping is_exhausted = true!
+    let chesapeake_idx = data.space_idx("Space_029").unwrap();
+    state.spaces[chesapeake_idx].alignment = Alignment::Neutral;
+    state.recompute_advantage_owners(&data);
+    let wheat_returned = state.advantages[wheat_idx];
+    assert_eq!(wheat_returned.owner, None);
+    assert!(!wheat_returned.is_face_up);
+    assert!(!wheat_returned.acquired_this_turn);
+    assert!(
+        wheat_returned.is_exhausted,
+        "Exhausted Advantage lost mid-turn must keep is_exhausted = true on its board pentagon until Reset Phase!"
+    );
+
+    // 5. Reset Phase (End-of-Turn Scoring) resets is_exhausted AND acquired_this_turn on all Advantages
+    state.phase = Phase::Scoring;
+    apply_action(&mut state, &data, &Action::ResolveScoring).unwrap();
+    assert!(!state.advantages[wheat_idx].is_exhausted);
+    assert!(!state.advantages[fur_idx].acquired_this_turn);
+    assert!(state.advantages[fur_idx].is_face_up);
+
+    // 6. Verify JSON serialization exposes all 3 Advantage flags
+    let json = serde_json::to_string(&state).unwrap();
+    assert!(json.contains("\"is_face_up\":"));
+    assert!(json.contains("\"acquired_this_turn\":"));
+    assert!(json.contains("\"is_exhausted\":"));
+}
+
+#[test]
 fn test_strategic_evaluator_monotonicity_and_war_urgency() {
     use crate::ai::heuristic::{evaluate_state, raw_strategic_score};
 

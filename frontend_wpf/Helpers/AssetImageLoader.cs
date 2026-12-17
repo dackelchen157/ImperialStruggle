@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.IO;
 using System.IO.Packaging;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
 namespace ImperialStruggle.WPF.Helpers;
@@ -18,6 +19,7 @@ public static class AssetImageLoader
     private const string ComponentPackPrefix = "pack://application:,,,/ImperialStruggle.WPF;component/";
     private const string AppPackPrefix = "pack://application:,,,/";
     private static readonly ConcurrentDictionary<string, BitmapImage?> Cache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<string, BitmapSource?> GrayscaleCache = new(StringComparer.OrdinalIgnoreCase);
 
     static AssetImageLoader()
     {
@@ -32,6 +34,35 @@ public static class AssetImageLoader
 
         string normalized = relativeAssetPath.Replace('\\', '/').TrimStart('/');
         return Cache.GetOrAdd(normalized, LoadUncached);
+    }
+
+    /// <summary>
+    /// Returns a cached, frozen <see cref="FormatConvertedBitmap"/> (<see cref="PixelFormats.Gray8"/>)
+    /// grayscale version of the requested artwork (used for exhausted Advantage tiles).
+    /// </summary>
+    public static BitmapSource? TryLoadGrayscale(string? relativeAssetPath)
+    {
+        if (string.IsNullOrWhiteSpace(relativeAssetPath))
+            return null;
+
+        string normalized = relativeAssetPath.Replace('\\', '/').TrimStart('/');
+        return GrayscaleCache.GetOrAdd(normalized, path =>
+        {
+            var colorBmp = TryLoad(path);
+            if (colorBmp is null)
+                return null;
+
+            try
+            {
+                var gray = new FormatConvertedBitmap(colorBmp, PixelFormats.Gray8, null, 0.0);
+                gray.Freeze();
+                return gray;
+            }
+            catch
+            {
+                return colorBmp;
+            }
+        });
     }
 
     private static BitmapImage? LoadUncached(string normalizedPath)

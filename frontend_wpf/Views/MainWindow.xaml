@@ -130,8 +130,9 @@
 
             <!-- Center Column: GameBoardView fills full height; PlayerHandView sits as a collapsible bottom flyout drawer -->
             <Grid Grid.Column="1" Panel.ZIndex="10" ClipToBounds="False">
-                <views:GameBoardView Panel.ZIndex="1" />
-                <views:PlayerHandView VerticalAlignment="Bottom"
+                <views:GameBoardView x:Name="BoardView" Panel.ZIndex="1" />
+                <views:PlayerHandView x:Name="DockedHandView"
+                                      VerticalAlignment="Bottom"
                                       Height="230"
                                       Panel.ZIndex="50"
                                       Visibility="{Binding IsHandDocked, Converter={StaticResource BoolToVis}}"

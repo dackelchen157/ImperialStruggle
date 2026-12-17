@@ -346,6 +346,22 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             RulesText = "Britain — 2 Economic AP to unflag Markets. Bonus: Score Cotton. | France — Unflag a Cotton Market."
         });
 
+        // Sample 2 x 6 Advantage Tile Trays (Left Sidebar = Human, Right Sidebar = AI Opponent)
+        // Showcases all 3 states for Blend: Ready (color), Newly Acquired (Red #D9383A border), Exhausted (Grayscale)
+        PopulateDesignAdvantageTray(
+            HumanAdvantages,
+            isOpponent: false,
+            (3, "Adv_04", "Wheat", "North_America", "Assets/Counters/Adv_Wheat.jpg", false, false, true),
+            (1, "Adv_02", "Fur Trade", "North_America", "Assets/Counters/Adv_Fur_Trade.jpg", true, false, false),
+            (15, "Adv_16", "Baltic Trade", "Europe", "Assets/Counters/Adv_Baltic_Trade.jpg", false, true, false));
+
+        PopulateDesignAdvantageTray(
+            OpponentAdvantages,
+            isOpponent: true,
+            (0, "Adv_01", "Algonquin Raids", "North_America", "Assets/Counters/Adv_Algonquin_Raids.jpg", false, false, false),
+            (11, "Adv_12", "Silk", "India", "Assets/Counters/Adv_Silk.jpg", true, false, false),
+            (8, "Adv_09", "Pirate Havens", "Caribbean", "Assets/Counters/Adv_Pirate_Havens.jpg", false, true, false));
+
         // Sample Board Hitboxes (Britain, France, Spain, Squadron, Legal Target, Navy Box, Advantage Pentagon)
         BoardSpaces.Add(new BoardSpaceViewModel
         {
@@ -685,6 +701,8 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     public ObservableCollection<TileViewModel> UsedTiles { get; } = new();
     public ObservableCollection<TileViewModel> TurnTilesTopRow { get; } = new();
     public ObservableCollection<TileViewModel> TurnTilesBottomRow { get; } = new();
+    public ObservableCollection<AdvantageTileViewModel> HumanAdvantages { get; } = new();
+    public ObservableCollection<AdvantageTileViewModel> OpponentAdvantages { get; } = new();
     public ObservableCollection<TileViewModel> ActiveGlobalDemandTiles { get; } = new();
     public ObservableCollection<CardViewModel> DiscardPileCards { get; } = new();
     public ObservableCollection<CardViewModel> RemovedPileCards { get; } = new();
@@ -1226,14 +1244,25 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             {
                 var ast = st.Advantages[aIdx];
                 vm.Alignment = ast.Owner ?? "Neutral";
-                vm.IsExhausted = ast.Exhausted;
-                vm.IsLegalTarget = _legalAdvantageActions.ContainsKey(aIdx);
-                vm.LegalActionHint = vm.IsLegalTarget ? "Activate Advantage" : string.Empty;
-                vm.AdvantageImage = AssetImageLoader.TryLoad(
-                    ast.Exhausted ? vm.AdvantageExhaustedImageFile : vm.AdvantageActiveImageFile);
-                vm.StatusBadge = vm.HasAdvantageImage
-                    ? string.Empty
-                    : (ast.Owner is not null ? (ast.Exhausted ? "EXH" : ast.Owner[..2].ToUpperInvariant()) : string.Empty);
+                vm.IsExhausted = ast.IsExhausted;
+                // Once earned onto a player's 2x6 mat (is_face_up == true), remove the tile from its board pentagon.
+                // If unowned on its board pentagon while still exhausted (lost mid-turn), render it in grayscale until Reset Phase.
+                if (ast.IsFaceUp)
+                {
+                    vm.AdvantageImage = null;
+                    vm.IsLegalTarget = false;
+                    vm.LegalActionHint = string.Empty;
+                    vm.StatusBadge = string.Empty;
+                }
+                else
+                {
+                    vm.AdvantageImage = ast.IsExhausted
+                        ? AssetImageLoader.TryLoadGrayscale(vm.AdvantageActiveImageFile)
+                        : AssetImageLoader.TryLoad(vm.AdvantageActiveImageFile);
+                    vm.IsLegalTarget = false;
+                    vm.LegalActionHint = string.Empty;
+                    vm.StatusBadge = ast.IsExhausted && !vm.HasAdvantageImage ? "EXH" : string.Empty;
+                }
             }
             else if (vm.IsNavyBox)
             {
@@ -1243,6 +1272,9 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                 vm.StatusBadge = (sqBr is not null && sqFr is not null) ? string.Empty : $"BR:{_brNavyBox}  FR:{_frNavyBox}";
             }
         }
+
+        // Rebuild 2 x 6 (12-slot) Advantage Tile Trays for Human (Left Sidebar) and AI Opponent (Right Sidebar)
+        RebuildAdvantageTrays(st);
 
         // Update live markers on General Records (0-30), Turn Track, Initiative Box, and Navy Box
         UpdateGeneralRecordsTrackMarkers();
@@ -1419,6 +1451,100 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         if (debt > 0) rewards.Add($"-{debt} Debt");
         string bonusText = rewards.Count > 0 ? string.Join(", ", rewards) : "Scored during Peace Turn";
         return $"Global Demand {slotNumber}: {commodity}\n{era} Era Bonus: {bonusText}";
+    }
+
+    private const int AdvantageTraySlotCount = 12;
+
+    private static void PopulateDesignAdvantageTray(
+        ObservableCollection<AdvantageTileViewModel> target,
+        bool isOpponent,
+        params (int Index, string Id, string Name, string Region, string ImageFile, bool AcquiredThisTurn, bool IsExhausted, bool CanActivate)[] items)
+    {
+        target.Clear();
+        foreach (var item in items)
+        {
+            target.Add(new AdvantageTileViewModel
+            {
+                AdvantageIndex = item.Index,
+                Id = item.Id,
+                Name = item.Name,
+                Region = item.Region,
+                ImageFile = item.ImageFile,
+                IsFaceUp = true,
+                AcquiredThisTurn = item.AcquiredThisTurn,
+                IsExhausted = item.IsExhausted,
+                IsOpponentTile = isOpponent,
+                CanActivate = item.CanActivate,
+                TileImage = item.IsExhausted
+                    ? AssetImageLoader.TryLoadGrayscale(item.ImageFile)
+                    : AssetImageLoader.TryLoad(item.ImageFile)
+            });
+        }
+        while (target.Count < AdvantageTraySlotCount)
+            target.Add(new AdvantageTileViewModel { IsEmptySlot = true, IsOpponentTile = isOpponent });
+    }
+
+    private void RebuildAdvantageTrays(GameStateDto st)
+    {
+        HumanAdvantages.Clear();
+        OpponentAdvantages.Clear();
+        if (_catalog is null)
+            return;
+
+        var advSpaces = BoardSpaces
+            .Where(s => s.AdvantageIndex.HasValue)
+            .OrderBy(s => s.AdvantageIndex!.Value)
+            .ToList();
+
+        foreach (var spaceVm in advSpaces)
+        {
+            int aIdx = spaceVm.AdvantageIndex!.Value;
+            if (aIdx >= st.Advantages.Count)
+                continue;
+
+            var ast = st.Advantages[aIdx];
+            if (!ast.IsFaceUp || string.IsNullOrEmpty(ast.Owner))
+                continue;
+
+            bool isHumanOwner = ast.Owner == _selectedHumanFaction;
+            var targetTray = isHumanOwner ? HumanAdvantages : OpponentAdvantages;
+            if (targetTray.Count >= AdvantageTraySlotCount)
+                continue;
+
+            bool canActivate = isHumanOwner
+                && !ast.AcquiredThisTurn
+                && !ast.IsExhausted
+                && _legalAdvantageActions.ContainsKey(aIdx)
+                && !_isAiThinking;
+
+            int capturedIdx = aIdx;
+            BitmapSource? img = ast.IsExhausted
+                ? AssetImageLoader.TryLoadGrayscale(spaceVm.AdvantageActiveImageFile)
+                : AssetImageLoader.TryLoad(spaceVm.AdvantageActiveImageFile);
+
+            targetTray.Add(new AdvantageTileViewModel
+            {
+                AdvantageIndex = aIdx,
+                Id = spaceVm.Id,
+                Name = spaceVm.Name,
+                Region = spaceVm.Region,
+                ImageFile = spaceVm.AdvantageActiveImageFile ?? string.Empty,
+                IsFaceUp = ast.IsFaceUp,
+                AcquiredThisTurn = ast.AcquiredThisTurn,
+                IsExhausted = ast.IsExhausted,
+                IsOpponentTile = !isHumanOwner,
+                CanActivate = canActivate,
+                TileImage = img,
+                ActivateCommand = isHumanOwner
+                    ? new AsyncRelayCommand(() => OnSpaceClickedAsync(null, capturedIdx), () => canActivate && !_isAiThinking)
+                    : null
+            });
+        }
+
+        while (HumanAdvantages.Count < AdvantageTraySlotCount)
+            HumanAdvantages.Add(new AdvantageTileViewModel { IsEmptySlot = true, IsOpponentTile = false });
+        while (OpponentAdvantages.Count < AdvantageTraySlotCount)
+            OpponentAdvantages.Add(new AdvantageTileViewModel { IsEmptySlot = true, IsOpponentTile = true });
     }
 
     private void UpdateGeneralRecordsTrackMarkers()
