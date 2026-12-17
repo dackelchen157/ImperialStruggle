@@ -96,6 +96,58 @@ public sealed class GameStateDto
     public int LastWarVpSwing { get; set; }
 }
 
+public sealed class ActiveMinistrySlotDto
+{
+    [JsonPropertyName("ministry_idx")]
+    public int MinistryIdx { get; set; }
+
+    [JsonPropertyName("is_revealed")]
+    public bool IsRevealed { get; set; }
+}
+
+/// <summary>
+/// Deserializes Rust's <c>active_ministries</c> array whether emitted as the new
+/// <c>{"ministry_idx": 0, "is_revealed": true}</c> objects or legacy bare integer indices.
+/// </summary>
+public sealed class ActiveMinistrySlotListConverter : JsonConverter<List<ActiveMinistrySlotDto?>>
+{
+    public override List<ActiveMinistrySlotDto?> Read(ref Utf8JsonReader reader, System.Type typeToConvert, JsonSerializerOptions options)
+    {
+        var result = new List<ActiveMinistrySlotDto?>();
+        if (reader.TokenType != JsonTokenType.StartArray)
+            return result;
+
+        while (reader.Read())
+        {
+            if (reader.TokenType == JsonTokenType.EndArray)
+                break;
+
+            if (reader.TokenType == JsonTokenType.Null)
+            {
+                result.Add(null);
+            }
+            else if (reader.TokenType == JsonTokenType.Number)
+            {
+                result.Add(new ActiveMinistrySlotDto { MinistryIdx = reader.GetInt32(), IsRevealed = false });
+            }
+            else if (reader.TokenType == JsonTokenType.StartObject)
+            {
+                result.Add(JsonSerializer.Deserialize<ActiveMinistrySlotDto>(ref reader, options));
+            }
+            else
+            {
+                reader.Skip();
+            }
+        }
+        return result;
+    }
+
+    public override void Write(Utf8JsonWriter writer, List<ActiveMinistrySlotDto?> value, JsonSerializerOptions options)
+    {
+        JsonSerializer.Serialize(writer, value, options);
+    }
+}
+
 public sealed class FactionTracksDto
 {
     [JsonPropertyName("treaty_points")]
@@ -117,7 +169,8 @@ public sealed class FactionTracksDto
     public int BonusWarTilesAssigned { get; set; }
 
     [JsonPropertyName("active_ministries")]
-    public List<int?> ActiveMinistries { get; set; } = new();
+    [JsonConverter(typeof(ActiveMinistrySlotListConverter))]
+    public List<ActiveMinistrySlotDto?> ActiveMinistries { get; set; } = new();
 }
 
 public sealed class SpaceStateDto

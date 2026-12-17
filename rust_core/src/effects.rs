@@ -643,6 +643,9 @@ pub fn execute_card_effect(
         CardEffect::WithBonus { base, condition, bonus } => {
             execute_card_effect(state, faction, base, data);
             if evaluate_bonus_condition(state, faction, condition, data) {
+                if let BonusCondition::Keyword(kw) = condition {
+                    state.reveal_keyword_ministry(faction, kw, data);
+                }
                 execute_card_effect(state, faction, bonus, data);
                 bonus_triggered = true;
             }

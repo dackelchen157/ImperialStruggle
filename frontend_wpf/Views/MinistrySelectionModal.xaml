@@ -1,0 +1,225 @@
+<UserControl x:Class="ImperialStruggle.WPF.Views.MinistrySelectionModal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="clr-namespace:ImperialStruggle.WPF.ViewModels"
+             mc:Ignorable="d"
+             d:DataContext="{d:DesignInstance Type=vm:MainWindowViewModel, IsDesignTimeCreatable=True}"
+             d:DesignWidth="1180" d:DesignHeight="800">
+
+    <UserControl.Resources>
+        <Style x:Key="ModalMinistryCardBtnStyle" TargetType="Button">
+            <Setter Property="Width" Value="206" />
+            <Setter Property="Height" Value="288" />
+            <Setter Property="Margin" Value="8" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Background" Value="#290E2D" />
+            <Setter Property="BorderBrush" Value="#8F6E4A" />
+            <Setter Property="BorderThickness" Value="2" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="CardFrame"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="8"
+                                Padding="3">
+                            <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="CardFrame" Property="BorderBrush" Value="#FFD700" />
+                                <Setter TargetName="CardFrame" Property="Background" Value="#3D1745" />
+                            </Trigger>
+                            <DataTrigger Binding="{Binding IsSelectedInModal}" Value="True">
+                                <Setter TargetName="CardFrame" Property="BorderBrush" Value="#FFD700" />
+                                <Setter TargetName="CardFrame" Property="BorderThickness" Value="3.5" />
+                                <Setter TargetName="CardFrame" Property="Background" Value="#4E1C59" />
+                                <Setter TargetName="CardFrame" Property="Effect">
+                                    <Setter.Value>
+                                        <DropShadowEffect Color="#FFD700" BlurRadius="18" ShadowDepth="0" Opacity="0.85" />
+                                    </Setter.Value>
+                                </Setter>
+                            </DataTrigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="ConfirmMinistryBtnStyle" TargetType="Button" BasedOn="{StaticResource RoyalButtonStyle}">
+            <Setter Property="Background" Value="#7A5612" />
+            <Setter Property="BorderBrush" Value="#FFD700" />
+            <Setter Property="BorderThickness" Value="1.5" />
+            <Setter Property="Foreground" Value="#FFFDF5" />
+            <Setter Property="FontSize" Value="13.5" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Padding" Value="24,10" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="BtnBorder"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="6"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="BtnBorder" Property="Background" Value="#9B6E18" />
+                                <Setter TargetName="BtnBorder" Property="Effect">
+                                    <Setter.Value>
+                                        <DropShadowEffect Color="#FFD700" BlurRadius="12" ShadowDepth="0" Opacity="0.7" />
+                                    </Setter.Value>
+                                </Setter>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="BtnBorder" Property="Background" Value="#3D1C45" />
+                                <Setter TargetName="BtnBorder" Property="BorderBrush" Value="#6B3178" />
+                                <Setter TargetName="BtnBorder" Property="Opacity" Value="0.55" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
+    <!-- Full-Window Dimmed Backdrop -->
+    <Border Background="#CC160619" Padding="24">
+        <Border MaxWidth="1120"
+                MaxHeight="780"
+                Background="#401449"
+                BorderBrush="#C8A96B"
+                BorderThickness="2"
+                CornerRadius="10"
+                Padding="20"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center">
+            <Border.Effect>
+                <DropShadowEffect Color="#000000" BlurRadius="30" ShadowDepth="0" Opacity="0.85" />
+            </Border.Effect>
+
+            <DockPanel LastChildFill="True">
+
+                <!-- Modal Header -->
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
+                    <!-- Live Selection Counter Badge -->
+                    <Border DockPanel.Dock="Right"
+                            Background="#290E2D"
+                            BorderBrush="#FFD700"
+                            BorderThickness="1.5"
+                            CornerRadius="16"
+                            Padding="14,6"
+                            VerticalAlignment="Center">
+                        <TextBlock Text="{Binding MinistrySelectionCounterText}"
+                                   FontSize="13"
+                                   FontWeight="Bold"
+                                   Foreground="#FFE599" />
+                    </Border>
+
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="MINISTRY SELECTION"
+                                   FontSize="18"
+                                   FontWeight="Bold"
+                                   Foreground="#F3D998" />
+                        <TextBlock Text="{Binding MinistrySelectionSubtitle}"
+                                   FontSize="12.5"
+                                   Foreground="#E6D5F0"
+                                   Margin="0,2,0,0" />
+                    </StackPanel>
+                </DockPanel>
+
+                <!-- Modal Footer -->
+                <Border DockPanel.Dock="Bottom"
+                        BorderBrush="#6B3178"
+                        BorderThickness="0,1,0,0"
+                        Padding="0,14,0,0"
+                        Margin="0,12,0,0">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right"
+                                Content="Confirm Selection"
+                                Command="{Binding ConfirmMinistrySelectionCommand}"
+                                IsEnabled="{Binding CanConfirmMinistrySelection}"
+                                Style="{StaticResource ConfirmMinistryBtnStyle}" />
+                        <TextBlock Text="Click cards to toggle selection. Chosen Ministries begin face-down (HIDDEN to the AI) until activated during play."
+                                   FontSize="11.5"
+                                   Foreground="#D6C0E3"
+                                   TextWrapping="Wrap"
+                                   VerticalAlignment="Center"
+                                   Margin="0,0,16,0" />
+                    </DockPanel>
+                </Border>
+
+                <!-- Large Easy-to-Read Era Ministry Cards Grid -->
+                <Border Background="#290E2D"
+                        BorderBrush="#6B3178"
+                        BorderThickness="1"
+                        CornerRadius="6"
+                        Padding="8">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <ItemsControl ItemsSource="{Binding SelectableMinistries}" HorizontalAlignment="Center">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel Orientation="Horizontal" HorizontalAlignment="Center" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:CardViewModel}">
+                                    <Button Style="{StaticResource ModalMinistryCardBtnStyle}"
+                                            Command="{Binding ToggleSelectCommand}"
+                                            ToolTip="{Binding HoverToolTip}">
+                                        <Grid>
+                                            <!-- Real Ministry Card Artwork -->
+                                            <Border Visibility="{Binding HasCardImage, Converter={StaticResource BoolToVis}}"
+                                                    CornerRadius="6"
+                                                    ClipToBounds="True">
+                                                <Image Source="{Binding CardImage}"
+                                                       Stretch="Uniform"
+                                                       RenderOptions.BitmapScalingMode="HighQuality" />
+                                            </Border>
+
+                                            <!-- Fallback Text View -->
+                                            <DockPanel Visibility="{Binding ShowFallbackText, Converter={StaticResource BoolToVis}}" Margin="10">
+                                                <StackPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                                                    <DockPanel Margin="0,0,0,3">
+                                                        <TextBlock Text="{Binding KeywordsText}" DockPanel.Dock="Right" FontSize="10.5" Foreground="#8CC4FF" />
+                                                        <TextBlock Text="{Binding Id}" FontSize="10.5" Foreground="#C8B288" />
+                                                    </DockPanel>
+                                                    <TextBlock Text="{Binding Title}" FontWeight="Bold" FontSize="14" Foreground="#FFF2D6" TextWrapping="Wrap" />
+                                                </StackPanel>
+                                                <TextBlock Text="{Binding RulesText}" TextWrapping="Wrap" FontSize="11.5" Foreground="#E4DAEB" />
+                                            </DockPanel>
+
+                                            <!-- Selected Gold Check Badge -->
+                                            <Border Visibility="{Binding IsSelectedInModal, Converter={StaticResource BoolToVis}}"
+                                                    HorizontalAlignment="Center"
+                                                    VerticalAlignment="Bottom"
+                                                    Margin="0,0,0,8"
+                                                    Padding="12,4"
+                                                    CornerRadius="12"
+                                                    Background="#E68C6D1F"
+                                                    BorderBrush="#FFD700"
+                                                    BorderThickness="1.5">
+                                                <TextBlock Text="✓ SELECTED"
+                                                           FontSize="11"
+                                                           FontWeight="Bold"
+                                                           Foreground="#FFFDF0" />
+                                            </Border>
+                                        </Grid>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </Border>
+
+            </DockPanel>
+        </Border>
+    </Border>
+</UserControl>

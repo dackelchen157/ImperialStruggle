@@ -3,7 +3,7 @@ use crate::effects::{event_card_effect, execute_card_effect, ministry_card_effec
 use crate::rules::{
     apply_action, get_legal_actions, is_space_unlocked, shift_space_cost, Action,
 };
-use crate::state::{CardZone, FastRng, GameState, Phase};
+use crate::state::{ActiveMinistrySlot, CardZone, FastRng, GameState, Phase};
 use std::collections::HashSet;
 use std::path::PathBuf;
 
@@ -133,7 +133,10 @@ fn test_protection_conflict_and_ministry_cost_modifiers() {
     let scot = data.space_idx("Space_032").unwrap(); // Scotland Alliance cost 2
     assert_eq!(shift_space_cost(&state, Faction::Britain, scot, &data), 2);
     let swift_idx = data.ministry_cards.iter().find(|c| c.id == "M-6").unwrap().idx;
-    state.tracks_mut(Faction::Britain).active_ministries[0] = Some(swift_idx);
+    state.tracks_mut(Faction::Britain).active_ministries[0] = Some(ActiveMinistrySlot {
+        ministry_idx: swift_idx,
+        is_revealed: false,
+    });
     assert_eq!(shift_space_cost(&state, Faction::Britain, scot, &data), 1);
 }
 
@@ -181,9 +184,18 @@ fn test_debt_limit_penalty_and_james_watt() {
 
     // With James Watt (M-19), no VP penalty for exceeding Debt Limit
     let watt_idx = data.ministry_cards.iter().find(|c| c.id == "M-19").unwrap().idx;
-    state.tracks_mut(Faction::Britain).active_ministries[0] = Some(watt_idx);
+    state.tracks_mut(Faction::Britain).active_ministries[0] = Some(ActiveMinistrySlot {
+        ministry_idx: watt_idx,
+        is_revealed: false,
+    });
     state.add_debt(Faction::Britain, 2, &data);
     assert_eq!(state.vp, 13);
+    assert!(
+        state.tracks(Faction::Britain).active_ministries[0]
+            .unwrap()
+            .is_revealed,
+        "M-19 James Watt should flip is_revealed = true when preventing excess Debt VP penalty"
+    );
 }
 
 #[test]
@@ -341,7 +353,7 @@ fn test_card_tracker_zero_hidden_leak_and_valid_determinization() {
     let mut state = GameState::new(&data, 777);
     apply_action(&mut state, &data, &Action::SetupTurn).unwrap();
 
-    let tracker_br = CardTracker::from_state(&state, Faction::Britain);
+    let tracker_br = CardTracker::from_state(&state, Faction::Britain, &data);
     assert_eq!(tracker_br.own_hand.len(), 4);
     assert_eq!(tracker_br.opponent_hand_size, 4);
     assert_eq!(tracker_br.draw_deck_size, 7);
@@ -373,7 +385,7 @@ fn test_card_tracker_zero_hidden_leak_and_valid_determinization() {
     }
     assert_state_invariants(&swapped, &data);
 
-    let tracker_swapped = CardTracker::from_state(&swapped, Faction::Britain);
+    let tracker_swapped = CardTracker::from_state(&swapped, Faction::Britain, &data);
     assert_eq!(
         tracker_br, tracker_swapped,
         "CardTracker leaked hidden opponent hand vs draw deck!"
@@ -398,6 +410,147 @@ fn test_card_tracker_zero_hidden_leak_and_valid_determinization() {
         seen_hands.insert(det.hand_cards(Faction::France));
     }
     assert!(seen_hands.len() > 10, "Determinizations did not vary opponent hands!");
+}
+
+#[test]
+fn test_ministry_face_down_reveal_and_ai_zero_leakage() {
+    use crate::ai::tracker::CardTracker;
+
+    let data = load_repo_data();
+    let mut state = GameState::new(&data, 2027);
+    apply_action(&mut state, &data, &Action::SetupTurn).unwrap();
+
+    // France (Initiative) selects 2 Ministries, then Britain selects M-6 (Jonathan Swift) and M-7 (East India Co)
+    for _ in 0..2 {
+        let legal = get_legal_actions(&state, &data);
+        apply_action(&mut state, &data, &legal[0]).unwrap();
+    }
+    let swift_idx = data.ministry_cards.iter().find(|c| c.id == "M-6").unwrap().idx;
+    let eic_idx = data.ministry_cards.iter().find(|c| c.id == "M-7").unwrap().idx;
+    apply_action(&mut state, &data, &Action::SelectMinistry { ministry_idx: swift_idx }).unwrap();
+    apply_action(&mut state, &data, &Action::SelectMinistry { ministry_idx: eic_idx }).unwrap();
+
+    // Both British Ministries must default to face-down (is_revealed == false)
+    let br_slots = state.tracks(Faction::Britain).active_ministries;
+    assert_eq!(
+        br_slots[0],
+        Some(ActiveMinistrySlot {
+            ministry_idx: swift_idx,
+            is_revealed: false,
+        })
+    );
+    assert_eq!(
+        br_slots[1],
+        Some(ActiveMinistrySlot {
+            ministry_idx: eic_idx,
+            is_revealed: false,
+        })
+    );
+
+    // Zero-leakage proof: swap Britain's 2 unrevealed Ministries to 2 other Succession-era Britain Ministries
+    let alt_br: Vec<usize> = data
+        .ministry_cards
+        .iter()
+        .filter(|m| {
+            m.faction == Faction::Britain
+                && m.available_eras.contains(&Era::Succession)
+                && m.idx != swift_idx
+                && m.idx != eic_idx
+        })
+        .map(|m| m.idx)
+        .collect();
+    assert!(alt_br.len() >= 2);
+
+    let mut swapped = state.clone();
+    swapped.tracks_mut(Faction::Britain).active_ministries[0] = Some(ActiveMinistrySlot {
+        ministry_idx: alt_br[0],
+        is_revealed: false,
+    });
+    swapped.tracks_mut(Faction::Britain).active_ministries[1] = Some(ActiveMinistrySlot {
+        ministry_idx: alt_br[1],
+        is_revealed: false,
+    });
+
+    let tracker_fr_1 = CardTracker::from_state(&state, Faction::France, &data);
+    let tracker_fr_2 = CardTracker::from_state(&swapped, Faction::France, &data);
+    assert_eq!(tracker_fr_1.opponent_revealed_ministries, [None, None]);
+    assert_eq!(tracker_fr_1.opponent_hidden_ministry_count, 2);
+    assert_eq!(
+        tracker_fr_1, tracker_fr_2,
+        "CardTracker leaked Britain's unrevealed Ministry cards to France AI!"
+    );
+
+    // Identical RNG seed must yield identical determinized Britain Ministries
+    let mut r1 = FastRng::new(4242);
+    let mut r2 = FastRng::new(4242);
+    let det1 = tracker_fr_1.determinize(&state, &mut r1);
+    let det2 = tracker_fr_2.determinize(&swapped, &mut r2);
+    assert_eq!(
+        det1.tracks(Faction::Britain).active_ministries,
+        det2.tracks(Faction::Britain).active_ministries
+    );
+
+    // Sampling 50 determinizations must explore multiple Era-available Britain Ministries
+    let mut sampled_pairs = HashSet::new();
+    for s in 0u64..50 {
+        let mut r = FastRng::new(5000 + s);
+        let det = tracker_fr_1.determinize(&state, &mut r);
+        let slots = det.tracks(Faction::Britain).active_ministries;
+        let m0 = slots[0].unwrap().ministry_idx;
+        let m1 = slots[1].unwrap().ministry_idx;
+        assert_ne!(m0, m1, "Determinized opponent Ministries must be distinct");
+        assert!(data.ministry_cards[m0].available_eras.contains(&Era::Succession));
+        assert!(data.ministry_cards[m1].available_eras.contains(&Era::Succession));
+        sampled_pairs.insert((m0, m1));
+    }
+    assert!(sampled_pairs.len() > 3, "Determinizations did not vary hidden opponent Ministries!");
+
+    // Trigger M-6 (Jonathan Swift) by having Britain shift Scotland (Space_032)
+    let scot = data.space_idx("Space_032").unwrap();
+    state.active_player = Faction::Britain;
+    state.phase = Phase::ActionRoundSpendAp;
+    state.dip_ap = 2;
+    apply_action(
+        &mut state,
+        &data,
+        &Action::ShiftSpace {
+            space_idx: scot,
+            ap_type: crate::data::ApType::Diplomacy,
+        },
+    )
+    .unwrap();
+    assert!(
+        state.tracks(Faction::Britain).active_ministries[0].unwrap().is_revealed,
+        "M-6 Jonathan Swift must flip is_revealed = true when discounting Scotland!"
+    );
+    assert!(
+        !state.tracks(Faction::Britain).active_ministries[1].unwrap().is_revealed,
+        "Unused M-7 East India Company must remain face-down!"
+    );
+
+    // Now France AI's CardTracker sees revealed slot 0 while continuing to sample hidden slot 1
+    let tracker_after = CardTracker::from_state(&state, Faction::France, &data);
+    assert_eq!(tracker_after.opponent_revealed_ministries, [Some(swift_idx), None]);
+    assert_eq!(tracker_after.opponent_hidden_ministry_count, 1);
+    for s in 0u64..25 {
+        let mut r = FastRng::new(8000 + s);
+        let det = tracker_after.determinize(&state, &mut r);
+        let slots = det.tracks(Faction::Britain).active_ministries;
+        assert_eq!(
+            slots[0],
+            Some(ActiveMinistrySlot {
+                ministry_idx: swift_idx,
+                is_revealed: true,
+            })
+        );
+        assert_ne!(slots[1].unwrap().ministry_idx, swift_idx);
+        assert!(!slots[1].unwrap().is_revealed);
+    }
+
+    // Verify JSON serialization exposes `is_revealed`
+    let json = serde_json::to_string(&state).unwrap();
+    assert!(json.contains("\"is_revealed\":true"));
+    assert!(json.contains("\"is_revealed\":false"));
 }
 
 #[test]

@@ -157,7 +157,7 @@ pub fn run_ismcts_search(
     }
 
     // Build zero-leak CardTracker once at root; every iteration samples a fresh hidden world
-    let tracker = CardTracker::from_state(state, faction);
+    let tracker = CardTracker::from_state(state, faction, data);
     let seed = if seed_override != 0 {
         seed_override
     } else {

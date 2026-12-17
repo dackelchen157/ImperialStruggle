@@ -70,6 +70,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     private string _pileModalTitle = string.Empty;
     private bool _isHandDrawerOpen = true;
     private bool _isHandPoppedOut;
+    private int _requiredMinistrySelections = 2;
     private BitmapImage? _boardMapImage;
     private BitmapImage? _cardBackImage;
     private BitmapImage? _lastPlayedEventImage;
@@ -98,6 +99,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         ClosePileModalCommand = new RelayCommand(() => IsPileModalOpen = false);
         ToggleHandDrawerCommand = new RelayCommand(() => IsHandDrawerOpen = !IsHandDrawerOpen);
         ToggleHandPopoutCommand = new RelayCommand(() => IsHandPoppedOut = !IsHandPoppedOut);
+        ConfirmMinistrySelectionCommand = new AsyncRelayCommand(ConfirmMinistrySelectionAsync, () => CanConfirmMinistrySelection);
 
         BoardMapImage = AssetImageLoader.TryLoad("Assets/board_map.png");
 
@@ -150,21 +152,91 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         AddGlobalDemandTile("Sugar", 1, "Succession", "GD_Sugar", "Assets/Tiles/GD_Sugar.png");
         AddGlobalDemandTile("Cotton", 2, "Succession", "GD_Cotton", "Assets/Tiles/GD_Cotton.png");
 
-        // Sample Active Ministries
+        // Sample Active Ministries (Left Sidebar: 2 Human slots showing both REVEALED and HIDDEN states)
         ActiveMinistries.Add(new CardViewModel
         {
             Index = 0, Id = "M-5", Title = "Robert Walpole", CardType = "Ministry", Era = "Succession",
-            Faction = "Britain", KeywordsText = "Governance",
+            Faction = "Britain", KeywordsText = "Governance", IsRevealed = true,
             ImageFile = "Assets/Cards/M-5.jpg", CardImage = AssetImageLoader.TryLoad("Assets/Cards/M-5.jpg"),
+            CardBackImage = CardBackImage,
             RulesText = "Once per turn, you may draw one Event card, then discard one Event card."
         });
         ActiveMinistries.Add(new CardViewModel
         {
-            Index = 1, Id = "M-7", Title = "East India Company", CardType = "Ministry", Era = "Succession",
-            Faction = "Britain", KeywordsText = "Mercantilism",
+            Index = 2, Id = "M-7", Title = "East India Company", CardType = "Ministry", Era = "Succession",
+            Faction = "Britain", KeywordsText = "Mercantilism", IsRevealed = false,
             ImageFile = "Assets/Cards/M-7.png", CardImage = AssetImageLoader.TryLoad("Assets/Cards/M-7.png"),
+            CardBackImage = CardBackImage,
             RulesText = "During Scoring, score 1 VP per unexhausted trade Advantage (max 3)."
         });
+
+        // Sample Opponent Active Ministries (Right Sidebar: 2 AI slots — 1 REVEALED face-up, 1 HIDDEN Card_Back)
+        OpponentActiveMinistries.Add(new CardViewModel
+        {
+            Index = 13, Id = "M-1", Title = "Cardinal Fleury", CardType = "Ministry", Era = "Succession",
+            Faction = "France", KeywordsText = "Governance", IsOpponentCard = true, IsRevealed = true,
+            ImageFile = "Assets/Cards/M-1.jpg", CardImage = AssetImageLoader.TryLoad("Assets/Cards/M-1.jpg"),
+            CardBackImage = CardBackImage,
+            RulesText = "Once per turn, adjust a French-aligned or neutral European political space."
+        });
+        OpponentActiveMinistries.Add(new CardViewModel
+        {
+            Index = 14, Id = "M-2", Title = "John Law", CardType = "Ministry", Era = "Succession",
+            Faction = "France", KeywordsText = "Finance", IsOpponentCard = true, IsRevealed = false,
+            ImageFile = "Assets/Cards/M-2.png", CardImage = AssetImageLoader.TryLoad("Assets/Cards/M-2.png"),
+            CardBackImage = CardBackImage,
+            RulesText = "During Scoring, France reduces Debt by 1 (or 2 if controlling Scotland)."
+        });
+
+        // Sample Selectable Ministries (for Blend preview of MinistrySelectionModal.xaml)
+        var designModalCards = new[]
+        {
+            new CardViewModel
+            {
+                Index = 0, Id = "M-5", Title = "Robert Walpole", CardType = "Ministry", Era = "Succession",
+                Faction = "Britain", KeywordsText = "Governance", IsSelectedInModal = true,
+                ImageFile = "Assets/Cards/M-5.jpg", CardImage = AssetImageLoader.TryLoad("Assets/Cards/M-5.jpg"),
+                RulesText = "Once per turn, draw one Event card and discard one Event card."
+            },
+            new CardViewModel
+            {
+                Index = 1, Id = "M-6", Title = "Jonathan Swift", CardType = "Ministry", Era = "Succession",
+                Faction = "Britain", KeywordsText = "Governance", IsSelectedInModal = true,
+                ImageFile = "Assets/Cards/M-6.jpg", CardImage = AssetImageLoader.TryLoad("Assets/Cards/M-6.jpg"),
+                RulesText = "Scotland and Ireland spaces cost 1 less Diplomacy AP to flag."
+            },
+            new CardViewModel
+            {
+                Index = 2, Id = "M-7", Title = "East India Company", CardType = "Ministry", Era = "Succession",
+                Faction = "Britain", KeywordsText = "Mercantilism",
+                ImageFile = "Assets/Cards/M-7.png", CardImage = AssetImageLoader.TryLoad("Assets/Cards/M-7.png"),
+                RulesText = "During Scoring, score 1 VP per unexhausted trade Advantage (max 3)."
+            },
+            new CardViewModel
+            {
+                Index = 3, Id = "M-8", Title = "Bank of England", CardType = "Ministry", Era = "Succession",
+                Faction = "Britain", KeywordsText = "Finance",
+                ImageFile = "Assets/Cards/M-8.png", CardImage = AssetImageLoader.TryLoad("Assets/Cards/M-8.png"),
+                RulesText = "Play Economic-icon Event cards without matching the tile's Major Action."
+            },
+            new CardViewModel
+            {
+                Index = 4, Id = "M-9", Title = "Duke of Marlborough", CardType = "Ministry", Era = "Succession",
+                Faction = "Britain", KeywordsText = "Military",
+                ImageFile = "Assets/Cards/M-9.jpg", CardImage = AssetImageLoader.TryLoad("Assets/Cards/M-9.jpg"),
+                RulesText = "Provides Military keyword bonuses and War of the Spanish Succession support."
+            },
+            new CardViewModel
+            {
+                Index = 5, Id = "M-10", Title = "Royal Navy", CardType = "Ministry", Era = "Succession",
+                Faction = "Britain", KeywordsText = "Mercantilism",
+                ImageFile = "Assets/Cards/M-10.png", CardImage = AssetImageLoader.TryLoad("Assets/Cards/M-10.png"),
+                RulesText = "Constructing Naval Squadrons costs 2 Military AP instead of 4."
+            }
+        };
+        foreach (var dm in designModalCards)
+            SelectableMinistries.Add(dm);
+        RequiredMinistrySelections = 2;
 
         // Sample Investment Tiles (Available & Used)
         AvailableTiles.Add(new TileViewModel
@@ -471,6 +543,21 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     public bool IsPlayEventPhase => _phase == "ActionRoundPlayEvent" && _activePlayer == _selectedHumanFaction && !_isAiThinking;
     public bool IsSpendApPhase => _phase == "ActionRoundSpendAp" && _activePlayer == _selectedHumanFaction && !_isAiThinking;
 
+    public int RequiredMinistrySelections
+    {
+        get => _requiredMinistrySelections;
+        private set
+        {
+            if (SetProperty(ref _requiredMinistrySelections, value))
+                RaiseMinistrySelectionState();
+        }
+    }
+
+    public int SelectedModalMinistryCount => SelectableMinistries.Count(c => c.IsSelectedInModal);
+    public string MinistrySelectionCounterText => $"{SelectedModalMinistryCount} of {RequiredMinistrySelections} Selected";
+    public string MinistrySelectionSubtitle => $"Turn {Turn} • {Era} Era — Choose {RequiredMinistrySelections} Ministry Card(s) for {SelectedHumanFaction}";
+    public bool CanConfirmMinistrySelection => IsMinistrySelectionPhase && RequiredMinistrySelections > 0 && SelectedModalMinistryCount == RequiredMinistrySelections;
+
     public int DipAp { get => _dipAp; private set => SetProperty(ref _dipAp, value); }
     public int MilAp { get => _milAp; private set => SetProperty(ref _milAp, value); }
     public int EconAp { get => _econAp; private set => SetProperty(ref _econAp, value); }
@@ -551,6 +638,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     public ObservableCollection<BoardSpaceViewModel> BoardSpaces { get; } = new();
     public ObservableCollection<CardViewModel> PlayerHand { get; } = new();
     public ObservableCollection<CardViewModel> ActiveMinistries { get; } = new();
+    public ObservableCollection<CardViewModel> OpponentActiveMinistries { get; } = new();
     public ObservableCollection<CardViewModel> SelectableMinistries { get; } = new();
     public ObservableCollection<TileViewModel> AvailableTiles { get; } = new();
     public ObservableCollection<TileViewModel> UsedTiles { get; } = new();
@@ -573,6 +661,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     public RelayCommand ClosePileModalCommand { get; }
     public RelayCommand ToggleHandDrawerCommand { get; }
     public RelayCommand ToggleHandPopoutCommand { get; }
+    public AsyncRelayCommand ConfirmMinistrySelectionCommand { get; }
 
     public bool CanEndActionRound => !_isAiThinking && HasLegalAction("EndActionRound");
     public bool CanSkipEvent => !_isAiThinking && HasLegalAction("SkipEvent");
@@ -1163,22 +1252,23 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         DiscardPileCount = DiscardPileCards.Count;
         RemovedPileCount = RemovedPileCards.Count;
 
-        // Rebuild Active & Selectable Ministry Cards
-        ActiveMinistries.Clear();
+        // Rebuild Active Ministries (strictly 2 slots for Human in Left Sidebar, strictly 2 slots for AI in Right Sidebar)
         int humanFacIdx = _selectedHumanFaction == "Britain" ? 0 : 1;
-        if (humanFacIdx < st.Factions.Count)
-        {
-            foreach (var mIdxOpt in st.Factions[humanFacIdx].ActiveMinistries)
-            {
-                if (mIdxOpt is int mIdx && mIdx >= 0 && mIdx < _catalog.Cards.MinistryCards.Count)
-                    ActiveMinistries.Add(CreateMinistryCardVm(mIdx, selectable: false));
-            }
-        }
+        int oppFacIdx = 1 - humanFacIdx;
+
+        RebuildActiveMinistrySlots(ActiveMinistries, humanFacIdx < st.Factions.Count ? st.Factions[humanFacIdx].ActiveMinistries : null, isOpponent: false);
+        RebuildActiveMinistrySlots(OpponentActiveMinistries, oppFacIdx < st.Factions.Count ? st.Factions[oppFacIdx].ActiveMinistries : null, isOpponent: true);
+
+        int humanChosenCount = humanFacIdx < st.Factions.Count
+            ? st.Factions[humanFacIdx].ActiveMinistries.Count(s => s is not null)
+            : 0;
+        RequiredMinistrySelections = Math.Max(0, 2 - humanChosenCount);
 
         SelectableMinistries.Clear();
         foreach (int mIdx in legalMinistryIds.OrderBy(x => x))
-            SelectableMinistries.Add(CreateMinistryCardVm(mIdx, selectable: true));
+            SelectableMinistries.Add(CreateMinistryCardVm(mIdx, selectable: true, isRevealed: false, isOpponent: false));
 
+        RaiseMinistrySelectionState();
         RaiseCommandStates();
     }
 
@@ -1415,10 +1505,99 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         };
     }
 
-    private CardViewModel CreateMinistryCardVm(int minIdx, bool selectable)
+    private void RebuildActiveMinistrySlots(
+        ObservableCollection<CardViewModel> target,
+        List<ActiveMinistrySlotDto?>? slots,
+        bool isOpponent)
+    {
+        target.Clear();
+        for (int slotIdx = 0; slotIdx < 2; slotIdx++)
+        {
+            var slot = (slots is not null && slotIdx < slots.Count) ? slots[slotIdx] : null;
+            if (slot is not null && slot.MinistryIdx >= 0 && _catalog is not null && slot.MinistryIdx < _catalog.Cards.MinistryCards.Count)
+            {
+                target.Add(CreateMinistryCardVm(
+                    slot.MinistryIdx,
+                    selectable: false,
+                    isRevealed: slot.IsRevealed,
+                    isOpponent: isOpponent));
+            }
+            else
+            {
+                target.Add(new CardViewModel
+                {
+                    Index = -1,
+                    Id = $"SLOT_{slotIdx + 1}",
+                    Title = $"Ministry Slot {slotIdx + 1}",
+                    CardType = "Ministry",
+                    IsOpponentCard = isOpponent,
+                    IsEmptySlot = true,
+                    CardBackImage = CardBackImage
+                });
+            }
+        }
+    }
+
+    private void ToggleModalMinistrySelection(CardViewModel card)
+    {
+        if (card.IsSelectedInModal)
+        {
+            card.IsSelectedInModal = false;
+        }
+        else if (SelectedModalMinistryCount < RequiredMinistrySelections)
+        {
+            card.IsSelectedInModal = true;
+        }
+        RaiseMinistrySelectionState();
+    }
+
+    public async Task ConfirmMinistrySelectionAsync()
+    {
+        if (_bridge is null || _isAiThinking || !CanConfirmMinistrySelection)
+            return;
+
+        var chosen = SelectableMinistries
+            .Where(c => c.IsSelectedInModal)
+            .Select(c => c.Index)
+            .ToList();
+
+        if (chosen.Count != RequiredMinistrySelections)
+            return;
+
+        try
+        {
+            string? lastJson = null;
+            foreach (int mIdx in chosen)
+            {
+                var act = new ActionDto { Type = "SelectMinistry", MinistryIdx = mIdx };
+                string actionJson = JsonSerializer.Serialize(act, JsonOpts);
+                lastJson = _bridge.ApplyActionJson(actionJson);
+                AddLog($"{SelectedHumanFaction}: {DescribeAction(act)}");
+            }
+            if (lastJson is not null)
+                ApplySnapshot(lastJson);
+            await AdvanceEngineAndAiTurnsAsync();
+        }
+        catch (Exception ex)
+        {
+            StatusBanner = $"Ministry selection failed: {ex.Message}";
+        }
+    }
+
+    private void RaiseMinistrySelectionState()
+    {
+        OnPropertyChanged(nameof(SelectedModalMinistryCount));
+        OnPropertyChanged(nameof(MinistrySelectionCounterText));
+        OnPropertyChanged(nameof(MinistrySelectionSubtitle));
+        OnPropertyChanged(nameof(CanConfirmMinistrySelection));
+        ConfirmMinistrySelectionCommand.RaiseCanExecuteChanged();
+    }
+
+    private CardViewModel CreateMinistryCardVm(int minIdx, bool selectable, bool isRevealed, bool isOpponent)
     {
         var m = _catalog!.Cards.MinistryCards[minIdx];
-        return new CardViewModel
+        CardViewModel? cardVm = null;
+        cardVm = new CardViewModel
         {
             Index = minIdx,
             Id = m.Id,
@@ -1430,11 +1609,18 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             RulesText = m.RulesText,
             ImageFile = m.ImageFile ?? string.Empty,
             CardImage = AssetImageLoader.TryLoad(m.ImageFile),
+            CardBackImage = CardBackImage,
+            IsOpponentCard = isOpponent,
+            IsRevealed = isRevealed,
             IsPlayable = selectable,
             PlayCommand = new AsyncRelayCommand(
                 () => ExecuteHumanActionAsync(new ActionDto { Type = "SelectMinistry", MinistryIdx = minIdx }),
+                () => selectable && !_isAiThinking),
+            ToggleSelectCommand = new RelayCommand(
+                () => { if (cardVm is not null) ToggleModalMinistrySelection(cardVm); },
                 () => selectable && !_isAiThinking)
         };
+        return cardVm;
     }
 
     private static string BuildSpaceBadge(SpaceStateDto ss, bool isFort)
@@ -1453,7 +1639,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
     private string BuildHumanPromptBanner() => _phase switch
     {
-        "MinistrySelection" => $"Turn {Turn} ({Era}) — Select 2 Ministry Cards in the left sidebar.",
+        "MinistrySelection" => $"Turn {Turn} ({Era}) — Select 2 Ministry Cards in the Ministry Selection popup.",
         "ActionRoundSelectTile" => $"AR {ActionRound}/8 — Draft an Investment Tile from the left sidebar.",
         "ActionRoundPlayEvent" => $"AR {ActionRound}/8 — Play a highlighted Event Card from your hand or click Skip Event.",
         "ActionRoundSpendAp" => $"AR {ActionRound}/8 — Spend AP (DIP {DipAp} / ECO {EconAp} / MIL {MilAp}) on highlighted board spaces, or End Action Round.",
@@ -1520,6 +1706,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         BuyBonusWarTileCommand.RaiseCanExecuteChanged();
         ReduceDebtCommand.RaiseCanExecuteChanged();
         TakeDebtCommand.RaiseCanExecuteChanged();
+        RaiseMinistrySelectionState();
     }
 
     public void Dispose()

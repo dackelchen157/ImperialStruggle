@@ -5,7 +5,7 @@ use crate::data::{
 use crate::effects::{
     count_commodity_markets, count_region_flags, event_card_effect, execute_card_effect,
 };
-use crate::state::{CardZone, GameState, Phase};
+use crate::state::{ActiveMinistrySlot, CardZone, GameState, Phase};
 use serde::{Deserialize, Serialize};
 
 /// Every legal player or engine transition in Imperial Struggle.
@@ -185,7 +185,7 @@ pub fn get_legal_actions(state: &GameState, data: &GameData) -> Vec<Action> {
                 if !m.available_eras.contains(&state.era) {
                     continue;
                 }
-                if chosen.contains(&Some(m.idx)) {
+                if chosen.iter().flatten().any(|slot| slot.ministry_idx == m.idx) {
                     continue;
                 }
                 // Respect previous-turn exhaustion if other fresh options exist
@@ -441,17 +441,25 @@ pub fn apply_action(
             } else {
                 return Err("Active faction already selected 2 Ministry cards.".into());
             };
-            if state.tracks(p).active_ministries[0] == Some(*ministry_idx) {
+            if state
+                .tracks(p)
+                .active_ministries[0]
+                .map_or(false, |s| s.ministry_idx == *ministry_idx)
+            {
                 return Err("Duplicate Ministry card selection.".into());
             }
 
-            state.tracks_mut(p).active_ministries[slot] = Some(*ministry_idx);
+            state.tracks_mut(p).active_ministries[slot] = Some(ActiveMinistrySlot {
+                ministry_idx: *ministry_idx,
+                is_revealed: false,
+            });
 
-            // Immediate M-20 Papacy-Hanover Negotiations trigger: remove M-4 Jacobite Uprisings
+            // Immediate M-20 Papacy-Hanover Negotiations trigger: remove M-4 Jacobite Uprisings & reveal M-20
             if mdef.id == "M-20" {
                 if let Some(jac) = data.ministry_cards.iter().find(|c| c.id == "M-4") {
                     state.removed_ministries[jac.idx] = true;
                 }
+                state.reveal_ministry(p, "M-20", data);
             }
 
             // Advance selection: Initiative picks 2, then opponent picks 2, then start AR 1
@@ -495,6 +503,7 @@ pub fn apply_action(
                 let (br_fish, fr_fish) = count_commodity_markets(state, Commodity::Fish, data);
                 if (fr_fur + fr_fish) > (br_fur + br_fish) && state.econ_ap > 0 {
                     state.econ_ap = state.econ_ap.saturating_add(1);
+                    state.reveal_ministry(Faction::France, "M-24", data);
                 }
             }
 
@@ -520,6 +529,23 @@ pub fn apply_action(
             }
 
             let cdef = &data.event_cards[*card_idx];
+            // Reveal M-25 (Condorcet) or M-8 (Bank of England) if their passive enabled this Event play
+            if !state.can_play_event && state.has_active_ministry(p, "M-25", data) {
+                state.reveal_ministry(p, "M-25", data);
+            }
+            let icon_matches_major = match (cdef.tile_match_icon, state.active_major_action) {
+                (None, _) => true,
+                (Some(req), Some(maj)) => req == maj,
+                _ => false,
+            };
+            if !*pay_tp
+                && !icon_matches_major
+                && cdef.tile_match_icon == Some(ApType::Economic)
+                && state.has_active_ministry(p, "M-8", data)
+            {
+                state.reveal_ministry(p, "M-8", data);
+            }
+
             state.card_zones[*card_idx] = if cdef.remove_after_play {
                 CardZone::RemovedFromGame
             } else {
@@ -538,6 +564,7 @@ pub fn apply_action(
                         ApType::Military => state.mil_ap = state.mil_ap.saturating_add(1),
                         ApType::Economic => state.econ_ap = state.econ_ap.saturating_add(1),
                     }
+                    state.reveal_ministry(p, "M-26", data);
                 }
             }
 
@@ -561,6 +588,22 @@ pub fn apply_action(
             }
             let cost = shift_space_cost(state, p, *space_idx, data);
             spend_ap(state, *ap_type, cost)?;
+
+            // Reveal Ministry if a shift cost discount applied on this space
+            if p == Faction::Britain {
+                let sdef = &data.spaces[*space_idx];
+                if state.spaces[*space_idx].alignment == Alignment::Neutral
+                    && (sdef.name.starts_with("Scotland") || sdef.name.starts_with("Ireland"))
+                    && state.has_active_ministry(Faction::Britain, "M-6", data)
+                {
+                    state.reveal_ministry(Faction::Britain, "M-6", data);
+                }
+                if (sdef.name.starts_with("Sons of Liberty") || sdef.name.starts_with("USA"))
+                    && state.has_active_ministry(Faction::Britain, "M-22", data)
+                {
+                    state.reveal_ministry(Faction::Britain, "M-22", data);
+                }
+            }
 
             let own_align = Alignment::from_faction(p);
             let sstate = &mut state.spaces[*space_idx];
@@ -587,6 +630,18 @@ pub fn apply_action(
             } else {
                 let cost = shift_space_cost(state, p, *space_idx, data);
                 spend_ap(state, ApType::Military, cost)?;
+            if cost < 4 {
+                match p {
+                    Faction::Britain => {
+                        if !state.reveal_ministry(Faction::Britain, "M-10", data) {
+                            state.reveal_ministry(Faction::Britain, "M-15", data);
+                        }
+                    }
+                    Faction::France => {
+                        state.reveal_ministry(Faction::France, "M-11", data);
+                    }
+                }
+            }
                 state.spaces[*space_idx].alignment = own_align;
                 state.spaces[*space_idx].fort_damaged = false;
             }
@@ -620,6 +675,18 @@ pub fn apply_action(
                 return Err("No unbuilt Squadrons remaining.".into());
             }
             spend_ap(state, ApType::Military, cost)?;
+            if cost < 4 {
+                match p {
+                    Faction::Britain => {
+                        if !state.reveal_ministry(Faction::Britain, "M-10", data) {
+                            state.reveal_ministry(Faction::Britain, "M-15", data);
+                        }
+                    }
+                    Faction::France => {
+                        state.reveal_ministry(Faction::France, "M-11", data);
+                    }
+                }
+            }
             let t = state.tracks_mut(p);
             t.unbuilt_squadrons -= 1;
             t.navy_box_squadrons += 1;
@@ -676,6 +743,7 @@ pub fn apply_action(
                 && state.has_active_ministry(Faction::France, "M-23", data)
                 && state.available_debt(Faction::France) > state.available_debt(Faction::Britain)
             {
+                state.reveal_ministry(Faction::France, "M-23", data);
                 2
             } else {
                 1
@@ -712,6 +780,7 @@ pub fn apply_action(
                     // M-13 Pompadour & Du Barry: +1 TP on first Europe Advantage exhausted per AR
                     if p == Faction::France && state.has_active_ministry(Faction::France, "M-13", data) {
                         state.tracks_mut(Faction::France).treaty_points += 1;
+                        state.reveal_ministry(Faction::France, "M-13", data);
                     }
                 }
                 Region::NorthAmerica | Region::Caribbean => {
@@ -725,6 +794,7 @@ pub fn apply_action(
             // M-19 James Watt: +1 TP when opponent exhausts an Advantage
             if state.has_active_ministry(p.opponent(), "M-19", data) {
                 state.tracks_mut(p.opponent()).treaty_points += 1;
+                state.reveal_ministry(p.opponent(), "M-19", data);
             }
         }
         Action::EndActionRound => {
@@ -877,20 +947,24 @@ fn apply_end_of_turn_scoring(state: &mut GameState, data: &GameData) {
         if br > fr {
             if region == Region::Europe && state.has_active_ministry(Faction::Britain, "M-18", data) {
                 base_vp += 1;
+                state.reveal_ministry(Faction::Britain, "M-18", data);
             }
             state.score_vp_for(Faction::Britain, base_vp);
         } else if fr > br {
             if region == Region::Europe {
                 if state.has_active_ministry(Faction::France, "M-3", data) {
                     base_vp += 1;
+                    state.reveal_ministry(Faction::France, "M-3", data);
                 }
                 if state.has_active_ministry(Faction::Britain, "M-18", data) {
                     base_vp = (base_vp - 1).max(0);
+                    state.reveal_ministry(Faction::Britain, "M-18", data);
                 }
             }
             state.score_vp_for(Faction::France, base_vp);
             if region == Region::India && state.has_active_ministry(Faction::France, "M-12", data) {
                 state.tracks_mut(Faction::France).treaty_points += 1;
+                state.reveal_ministry(Faction::France, "M-12", data);
             }
         }
         if state.phase == Phase::GameOver {
@@ -915,6 +989,7 @@ fn apply_end_of_turn_scoring(state: &mut GameState, data: &GameData) {
                 && state.has_active_ministry(Faction::France, "M-12", data)
             {
                 state.tracks_mut(Faction::France).treaty_points += 1;
+                state.reveal_ministry(Faction::France, "M-12", data);
             }
         }
         if state.phase == Phase::GameOver {
@@ -927,6 +1002,7 @@ fn apply_end_of_turn_scoring(state: &mut GameState, data: &GameData) {
     if state.has_active_ministry(Faction::France, "M-2", data) {
         let scot = crate::effects::count_country_flags(state, "Scotland", Faction::France, data);
         state.reduce_debt(Faction::France, if scot > 0 { 2 } else { 1 });
+        state.reveal_ministry(Faction::France, "M-2", data);
     }
     // M-7 East India Company: Britain scores +1 VP per unexhausted trade Advantage (max 3)
     if state.has_active_ministry(Faction::Britain, "M-7", data) {
@@ -940,6 +1016,7 @@ fn apply_end_of_turn_scoring(state: &mut GameState, data: &GameData) {
             }
         }
         if trade_advs > 0 {
+            state.reveal_ministry(Faction::Britain, "M-7", data);
             state.score_vp_for(Faction::Britain, trade_advs.min(3));
             if state.phase == Phase::GameOver {
                 return;
@@ -954,7 +1031,7 @@ fn apply_end_of_turn_scoring(state: &mut GameState, data: &GameData) {
     state.ministries_exhausted_prev_turn.fill(false);
     for f in [Faction::Britain, Faction::France] {
         for slot in state.tracks(f).active_ministries.into_iter().flatten() {
-            state.ministries_exhausted_prev_turn[slot] = true;
+            state.ministries_exhausted_prev_turn[slot.ministry_idx] = true;
         }
     }
 

@@ -64,6 +64,15 @@ impl Default for AdvantageState {
     }
 }
 
+/// One of a faction's two active Ministry Card slots for the current Peace Turn.
+/// Starts face-down (`is_revealed: false`) upon selection and flips face-up
+/// (`is_revealed: true`) automatically once triggered or used during play.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ActiveMinistrySlot {
+    pub ministry_idx: usize,
+    pub is_revealed: bool,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FactionTracks {
     pub treaty_points: u8,
@@ -75,8 +84,9 @@ pub struct FactionTracks {
     pub unbuilt_squadrons: u8,
     /// Number of Bonus War Tiles accumulated for the upcoming War.
     pub bonus_war_tiles_assigned: u8,
-    /// Active Ministry card indices selected for the current Peace turn (max 2).
-    pub active_ministries: [Option<usize>; 2],
+    /// Active Ministry card slots selected for the current Peace turn (max 2),
+    /// each tracking face-down / face-up state via `is_revealed`.
+    pub active_ministries: [Option<ActiveMinistrySlot>; 2],
     /// Whether the once-per-turn Ministry ability has been used this turn.
     pub ministry_used_this_turn: [bool; 2],
 }
@@ -325,14 +335,19 @@ impl GameState {
         let has_james_watt = self.has_active_ministry(faction, "M-19", data);
         let t = self.tracks_mut(faction);
         let prev = t.debt;
-        t.debt = prev.saturating_add(amount);
+        let new_debt = prev.saturating_add(amount);
+        t.debt = new_debt;
         let limit = t.debt_limit;
-        if t.debt > limit && !has_james_watt {
-            let excess_before = prev.saturating_sub(limit);
-            let excess_after = t.debt.saturating_sub(limit);
-            let penalty = excess_after.saturating_sub(excess_before) as i8;
-            if penalty > 0 {
-                self.score_vp_for(faction.opponent(), penalty);
+        if new_debt > limit {
+            if has_james_watt {
+                self.reveal_ministry(faction, "M-19", data);
+            } else {
+                let excess_before = prev.saturating_sub(limit);
+                let excess_after = new_debt.saturating_sub(limit);
+                let penalty = excess_after.saturating_sub(excess_before) as i8;
+                if penalty > 0 {
+                    self.score_vp_for(faction.opponent(), penalty);
+                }
             }
         }
     }
@@ -361,7 +376,20 @@ impl GameState {
             .active_ministries
             .iter()
             .flatten()
-            .any(|&m_idx| data.ministry_cards[m_idx].id == ministry_id)
+            .any(|slot| data.ministry_cards[slot.ministry_idx].id == ministry_id)
+    }
+
+    /// Marks the active Ministry card matching `ministry_id` as face-up (`is_revealed = true`).
+    /// Returns `true` if `faction` has that Ministry active.
+    pub fn reveal_ministry(&mut self, faction: Faction, ministry_id: &str, data: &GameData) -> bool {
+        let slots = &mut self.tracks_mut(faction).active_ministries;
+        for slot in slots.iter_mut().flatten() {
+            if data.ministry_cards[slot.ministry_idx].id == ministry_id {
+                slot.is_revealed = true;
+                return true;
+            }
+        }
+        false
     }
 
     pub fn has_keyword(&self, faction: Faction, keyword: &str, data: &GameData) -> bool {
@@ -369,12 +397,33 @@ impl GameState {
             .active_ministries
             .iter()
             .flatten()
-            .any(|&m_idx| {
-                data.ministry_cards[m_idx]
+            .any(|slot| {
+                data.ministry_cards[slot.ministry_idx]
                     .keywords
                     .iter()
                     .any(|k| k.eq_ignore_ascii_case(keyword))
             })
+    }
+
+    /// Reveals the first active Ministry card belonging to `faction` that provides `keyword`.
+    pub fn reveal_keyword_ministry(
+        &mut self,
+        faction: Faction,
+        keyword: &str,
+        data: &GameData,
+    ) -> bool {
+        let slots = &mut self.tracks_mut(faction).active_ministries;
+        for slot in slots.iter_mut().flatten() {
+            if data.ministry_cards[slot.ministry_idx]
+                .keywords
+                .iter()
+                .any(|k| k.eq_ignore_ascii_case(keyword))
+            {
+                slot.is_revealed = true;
+                return true;
+            }
+        }
+        false
     }
 
     /// Recomputes ownership of all 22 Advantage tiles from current board space control.

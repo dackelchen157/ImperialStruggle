@@ -8,8 +8,11 @@ public sealed class CardViewModel : ViewModelBase
     private bool _isPlayable;
     private bool _requiresTp;
     private bool _isFirstInHand;
+    private bool _isRevealed;
+    private bool _isSelectedInModal;
     private string _zone = string.Empty;
     private BitmapImage? _cardImage;
+    private BitmapImage? _cardBackImage;
 
     public int Index { get; init; }
     public string Id { get; init; } = string.Empty;
@@ -23,6 +26,10 @@ public sealed class CardViewModel : ViewModelBase
     public string RulesText { get; init; } = string.Empty;
     public string ImageFile { get; init; } = string.Empty;
 
+    public bool IsOpponentCard { get; init; }
+    public bool IsEmptySlot { get; init; }
+    public bool IsOccupiedSlot => !IsEmptySlot;
+
     public BitmapImage? CardImage
     {
         get => _cardImage;
@@ -31,13 +38,82 @@ public sealed class CardViewModel : ViewModelBase
             if (SetProperty(ref _cardImage, value))
             {
                 OnPropertyChanged(nameof(HasCardImage));
+                OnPropertyChanged(nameof(DisplayImage));
+                OnPropertyChanged(nameof(HasDisplayImage));
+                OnPropertyChanged(nameof(ShowFallbackText));
+            }
+        }
+    }
+
+    public BitmapImage? CardBackImage
+    {
+        get => _cardBackImage;
+        set
+        {
+            if (SetProperty(ref _cardBackImage, value))
+            {
+                OnPropertyChanged(nameof(DisplayImage));
+                OnPropertyChanged(nameof(HasDisplayImage));
                 OnPropertyChanged(nameof(ShowFallbackText));
             }
         }
     }
 
     public bool HasCardImage => _cardImage is not null;
-    public bool ShowFallbackText => _cardImage is null;
+
+    /// <summary>True when this is an opponent's active Ministry card that has not yet been revealed.</summary>
+    public bool IsFaceDownToViewer => IsOpponentCard && !_isRevealed && !IsEmptySlot;
+
+    /// <summary>Artwork displayed for this card (Card_Back.png for opponent unrevealed Ministries).</summary>
+    public BitmapImage? DisplayImage => IsFaceDownToViewer ? _cardBackImage : _cardImage;
+    public bool HasDisplayImage => !IsEmptySlot && DisplayImage is not null;
+    public bool ShowFallbackText => !IsEmptySlot && DisplayImage is null;
+
+    public bool IsRevealed
+    {
+        get => _isRevealed;
+        set
+        {
+            if (SetProperty(ref _isRevealed, value))
+            {
+                OnPropertyChanged(nameof(IsHidden));
+                OnPropertyChanged(nameof(IsFaceDownToViewer));
+                OnPropertyChanged(nameof(DisplayImage));
+                OnPropertyChanged(nameof(HasDisplayImage));
+                OnPropertyChanged(nameof(ShowFallbackText));
+                OnPropertyChanged(nameof(RevealBadgeText));
+                OnPropertyChanged(nameof(CanHoverZoom));
+                OnPropertyChanged(nameof(HoverToolTip));
+            }
+        }
+    }
+
+    public bool IsHidden => !_isRevealed && !IsEmptySlot;
+    public string RevealBadgeText => _isRevealed ? "REVEALED" : "HIDDEN";
+    public bool CanHoverZoom => !IsEmptySlot && !IsFaceDownToViewer;
+
+    public string HoverToolTip
+    {
+        get
+        {
+            if (IsEmptySlot)
+                return "Ministry Slot (unassigned)";
+            if (IsFaceDownToViewer)
+                return "Opponent Ministry Card (Hidden until activated)";
+            if (IsMinistry)
+            {
+                string stateStr = _isRevealed ? "REVEALED — Face-up in play" : "HIDDEN — Face-down to opponent until activated";
+                return $"{Title} ({Era} • {KeywordsText})\n[{stateStr}]\n{RulesText}";
+            }
+            return RulesText;
+        }
+    }
+
+    public bool IsSelectedInModal
+    {
+        get => _isSelectedInModal;
+        set => SetProperty(ref _isSelectedInModal, value);
+    }
 
     public bool HasTileIcon => !string.IsNullOrEmpty(TileMatchIcon);
     public bool HasBonus => !string.IsNullOrEmpty(BonusCondition);
@@ -80,4 +156,5 @@ public sealed class CardViewModel : ViewModelBase
     public string PlayBadgeText => RequiresTp ? "PLAY (1 TP)" : "PLAY EVENT";
 
     public ICommand? PlayCommand { get; init; }
+    public ICommand? ToggleSelectCommand { get; init; }
 }

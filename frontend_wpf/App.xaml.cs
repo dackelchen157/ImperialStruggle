@@ -62,6 +62,15 @@ public partial class App : Application
                     throw new Exception("Design-time Global Demand tiles failed to initialize for Blend preview.");
                 if (designVm.ActionLog.Count < 5)
                     throw new Exception("Design-time ActionLog sample entries missing for RightSidebarView Blend preview.");
+                if (designVm.ActiveMinistries.Count != 2 || !designVm.ActiveMinistries[0].IsRevealed || !designVm.ActiveMinistries[1].IsHidden)
+                    throw new Exception("Design-time Left Sidebar ActiveMinistries should show 2 slots (1 REVEALED, 1 HIDDEN).");
+                if (designVm.OpponentActiveMinistries.Count != 2 ||
+                    !designVm.OpponentActiveMinistries[0].IsRevealed ||
+                    !designVm.OpponentActiveMinistries[1].IsFaceDownToViewer ||
+                    designVm.OpponentActiveMinistries[1].DisplayImage != designVm.CardBackImage)
+                    throw new Exception("Design-time Right Sidebar OpponentActiveMinistries should show 1 REVEALED + 1 HIDDEN Card_Back.");
+                if (designVm.SelectableMinistries.Count < 4 || designVm.SelectedModalMinistryCount != 2)
+                    throw new Exception("Design-time MinistrySelectionModal sample data missing.");
             }
 
             using var vm = new MainWindowViewModel(dataDir);
@@ -184,17 +193,34 @@ public partial class App : Application
             Console.WriteLine($"[SmokeTest] Live ViewModel Art: Hand={loadedHandArt}, Tiles={loadedTileArt}, GD={loadedGdArt}, Flags={loadedFlagArt}, Advantages={loadedAdvArt}, GeneralRecords={trackMarkerCount}/7, Turn={turnMarkerCount}, Init={initMarkerCount}, NavyBox={navyBoxSquadronCount}");
             Console.WriteLine($"[SmokeTest] Script Banner: '{vm.TurnPhaseScriptLabel}'");
 
-            // Human (Britain) selects 2 Ministry cards (France AI already selected its 2 automatically!)
-            int safety = 0;
-            while (vm.Phase == "MinistrySelection" && vm.ActivePlayer == "Britain" && safety++ < 4)
+            // Human (Britain) selects 2 Ministry cards via the MinistrySelectionModal toggle + Confirm flow!
+            if (vm.IsMinistrySelectionPhase)
             {
-                var min = vm.SelectableMinistries.FirstOrDefault()
-                    ?? throw new Exception("No selectable Ministry cards for human player.");
-                if (!min.HasCardImage)
-                    throw new Exception($"Selectable ministry {min.Id} missing CardImage.");
-                await vm.ExecuteHumanActionAsync(new ActionDto { Type = "SelectMinistry", MinistryIdx = min.Index });
+                if (vm.ActiveMinistries.Count != 2 || vm.OpponentActiveMinistries.Count != 2)
+                    throw new Exception("Left and Right sidebars must always maintain strictly 2 Ministry slots.");
+                if (vm.SelectableMinistries.Count < 2)
+                    throw new Exception("Expected at least 2 selectable Era Ministries in modal.");
+
+                foreach (var m in vm.SelectableMinistries.Take(2))
+                {
+                    if (!m.HasCardImage)
+                        throw new Exception($"Selectable ministry {m.Id} missing CardImage.");
+                    m.ToggleSelectCommand?.Execute(null);
+                }
+
+                if (vm.MinistrySelectionCounterText != "2 of 2 Selected" || !vm.CanConfirmMinistrySelection)
+                    throw new Exception($"Unexpected modal selection state: '{vm.MinistrySelectionCounterText}', CanConfirm={vm.CanConfirmMinistrySelection}");
+
+                await vm.ConfirmMinistrySelectionAsync();
+
+                if (vm.ActiveMinistries.Count != 2 || vm.ActiveMinistries.Any(m => m.IsEmptySlot))
+                    throw new Exception("Human's 2 Left Sidebar Ministry slots were not populated after Confirm.");
+                if (vm.OpponentActiveMinistries.Count != 2 || vm.OpponentActiveMinistries.Any(m => m.IsEmptySlot))
+                    throw new Exception("AI Opponent's 2 Right Sidebar Ministry slots were not populated.");
+                if (vm.OpponentActiveMinistries.Any(m => !m.IsRevealed && (!m.IsFaceDownToViewer || m.CanHoverZoom)))
+                    throw new Exception("Unrevealed AI Ministry must show Card_Back and disable hover-zoom until revealed.");
             }
-            Console.WriteLine($"[SmokeTest] After Ministry Selection + AI AR1: AR={vm.ActionRound} Phase={vm.Phase} Active={vm.ActivePlayer} VP={vm.Vp}");
+            Console.WriteLine($"[SmokeTest] After Modal Ministry Selection + AI AR1: AR={vm.ActionRound} Phase={vm.Phase} Active={vm.ActivePlayer} VP={vm.Vp}");
 
             // Execute one full human Action Round (Draft tile -> Skip or Play Event -> Spend 1 AP -> End AR -> triggers AI AR!)
             if (vm.Phase == "ActionRoundSelectTile" && vm.ActivePlayer == "Britain")

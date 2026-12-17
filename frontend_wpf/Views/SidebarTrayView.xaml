@@ -6,7 +6,8 @@
              xmlns:vm="clr-namespace:ImperialStruggle.WPF.ViewModels"
              mc:Ignorable="d"
              d:DataContext="{d:DesignInstance Type=vm:MainWindowViewModel, IsDesignTimeCreatable=True}"
-             d:DesignWidth="350" d:DesignHeight="800">
+             d:DesignWidth="350" d:DesignHeight="800"
+             ClipToBounds="False">
 
     <UserControl.Resources>
         <Style x:Key="SectionCardStyle" TargetType="Border">
@@ -98,250 +99,344 @@
             </Style.Triggers>
         </Style>
 
-        <Style x:Key="SelectableMinistryBtnStyle" TargetType="Button" BasedOn="{StaticResource TileBtnStyle}">
-            <Setter Property="BorderBrush" Value="#FFD700" />
-            <Setter Property="Background" Value="#3A1542" />
+        <!-- Human Ministry Card Frame: Left-edge anchored hover-zoom (1.85x) expanding rightward over board -->
+        <Style x:Key="HumanMinistryCardStyle" TargetType="Border">
+            <Setter Property="Height" Value="192" />
+            <Setter Property="Background" Value="#290E2D" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="2.5" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="2" />
+            <Setter Property="Margin" Value="3" />
+            <Setter Property="RenderTransformOrigin" Value="0,0.5" />
+            <Setter Property="Panel.ZIndex" Value="1" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsEmptySlot}" Value="True">
+                    <Setter Property="BorderBrush" Value="#5A2A66" />
+                    <Setter Property="BorderThickness" Value="1.5" />
+                    <Setter Property="Opacity" Value="0.65" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsRevealed}" Value="True">
+                    <Setter Property="BorderBrush" Value="#2ECC71" />
+                    <Setter Property="BorderThickness" Value="2.5" />
+                </DataTrigger>
+                <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                        <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True" />
+                        <Condition Binding="{Binding CanHoverZoom}" Value="True" />
+                    </MultiDataTrigger.Conditions>
+                    <Setter Property="Panel.ZIndex" Value="100" />
+                    <Setter Property="Effect">
+                        <Setter.Value>
+                            <DropShadowEffect Color="#000000" BlurRadius="22" ShadowDepth="0" Opacity="0.85" />
+                        </Setter.Value>
+                    </Setter>
+                    <MultiDataTrigger.EnterActions>
+                        <BeginStoryboard>
+                            <Storyboard>
+                                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)"
+                                                 To="1.85" Duration="0:0:0.15" />
+                                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)"
+                                                 To="1.85" Duration="0:0:0.15" />
+                            </Storyboard>
+                        </BeginStoryboard>
+                    </MultiDataTrigger.EnterActions>
+                    <MultiDataTrigger.ExitActions>
+                        <BeginStoryboard>
+                            <Storyboard>
+                                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)"
+                                                 To="1.0" Duration="0:0:0.15" />
+                                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)"
+                                                 To="1.0" Duration="0:0:0.15" />
+                            </Storyboard>
+                        </BeginStoryboard>
+                    </MultiDataTrigger.ExitActions>
+                </MultiDataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Reveal / Hidden Pill Badge Style -->
+        <Style x:Key="MinistryStatePillStyle" TargetType="Border">
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Bottom" />
+            <Setter Property="Margin" Value="0,0,0,5" />
+            <Setter Property="Padding" Value="7,1.5" />
+            <Setter Property="CornerRadius" Value="9" />
+            <Setter Property="Background" Value="#DF290E2D" />
+            <Setter Property="BorderBrush" Value="#C8A96B" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsRevealed}" Value="True">
+                    <Setter Property="Background" Value="#E6113D23" />
+                    <Setter Property="BorderBrush" Value="#2ECC71" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="MinistryStatePillTextStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="9" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Foreground" Value="#E6C97F" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsRevealed}" Value="True">
+                    <Setter Property="Foreground" Value="#9FFFC8" />
+                </DataTrigger>
+            </Style.Triggers>
         </Style>
     </UserControl.Resources>
 
-    <Border Background="#290E2D" BorderBrush="#6B3178" BorderThickness="0,0,1.5,0">
-        <ScrollViewer VerticalScrollBarVisibility="Auto">
-            <StackPanel Margin="10,10,10,0">
+    <Border Background="#290E2D" BorderBrush="#6B3178" BorderThickness="0,0,1.5,0" ClipToBounds="False">
+        <DockPanel LastChildFill="True" ClipToBounds="False">
 
-                <!-- 1. Action Points & Quick Actions -->
-                <Border Style="{StaticResource SectionCardStyle}">
-                    <StackPanel>
-                        <TextBlock Text="ACTION POINTS &amp; RESERVES" Style="{StaticResource SectionHeaderStyle}" />
-                        <UniformGrid Columns="3" Margin="0,0,0,8">
-                            <Border Background="#201E4D" BorderBrush="#528BF0" BorderThickness="1" CornerRadius="5" Padding="6" Margin="0,0,4,0">
-                                <StackPanel HorizontalAlignment="Center">
-                                    <TextBlock Text="DIPLOMACY" FontSize="10" Foreground="#A9CBFF" HorizontalAlignment="Center" />
-                                    <TextBlock Text="{Binding DipAp}" FontSize="22" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" />
-                                </StackPanel>
-                            </Border>
-                            <Border Background="#47281C" BorderBrush="#E8BC52" BorderThickness="1" CornerRadius="5" Padding="6" Margin="2,0">
-                                <StackPanel HorizontalAlignment="Center">
-                                    <TextBlock Text="ECONOMIC" FontSize="10" Foreground="#FFE49E" HorizontalAlignment="Center" />
-                                    <TextBlock Text="{Binding EconAp}" FontSize="22" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" />
-                                </StackPanel>
-                            </Border>
-                            <Border Background="#4D172B" BorderBrush="#E85A68" BorderThickness="1" CornerRadius="5" Padding="6" Margin="4,0,0,0">
-                                <StackPanel HorizontalAlignment="Center">
-                                    <TextBlock Text="MILITARY" FontSize="10" Foreground="#FFADB5" HorizontalAlignment="Center" />
-                                    <TextBlock Text="{Binding MilAp}" FontSize="22" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" />
-                                </StackPanel>
-                            </Border>
-                        </UniformGrid>
+            <!-- Pinned Top Section (outside ScrollViewer so 1.85x hover-zoomed Ministries overflow cleanly over the map) -->
+            <Border DockPanel.Dock="Top"
+                    Style="{StaticResource SectionCardStyle}"
+                    Margin="10,10,10,4"
+                    Panel.ZIndex="60"
+                    ClipToBounds="False">
+                <StackPanel ClipToBounds="False">
+                    <TextBlock Text="YOUR MINISTRY CARDS (2 SLOTS)" Style="{StaticResource SectionHeaderStyle}" />
+                    <ItemsControl ItemsSource="{Binding ActiveMinistries}" ClipToBounds="False">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <UniformGrid Columns="2" ClipToBounds="False" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemContainerStyle>
+                            <Style TargetType="ContentPresenter">
+                                <Setter Property="Panel.ZIndex" Value="1" />
+                                <Setter Property="ClipToBounds" Value="False" />
+                                <Style.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter Property="Panel.ZIndex" Value="100" />
+                                    </Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ItemsControl.ItemContainerStyle>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:CardViewModel}">
+                                <Border Style="{StaticResource HumanMinistryCardStyle}"
+                                        ToolTip="{Binding HoverToolTip}"
+                                        ClipToBounds="False">
+                                    <Border.RenderTransform>
+                                        <ScaleTransform ScaleX="1" ScaleY="1" />
+                                    </Border.RenderTransform>
+                                    <Grid>
+                                        <!-- Dashed border when face-down (is_revealed == false) -->
+                                        <Rectangle Visibility="{Binding IsHidden, Converter={StaticResource BoolToVis}}"
+                                                   Stroke="#C8A96B"
+                                                   StrokeThickness="1.8"
+                                                   StrokeDashArray="4 2.5"
+                                                   RadiusX="5"
+                                                   RadiusY="5"
+                                                   Margin="-2"
+                                                   IsHitTestVisible="False" />
 
-                        <UniformGrid Columns="2">
-                            <Button Content="Reduce Debt (-2 AP)" Style="{StaticResource QuickActionBtnStyle}" Command="{Binding ReduceDebtCommand}" FontSize="11" Margin="0,0,3,3" HorizontalAlignment="Stretch" />
-                            <Button Content="Take Debt (+1 AP)" Style="{StaticResource QuickActionBtnStyle}" Command="{Binding TakeDebtCommand}" FontSize="11" Margin="3,0,0,3" HorizontalAlignment="Stretch" />
-                            <Button Content="Build Squadron" Style="{StaticResource QuickActionBtnStyle}" Command="{Binding ConstructSquadronCommand}" FontSize="11" Margin="0,3,3,0" HorizontalAlignment="Stretch" />
-                            <Button Content="+1 Bonus War Tile" Style="{StaticResource QuickActionBtnStyle}" Command="{Binding BuyBonusWarTileCommand}" FontSize="11" Margin="3,3,0,0" HorizontalAlignment="Stretch" />
-                        </UniformGrid>
-                    </StackPanel>
-                </Border>
+                                        <!-- Empty Slot Placeholder -->
+                                        <TextBlock Visibility="{Binding IsEmptySlot, Converter={StaticResource BoolToVis}}"
+                                                   Text="{Binding Title}"
+                                                   FontSize="10"
+                                                   Foreground="#9B7CA8"
+                                                   HorizontalAlignment="Center"
+                                                   VerticalAlignment="Center"
+                                                   TextAlignment="Center" />
 
-                <!-- 2. Card Maintenance (Draw Deck, Discard, Removed, Last Played Event) -->
-                <Border Style="{StaticResource SectionCardStyle}">
-                    <StackPanel>
-                        <TextBlock Text="CARD MAINTENANCE" Style="{StaticResource SectionHeaderStyle}" />
-                        <UniformGrid Columns="3" Margin="0,0,0,6">
-                            <Border Background="#290E2D" BorderBrush="#6B3178" BorderThickness="1" CornerRadius="4" Padding="5" Margin="0,0,4,0">
-                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                    <Image Source="{Binding CardBackImage}"
-                                           Visibility="{Binding HasCardBackImage, Converter={StaticResource BoolToVis}}"
-                                           Width="26"
-                                           Height="36"
-                                           Stretch="Uniform"
-                                           Margin="0,0,6,0"
-                                           RenderOptions.BitmapScalingMode="HighQuality" />
-                                    <StackPanel VerticalAlignment="Center">
-                                        <TextBlock Text="DECK" FontSize="9.5" Foreground="#D4BFE0" HorizontalAlignment="Center" />
-                                        <TextBlock Text="{Binding DrawDeckCount}" FontSize="16" FontWeight="Bold" Foreground="#F5F0E6" HorizontalAlignment="Center" />
-                                    </StackPanel>
-                                </StackPanel>
-                            </Border>
-                            <Button Style="{StaticResource QuickActionBtnStyle}" Command="{Binding OpenDiscardPileCommand}" Margin="2,0" Padding="4" HorizontalAlignment="Stretch">
-                                <StackPanel HorizontalAlignment="Center">
-                                    <TextBlock Text="DISCARD" FontSize="10" Foreground="#FFD98E" HorizontalAlignment="Center" />
-                                    <TextBlock Text="{Binding DiscardPileCount}" FontSize="16" FontWeight="Bold" HorizontalAlignment="Center" />
-                                </StackPanel>
-                            </Button>
-                            <Button Style="{StaticResource QuickActionBtnStyle}" Command="{Binding OpenRemovedPileCommand}" Margin="4,0,0,0" Padding="4" HorizontalAlignment="Stretch">
-                                <StackPanel HorizontalAlignment="Center">
-                                    <TextBlock Text="REMOVED" FontSize="10" Foreground="#FFA6B2" HorizontalAlignment="Center" />
-                                    <TextBlock Text="{Binding RemovedPileCount}" FontSize="16" FontWeight="Bold" HorizontalAlignment="Center" />
-                                </StackPanel>
-                            </Button>
-                        </UniformGrid>
+                                        <!-- Real Ministry Artwork -->
+                                        <Border Visibility="{Binding HasDisplayImage, Converter={StaticResource BoolToVis}}"
+                                                CornerRadius="4"
+                                                ClipToBounds="True">
+                                            <Image Source="{Binding DisplayImage}"
+                                                   Stretch="Uniform"
+                                                   RenderOptions.BitmapScalingMode="HighQuality" />
+                                        </Border>
 
-                        <Border Background="#290E2D" BorderBrush="#6B3178" BorderThickness="1" CornerRadius="4" Padding="7">
-                            <DockPanel>
-                                <Border DockPanel.Dock="Left"
-                                        Visibility="{Binding HasLastPlayedEventImage, Converter={StaticResource BoolToVis}}"
-                                        CornerRadius="4"
-                                        ClipToBounds="True"
-                                        Margin="0,0,8,0">
-                                    <Image Source="{Binding LastPlayedEventImage}"
-                                           Width="64"
-                                           Height="90"
-                                           Stretch="Uniform"
-                                           RenderOptions.BitmapScalingMode="HighQuality" />
+                                        <!-- Text Fallback -->
+                                        <StackPanel Visibility="{Binding ShowFallbackText, Converter={StaticResource BoolToVis}}" Margin="4">
+                                            <TextBlock Text="{Binding Title}" FontWeight="Bold" FontSize="11" Foreground="#F6E6C2" TextWrapping="Wrap" />
+                                            <TextBlock Text="{Binding KeywordsText}" FontSize="9.5" Foreground="#A5D4FF" Margin="0,2" />
+                                            <TextBlock Text="{Binding RulesText}" TextWrapping="Wrap" FontSize="9.5" Foreground="#C7C2B6" />
+                                        </StackPanel>
+
+                                        <!-- HIDDEN / REVEALED Pill Badge -->
+                                        <Border Visibility="{Binding IsOccupiedSlot, Converter={StaticResource BoolToVis}}"
+                                                Style="{StaticResource MinistryStatePillStyle}"
+                                                IsHitTestVisible="False">
+                                            <TextBlock Text="{Binding RevealBadgeText}" Style="{StaticResource MinistryStatePillTextStyle}" />
+                                        </Border>
+                                    </Grid>
                                 </Border>
-                                <StackPanel VerticalAlignment="Center">
-                                    <TextBlock Text="LAST PLAYED EVENT" FontSize="10" FontWeight="SemiBold" Foreground="#D4BFE0" Margin="0,0,0,2" />
-                                    <TextBlock Text="{Binding LastPlayedEventSummary}" TextWrapping="Wrap" FontSize="11" Foreground="#F2E9D8" />
-                                </StackPanel>
-                            </DockPanel>
-                        </Border>
-                    </StackPanel>
-                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
 
-                <!-- 3. Ministry Cards (Selection Prompt + Active Ministries) -->
-                <Border Style="{StaticResource SectionCardStyle}">
-                    <StackPanel>
-                        <TextBlock Text="MINISTRY CARDS" Style="{StaticResource SectionHeaderStyle}" />
+            <!-- Scrollable Lower Sidebar: Action Points, Card Maintenance, Investment Tiles -->
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="10,6,10,0">
 
-                        <!-- Shown when human must pick 2 Ministry cards -->
-                        <StackPanel Visibility="{Binding IsMinistrySelectionPhase, Converter={StaticResource BoolToVis}}" Margin="0,0,0,6">
-                            <TextBlock Text="Choose 2 Ministries for this Turn:" FontSize="11" Foreground="#FFD700" FontWeight="SemiBold" Margin="0,0,0,5" />
-                            <ItemsControl ItemsSource="{Binding SelectableMinistries}">
+                    <!-- 1. Action Points & Quick Actions -->
+                    <Border Style="{StaticResource SectionCardStyle}">
+                        <StackPanel>
+                            <TextBlock Text="ACTION POINTS &amp; RESERVES" Style="{StaticResource SectionHeaderStyle}" />
+                            <UniformGrid Columns="3" Margin="0,0,0,8">
+                                <Border Background="#201E4D" BorderBrush="#528BF0" BorderThickness="1" CornerRadius="5" Padding="6" Margin="0,0,4,0">
+                                    <StackPanel HorizontalAlignment="Center">
+                                        <TextBlock Text="DIPLOMACY" FontSize="10" Foreground="#A9CBFF" HorizontalAlignment="Center" />
+                                        <TextBlock Text="{Binding DipAp}" FontSize="22" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Background="#47281C" BorderBrush="#E8BC52" BorderThickness="1" CornerRadius="5" Padding="6" Margin="2,0">
+                                    <StackPanel HorizontalAlignment="Center">
+                                        <TextBlock Text="ECONOMIC" FontSize="10" Foreground="#FFE49E" HorizontalAlignment="Center" />
+                                        <TextBlock Text="{Binding EconAp}" FontSize="22" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Background="#4D172B" BorderBrush="#E85A68" BorderThickness="1" CornerRadius="5" Padding="6" Margin="4,0,0,0">
+                                    <StackPanel HorizontalAlignment="Center">
+                                        <TextBlock Text="MILITARY" FontSize="10" Foreground="#FFADB5" HorizontalAlignment="Center" />
+                                        <TextBlock Text="{Binding MilAp}" FontSize="22" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" />
+                                    </StackPanel>
+                                </Border>
+                            </UniformGrid>
+
+                            <UniformGrid Columns="2">
+                                <Button Content="Reduce Debt (-2 AP)" Style="{StaticResource QuickActionBtnStyle}" Command="{Binding ReduceDebtCommand}" FontSize="11" Margin="0,0,3,3" HorizontalAlignment="Stretch" />
+                                <Button Content="Take Debt (+1 AP)" Style="{StaticResource QuickActionBtnStyle}" Command="{Binding TakeDebtCommand}" FontSize="11" Margin="3,0,0,3" HorizontalAlignment="Stretch" />
+                                <Button Content="Build Squadron" Style="{StaticResource QuickActionBtnStyle}" Command="{Binding ConstructSquadronCommand}" FontSize="11" Margin="0,3,3,0" HorizontalAlignment="Stretch" />
+                                <Button Content="+1 Bonus War Tile" Style="{StaticResource QuickActionBtnStyle}" Command="{Binding BuyBonusWarTileCommand}" FontSize="11" Margin="3,3,0,0" HorizontalAlignment="Stretch" />
+                            </UniformGrid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 2. Card Maintenance (Draw Deck, Discard, Removed, Last Played Event) -->
+                    <Border Style="{StaticResource SectionCardStyle}">
+                        <StackPanel>
+                            <TextBlock Text="CARD MAINTENANCE" Style="{StaticResource SectionHeaderStyle}" />
+                            <UniformGrid Columns="3" Margin="0,0,0,6">
+                                <Border Background="#290E2D" BorderBrush="#6B3178" BorderThickness="1" CornerRadius="4" Padding="5" Margin="0,0,4,0">
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <Image Source="{Binding CardBackImage}"
+                                               Visibility="{Binding HasCardBackImage, Converter={StaticResource BoolToVis}}"
+                                               Width="26"
+                                               Height="36"
+                                               Stretch="Uniform"
+                                               Margin="0,0,6,0"
+                                               RenderOptions.BitmapScalingMode="HighQuality" />
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="DECK" FontSize="9.5" Foreground="#D4BFE0" HorizontalAlignment="Center" />
+                                            <TextBlock Text="{Binding DrawDeckCount}" FontSize="16" FontWeight="Bold" Foreground="#F5F0E6" HorizontalAlignment="Center" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+                                <Button Style="{StaticResource QuickActionBtnStyle}" Command="{Binding OpenDiscardPileCommand}" Margin="2,0" Padding="4" HorizontalAlignment="Stretch">
+                                    <StackPanel HorizontalAlignment="Center">
+                                        <TextBlock Text="DISCARD" FontSize="10" Foreground="#FFD98E" HorizontalAlignment="Center" />
+                                        <TextBlock Text="{Binding DiscardPileCount}" FontSize="16" FontWeight="Bold" HorizontalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Style="{StaticResource QuickActionBtnStyle}" Command="{Binding OpenRemovedPileCommand}" Margin="4,0,0,0" Padding="4" HorizontalAlignment="Stretch">
+                                    <StackPanel HorizontalAlignment="Center">
+                                        <TextBlock Text="REMOVED" FontSize="10" Foreground="#FFA6B2" HorizontalAlignment="Center" />
+                                        <TextBlock Text="{Binding RemovedPileCount}" FontSize="16" FontWeight="Bold" HorizontalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                            </UniformGrid>
+
+                            <Border Background="#290E2D" BorderBrush="#6B3178" BorderThickness="1" CornerRadius="4" Padding="7">
+                                <DockPanel>
+                                    <Border DockPanel.Dock="Left"
+                                            Visibility="{Binding HasLastPlayedEventImage, Converter={StaticResource BoolToVis}}"
+                                            CornerRadius="4"
+                                            ClipToBounds="True"
+                                            Margin="0,0,8,0">
+                                        <Image Source="{Binding LastPlayedEventImage}"
+                                               Width="64"
+                                               Height="90"
+                                               Stretch="Uniform"
+                                               RenderOptions.BitmapScalingMode="HighQuality" />
+                                    </Border>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="LAST PLAYED EVENT" FontSize="10" FontWeight="SemiBold" Foreground="#D4BFE0" Margin="0,0,0,2" />
+                                        <TextBlock Text="{Binding LastPlayedEventSummary}" TextWrapping="Wrap" FontSize="11" Foreground="#F2E9D8" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 3. Investment Tile Display (Available + Used) -->
+                    <Border Style="{StaticResource SectionCardStyle}">
+                        <StackPanel>
+                            <TextBlock Text="INVESTMENT TILE DISPLAY" Style="{StaticResource SectionHeaderStyle}" />
+                            <ItemsControl ItemsSource="{Binding AvailableTiles}" Margin="0,0,0,6">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
                                         <UniformGrid Columns="2" />
                                     </ItemsPanelTemplate>
                                 </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
-                                    <DataTemplate DataType="{x:Type vm:CardViewModel}">
-                                        <Button Command="{Binding PlayCommand}"
-                                                Style="{StaticResource SelectableMinistryBtnStyle}"
+                                    <DataTemplate DataType="{x:Type vm:TileViewModel}">
+                                        <Button Command="{Binding DraftCommand}"
+                                                Style="{StaticResource TileBtnStyle}"
                                                 Margin="3"
-                                                ToolTip="{Binding RulesText}">
+                                                ToolTip="{Binding Name}">
                                             <Grid>
-                                                <Border Visibility="{Binding HasCardImage, Converter={StaticResource BoolToVis}}" CornerRadius="4" ClipToBounds="True">
-                                                    <Image Source="{Binding CardImage}" Stretch="Uniform" MaxHeight="195" RenderOptions.BitmapScalingMode="HighQuality" />
+                                                <Border Visibility="{Binding HasTileImage, Converter={StaticResource BoolToVis}}" CornerRadius="4" ClipToBounds="True">
+                                                    <Image Source="{Binding TileImage}" Stretch="Uniform" MaxHeight="104" RenderOptions.BitmapScalingMode="HighQuality" />
                                                 </Border>
-                                                <StackPanel Visibility="{Binding ShowFallbackText, Converter={StaticResource BoolToVis}}" Margin="4">
-                                                    <DockPanel Margin="0,0,0,2">
-                                                        <TextBlock Text="{Binding KeywordsText}" DockPanel.Dock="Right" FontSize="9.5" Foreground="#8CC4FF" />
-                                                        <TextBlock Text="{Binding Title}" FontWeight="Bold" FontSize="11.5" Foreground="#FFF2D6" />
-                                                    </DockPanel>
-                                                    <TextBlock Text="{Binding RulesText}" TextWrapping="Wrap" FontSize="10" Foreground="#C8C2B5" />
-                                                </StackPanel>
+                                                <DockPanel Visibility="{Binding ShowFallbackText, Converter={StaticResource BoolToVis}}" Margin="5,4">
+                                                    <TextBlock Text="{Binding Id}"
+                                                               DockPanel.Dock="Right"
+                                                               VerticalAlignment="Center"
+                                                               FontSize="9.5"
+                                                               Foreground="#8E96A8" />
+                                                    <StackPanel>
+                                                        <TextBlock Text="{Binding ApSummary}" FontWeight="Bold" FontSize="12" Foreground="#FFF3D6" />
+                                                        <TextBlock Text="{Binding IconsSummary}" FontSize="10" Foreground="#B9C2D4" />
+                                                    </StackPanel>
+                                                </DockPanel>
                                             </Grid>
                                         </Button>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                        </StackPanel>
 
-                        <!-- Active selected Ministries -->
-                        <ItemsControl ItemsSource="{Binding ActiveMinistries}">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <UniformGrid Columns="2" />
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate DataType="{x:Type vm:CardViewModel}">
-                                    <Border Background="#290E2D"
-                                            BorderBrush="#9E7D4E"
-                                            BorderThickness="1.5"
-                                            CornerRadius="5"
-                                            Padding="3"
-                                            Margin="3"
-                                            ToolTip="{Binding RulesText}">
-                                        <Grid>
-                                            <Border Visibility="{Binding HasCardImage, Converter={StaticResource BoolToVis}}" CornerRadius="4" ClipToBounds="True">
-                                                <Image Source="{Binding CardImage}" Stretch="Uniform" MaxHeight="190" RenderOptions.BitmapScalingMode="HighQuality" />
-                                            </Border>
-                                            <StackPanel Visibility="{Binding ShowFallbackText, Converter={StaticResource BoolToVis}}" Margin="4">
-                                                <DockPanel Margin="0,0,0,2">
-                                                    <TextBlock Text="{Binding KeywordsText}" DockPanel.Dock="Right" FontSize="9.5" Foreground="#A5D4FF" />
-                                                    <TextBlock Text="{Binding Title}" FontWeight="Bold" FontSize="11.5" Foreground="#F6E6C2" />
-                                                </DockPanel>
-                                                <TextBlock Text="{Binding RulesText}" TextWrapping="Wrap" FontSize="10" Foreground="#C7C2B6" />
-                                            </StackPanel>
-                                        </Grid>
-                                    </Border>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </StackPanel>
-                </Border>
-
-                <!-- 4. Investment Tile Display (Available + Used) -->
-                <Border Style="{StaticResource SectionCardStyle}">
-                    <StackPanel>
-                        <TextBlock Text="INVESTMENT TILE DISPLAY" Style="{StaticResource SectionHeaderStyle}" />
-                        <ItemsControl ItemsSource="{Binding AvailableTiles}" Margin="0,0,0,6">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <UniformGrid Columns="2" />
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate DataType="{x:Type vm:TileViewModel}">
-                                    <Button Command="{Binding DraftCommand}"
-                                            Style="{StaticResource TileBtnStyle}"
-                                            Margin="3"
-                                            ToolTip="{Binding Name}">
-                                        <Grid>
-                                            <Border Visibility="{Binding HasTileImage, Converter={StaticResource BoolToVis}}" CornerRadius="4" ClipToBounds="True">
-                                                <Image Source="{Binding TileImage}" Stretch="Uniform" MaxHeight="104" RenderOptions.BitmapScalingMode="HighQuality" />
-                                            </Border>
-                                            <DockPanel Visibility="{Binding ShowFallbackText, Converter={StaticResource BoolToVis}}" Margin="5,4">
-                                                <TextBlock Text="{Binding Id}"
-                                                           DockPanel.Dock="Right"
-                                                           VerticalAlignment="Center"
-                                                           FontSize="9.5"
-                                                           Foreground="#8E96A8" />
-                                                <StackPanel>
-                                                    <TextBlock Text="{Binding ApSummary}" FontWeight="Bold" FontSize="12" Foreground="#FFF3D6" />
-                                                    <TextBlock Text="{Binding IconsSummary}" FontSize="10" Foreground="#B9C2D4" />
+                            <TextBlock Text="USED / ACTIVE THIS TURN" FontSize="10" FontWeight="SemiBold" Foreground="#D4BFE0" Margin="0,4,0,6" />
+                            <ItemsControl ItemsSource="{Binding UsedTiles}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <UniformGrid Columns="3" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:TileViewModel}">
+                                        <Border Background="#290E2D"
+                                                BorderBrush="#6B3178"
+                                                BorderThickness="1"
+                                                CornerRadius="4"
+                                                Padding="2"
+                                                Margin="2"
+                                                Opacity="0.65"
+                                                ToolTip="{Binding Name}">
+                                            <Grid>
+                                                <Border Visibility="{Binding HasTileImage, Converter={StaticResource BoolToVis}}" CornerRadius="3" ClipToBounds="True">
+                                                    <Image Source="{Binding TileImage}" Stretch="Uniform" MaxHeight="72" RenderOptions.BitmapScalingMode="HighQuality" />
+                                                </Border>
+                                                <StackPanel Visibility="{Binding ShowFallbackText, Converter={StaticResource BoolToVis}}" Margin="3,2">
+                                                    <TextBlock Text="{Binding ApSummary}" FontSize="10" FontWeight="SemiBold" Foreground="#D4CEBE" />
+                                                    <TextBlock Text="{Binding IconsSummary}" FontSize="9" Foreground="#8B94A6" />
                                                 </StackPanel>
-                                            </DockPanel>
-                                        </Grid>
-                                    </Button>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
 
-                        <TextBlock Text="USED / ACTIVE THIS TURN" FontSize="10" FontWeight="SemiBold" Foreground="#D4BFE0" Margin="0,4,0,6" />
-                        <ItemsControl ItemsSource="{Binding UsedTiles}">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <UniformGrid Columns="3" />
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate DataType="{x:Type vm:TileViewModel}">
-                                    <Border Background="#290E2D"
-                                            BorderBrush="#6B3178"
-                                            BorderThickness="1"
-                                            CornerRadius="4"
-                                            Padding="2"
-                                            Margin="2"
-                                            Opacity="0.65"
-                                            ToolTip="{Binding Name}">
-                                        <Grid>
-                                            <Border Visibility="{Binding HasTileImage, Converter={StaticResource BoolToVis}}" CornerRadius="3" ClipToBounds="True">
-                                                <Image Source="{Binding TileImage}" Stretch="Uniform" MaxHeight="72" RenderOptions.BitmapScalingMode="HighQuality" />
-                                            </Border>
-                                            <StackPanel Visibility="{Binding ShowFallbackText, Converter={StaticResource BoolToVis}}" Margin="3,2">
-                                                <TextBlock Text="{Binding ApSummary}" FontSize="10" FontWeight="SemiBold" Foreground="#D4CEBE" />
-                                                <TextBlock Text="{Binding IconsSummary}" FontSize="9" Foreground="#8B94A6" />
-                                            </StackPanel>
-                                        </Grid>
-                                    </Border>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </StackPanel>
-                </Border>
-
-            </StackPanel>
-        </ScrollViewer>
+                </StackPanel>
+            </ScrollViewer>
+        </DockPanel>
     </Border>
 </UserControl>

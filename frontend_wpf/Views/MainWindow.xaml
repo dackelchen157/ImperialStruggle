@@ -21,7 +21,7 @@
 
         <!-- Top Tabletop Setup & Status Header -->
         <Border Grid.Row="0"
-                Panel.ZIndex="10"
+                Panel.ZIndex="5"
                 Background="#401449"
                 BorderBrush="#6B3178"
                 BorderThickness="0,0,0,1.5"
@@ -119,17 +119,17 @@
         </Border>
 
         <!-- Main Tabletop Body: Full-Height Left Sidebar + Center (Board + Collapsible Bottom Hand Drawer) + Full-Height Right Sidebar -->
-        <Grid Grid.Row="1" Panel.ZIndex="1" ClipToBounds="False">
+        <Grid Grid.Row="1" Panel.ZIndex="20" ClipToBounds="False">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="350" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="300" />
             </Grid.ColumnDefinitions>
 
-            <views:SidebarTrayView Grid.Column="0" Panel.ZIndex="2" />
+            <views:SidebarTrayView Grid.Column="0" Panel.ZIndex="40" ClipToBounds="False" />
 
             <!-- Center Column: GameBoardView fills full height; PlayerHandView sits as a collapsible bottom flyout drawer -->
-            <Grid Grid.Column="1" Panel.ZIndex="1" ClipToBounds="False">
+            <Grid Grid.Column="1" Panel.ZIndex="10" ClipToBounds="False">
                 <views:GameBoardView Panel.ZIndex="1" />
                 <views:PlayerHandView VerticalAlignment="Bottom"
                                       Height="230"
@@ -138,8 +138,13 @@
                                       ClipToBounds="False" />
             </Grid>
 
-            <views:RightSidebarView Grid.Column="2" Panel.ZIndex="2" />
+            <views:RightSidebarView Grid.Column="2" Panel.ZIndex="40" ClipToBounds="False" />
         </Grid>
+
+        <!-- Modal Overlay: Large Era Ministry Selection Popup -->
+        <views:MinistrySelectionModal Grid.RowSpan="2"
+                                      Visibility="{Binding IsMinistrySelectionPhase, Converter={StaticResource BoolToVis}}"
+                                      Panel.ZIndex="450" />
 
         <!-- Modal Overlay: Discard / Removed Event Card Pile Viewer -->
         <Border Grid.RowSpan="2"

@@ -6,7 +6,8 @@
              xmlns:vm="clr-namespace:ImperialStruggle.WPF.ViewModels"
              mc:Ignorable="d"
              d:DataContext="{d:DesignInstance Type=vm:MainWindowViewModel, IsDesignTimeCreatable=True}"
-             d:DesignWidth="300" d:DesignHeight="800">
+             d:DesignWidth="300" d:DesignHeight="800"
+             ClipToBounds="False">
 
     <UserControl.Resources>
         <Style x:Key="SectionCardStyle" TargetType="Border">
@@ -22,6 +23,91 @@
             <Setter Property="FontWeight" Value="Bold" />
             <Setter Property="FontSize" Value="12" />
             <Setter Property="Margin" Value="0,0,0,8" />
+        </Style>
+
+        <!-- AI Opponent Ministry Card Frame: Right-edge anchored hover-zoom (1.85x) expanding leftward over board when revealed -->
+        <Style x:Key="OpponentMinistryCardStyle" TargetType="Border">
+            <Setter Property="Height" Value="168" />
+            <Setter Property="Background" Value="#290E2D" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="2.5" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="2" />
+            <Setter Property="Margin" Value="3" />
+            <Setter Property="RenderTransformOrigin" Value="1,0.5" />
+            <Setter Property="Panel.ZIndex" Value="1" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsEmptySlot}" Value="True">
+                    <Setter Property="BorderBrush" Value="#5A2A66" />
+                    <Setter Property="BorderThickness" Value="1.5" />
+                    <Setter Property="Opacity" Value="0.65" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsRevealed}" Value="True">
+                    <Setter Property="BorderBrush" Value="#2ECC71" />
+                    <Setter Property="BorderThickness" Value="2.5" />
+                </DataTrigger>
+                <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                        <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True" />
+                        <Condition Binding="{Binding CanHoverZoom}" Value="True" />
+                    </MultiDataTrigger.Conditions>
+                    <Setter Property="Panel.ZIndex" Value="100" />
+                    <Setter Property="Effect">
+                        <Setter.Value>
+                            <DropShadowEffect Color="#000000" BlurRadius="22" ShadowDepth="0" Opacity="0.85" />
+                        </Setter.Value>
+                    </Setter>
+                    <MultiDataTrigger.EnterActions>
+                        <BeginStoryboard>
+                            <Storyboard>
+                                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)"
+                                                 To="1.85" Duration="0:0:0.15" />
+                                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)"
+                                                 To="1.85" Duration="0:0:0.15" />
+                            </Storyboard>
+                        </BeginStoryboard>
+                    </MultiDataTrigger.EnterActions>
+                    <MultiDataTrigger.ExitActions>
+                        <BeginStoryboard>
+                            <Storyboard>
+                                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)"
+                                                 To="1.0" Duration="0:0:0.15" />
+                                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)"
+                                                 To="1.0" Duration="0:0:0.15" />
+                            </Storyboard>
+                        </BeginStoryboard>
+                    </MultiDataTrigger.ExitActions>
+                </MultiDataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Reveal / Hidden Pill Badge Style -->
+        <Style x:Key="OpponentStatePillStyle" TargetType="Border">
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Bottom" />
+            <Setter Property="Margin" Value="0,0,0,5" />
+            <Setter Property="Padding" Value="7,1.5" />
+            <Setter Property="CornerRadius" Value="9" />
+            <Setter Property="Background" Value="#DF290E2D" />
+            <Setter Property="BorderBrush" Value="#C8A96B" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsRevealed}" Value="True">
+                    <Setter Property="Background" Value="#E6113D23" />
+                    <Setter Property="BorderBrush" Value="#2ECC71" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="OpponentStatePillTextStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="9" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Foreground" Value="#E6C97F" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsRevealed}" Value="True">
+                    <Setter Property="Foreground" Value="#9FFFC8" />
+                </DataTrigger>
+            </Style.Triggers>
         </Style>
 
         <!-- Clean dark ListBoxItem container so Action Log rows don't flash bright Win32 blue -->
@@ -51,10 +137,92 @@
         </Style>
     </UserControl.Resources>
 
-    <Border Background="#290E2D" BorderBrush="#6B3178" BorderThickness="1.5,0,0,0" Padding="10">
-        <DockPanel LastChildFill="True">
+    <Border Background="#290E2D" BorderBrush="#6B3178" BorderThickness="1.5,0,0,0" Padding="10" ClipToBounds="False">
+        <DockPanel LastChildFill="True" ClipToBounds="False">
 
-            <!-- Top Section: Turn/Phase Status & Action Round Controls -->
+            <!-- Top Section: AI Opponent's 2 Ministry Card Slots (Card_Back while hidden, flips & zooms leftward when revealed) -->
+            <Border DockPanel.Dock="Top"
+                    Style="{StaticResource SectionCardStyle}"
+                    Margin="0,0,0,10"
+                    Panel.ZIndex="60"
+                    ClipToBounds="False">
+                <StackPanel ClipToBounds="False">
+                    <TextBlock Text="OPPONENT MINISTRIES (2 SLOTS)" Style="{StaticResource SectionHeaderStyle}" Margin="0,0,0,6" />
+                    <ItemsControl ItemsSource="{Binding OpponentActiveMinistries}" ClipToBounds="False">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <UniformGrid Columns="2" ClipToBounds="False" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemContainerStyle>
+                            <Style TargetType="ContentPresenter">
+                                <Setter Property="Panel.ZIndex" Value="1" />
+                                <Setter Property="ClipToBounds" Value="False" />
+                                <Style.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter Property="Panel.ZIndex" Value="100" />
+                                    </Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ItemsControl.ItemContainerStyle>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:CardViewModel}">
+                                <Border Style="{StaticResource OpponentMinistryCardStyle}"
+                                        ToolTip="{Binding HoverToolTip}"
+                                        ClipToBounds="False">
+                                    <Border.RenderTransform>
+                                        <ScaleTransform ScaleX="1" ScaleY="1" />
+                                    </Border.RenderTransform>
+                                    <Grid>
+                                        <!-- Dashed border while opponent card is hidden (is_revealed == false) -->
+                                        <Rectangle Visibility="{Binding IsHidden, Converter={StaticResource BoolToVis}}"
+                                                   Stroke="#C8A96B"
+                                                   StrokeThickness="1.8"
+                                                   StrokeDashArray="4 2.5"
+                                                   RadiusX="5"
+                                                   RadiusY="5"
+                                                   Margin="-2"
+                                                   IsHitTestVisible="False" />
+
+                                        <!-- Empty Slot Placeholder -->
+                                        <TextBlock Visibility="{Binding IsEmptySlot, Converter={StaticResource BoolToVis}}"
+                                                   Text="{Binding Title}"
+                                                   FontSize="10"
+                                                   Foreground="#9B7CA8"
+                                                   HorizontalAlignment="Center"
+                                                   VerticalAlignment="Center"
+                                                   TextAlignment="Center" />
+
+                                        <!-- Card_Back.png when hidden -> Revealed Ministry artwork when is_revealed == true -->
+                                        <Border Visibility="{Binding HasDisplayImage, Converter={StaticResource BoolToVis}}"
+                                                CornerRadius="4"
+                                                ClipToBounds="True">
+                                            <Image Source="{Binding DisplayImage}"
+                                                   Stretch="Uniform"
+                                                   RenderOptions.BitmapScalingMode="HighQuality" />
+                                        </Border>
+
+                                        <!-- Text Fallback (only when artwork absent) -->
+                                        <StackPanel Visibility="{Binding ShowFallbackText, Converter={StaticResource BoolToVis}}" Margin="4" VerticalAlignment="Center">
+                                            <TextBlock Text="HIDDEN" Visibility="{Binding IsFaceDownToViewer, Converter={StaticResource BoolToVis}}" FontWeight="Bold" FontSize="11" Foreground="#E6C97F" HorizontalAlignment="Center" />
+                                            <TextBlock Text="{Binding Title}" Visibility="{Binding IsRevealed, Converter={StaticResource BoolToVis}}" FontWeight="Bold" FontSize="10.5" Foreground="#F6E6C2" TextWrapping="Wrap" />
+                                        </StackPanel>
+
+                                        <!-- HIDDEN / REVEALED Pill Badge -->
+                                        <Border Visibility="{Binding IsOccupiedSlot, Converter={StaticResource BoolToVis}}"
+                                                Style="{StaticResource OpponentStatePillStyle}"
+                                                IsHitTestVisible="False">
+                                            <TextBlock Text="{Binding RevealBadgeText}" Style="{StaticResource OpponentStatePillTextStyle}" />
+                                        </Border>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
+            <!-- Middle Section: Turn/Phase Status & Action Round Controls -->
             <Border DockPanel.Dock="Top" Style="{StaticResource SectionCardStyle}" Margin="0,0,0,10">
                 <StackPanel>
                     <TextBlock Text="TURN &amp; PHASE CONTROLS" Style="{StaticResource SectionHeaderStyle}" />
@@ -100,7 +268,8 @@
                             BorderBrush="#7D3E8C"
                             Foreground="#FFFFFF"
                             FontWeight="SemiBold"
-                            Padding="10,8" />
+                            Padding="10,8"
+                            Margin="0,0,0,6" />
                     <Button Content="End Action Round"
                             Command="{Binding EndActionRoundCommand}"
                             IsEnabled="{Binding CanEndActionRound}"
