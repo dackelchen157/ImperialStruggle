@@ -232,6 +232,9 @@ public sealed class ActionDto
     [JsonPropertyName("type")]
     public string Type { get; set; } = string.Empty;
 
+    [JsonPropertyName("rules_text")]
+    public string? RulesText { get; set; }
+
     [JsonPropertyName("ministry_idx")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? MinistryIdx { get; set; }
@@ -348,6 +351,9 @@ public sealed class MissingVassalSpaceDto
     [JsonPropertyName("type")]
     public string Type { get; set; } = string.Empty;
 
+    [JsonPropertyName("rules_text")]
+    public string? RulesText { get; set; }
+
     [JsonPropertyName("region")]
     public string Region { get; set; } = string.Empty;
 
@@ -359,6 +365,9 @@ public sealed class MissingVassalSpaceDto
 
     [JsonPropertyName("image_file")]
     public string? ImageFile { get; set; }
+
+    [JsonPropertyName("face_up_image_file")]
+    public string? FaceUpImageFile { get; set; }
 
     [JsonPropertyName("exhausted_image_file")]
     public string? ExhaustedImageFile { get; set; }

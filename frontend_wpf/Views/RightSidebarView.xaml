@@ -25,7 +25,17 @@
             <Setter Property="Margin" Value="0,0,0,8" />
         </Style>
 
-        <!-- 2 x 6 Opponent Advantage Tile Slot Style (Right Sidebar: Ready gold, Newly Acquired Red #D9383A, Exhausted Grayscale) -->
+        <!-- Hover-elevating section card so hovered Ministry / Advantage cards always rise cleanly above sibling cards -->
+        <Style x:Key="HoverLiftSectionCardStyle" TargetType="Border" BasedOn="{StaticResource SectionCardStyle}">
+            <Setter Property="Panel.ZIndex" Value="50" />
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Panel.ZIndex" Value="90" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- 2 x 6 Opponent Advantage Tile Slot Style (Right Sidebar: Right-edge anchored 1.65x hover-zoom expanding leftward over board) -->
         <Style x:Key="OpponentAdvantageSlotStyle" TargetType="Border">
             <Setter Property="Height" Value="40" />
             <Setter Property="Margin" Value="1.5" />
@@ -34,6 +44,8 @@
             <Setter Property="BorderBrush" Value="#4E2359" />
             <Setter Property="BorderThickness" Value="1.5" />
             <Setter Property="CornerRadius" Value="5" />
+            <Setter Property="RenderTransformOrigin" Value="1,0.5" />
+            <Setter Property="Panel.ZIndex" Value="1" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsReady}" Value="True">
                     <Setter Property="BorderBrush" Value="#C8A96B" />
@@ -48,8 +60,42 @@
                     <Setter Property="BorderBrush" Value="#6F6878" />
                     <Setter Property="BorderThickness" Value="1.5" />
                     <Setter Property="Background" Value="#251F29" />
-                    <Setter Property="Opacity" Value="0.82" />
+                    <Setter Property="Opacity" Value="0.86" />
                 </DataTrigger>
+                <!-- Moderate 1.65x hover-zoom anchored on right edge (1,0.5) so tiles expand leftward over the map -->
+                <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                        <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True" />
+                        <Condition Binding="{Binding IsOccupied}" Value="True" />
+                    </MultiDataTrigger.Conditions>
+                    <Setter Property="Panel.ZIndex" Value="100" />
+                    <Setter Property="Opacity" Value="1.0" />
+                    <Setter Property="Effect">
+                        <Setter.Value>
+                            <DropShadowEffect Color="#000000" BlurRadius="18" ShadowDepth="0" Opacity="0.85" />
+                        </Setter.Value>
+                    </Setter>
+                    <MultiDataTrigger.EnterActions>
+                        <BeginStoryboard>
+                            <Storyboard>
+                                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)"
+                                                 To="1.65" Duration="0:0:0.14" />
+                                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)"
+                                                 To="1.65" Duration="0:0:0.14" />
+                            </Storyboard>
+                        </BeginStoryboard>
+                    </MultiDataTrigger.EnterActions>
+                    <MultiDataTrigger.ExitActions>
+                        <BeginStoryboard>
+                            <Storyboard>
+                                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)"
+                                                 To="1.0" Duration="0:0:0.14" />
+                                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)"
+                                                 To="1.0" Duration="0:0:0.14" />
+                            </Storyboard>
+                        </BeginStoryboard>
+                    </MultiDataTrigger.ExitActions>
+                </MultiDataTrigger>
             </Style.Triggers>
         </Style>
 
@@ -170,9 +216,8 @@
 
             <!-- Top Section: AI Opponent's 2 Ministry Card Slots (Card_Back while hidden, flips & zooms leftward when revealed) -->
             <Border DockPanel.Dock="Top"
-                    Style="{StaticResource SectionCardStyle}"
+                    Style="{StaticResource HoverLiftSectionCardStyle}"
                     Margin="0,0,0,10"
-                    Panel.ZIndex="60"
                     ClipToBounds="False">
                 <StackPanel ClipToBounds="False">
                     <TextBlock Text="OPPONENT MINISTRIES (2 SLOTS)" Style="{StaticResource SectionHeaderStyle}" Margin="0,0,0,6" />
@@ -250,20 +295,38 @@
                 </StackPanel>
             </Border>
 
-            <!-- Second Section: AI Opponent's 2 x 6 Advantage Tiles Tray -->
-            <Border DockPanel.Dock="Top" Style="{StaticResource SectionCardStyle}" Margin="0,0,0,10">
-                <StackPanel>
+            <!-- Second Section: AI Opponent's 2 x 6 Advantage Tiles Tray (1.65x right-edge hover-zoom expanding leftward) -->
+            <Border DockPanel.Dock="Top"
+                    Style="{StaticResource HoverLiftSectionCardStyle}"
+                    Margin="0,0,0,10"
+                    ClipToBounds="False">
+                <StackPanel ClipToBounds="False">
                     <TextBlock Text="OPPONENT ADVANTAGE TILES (2 × 6)" Style="{StaticResource SectionHeaderStyle}" Margin="0,0,0,6" />
-                    <ItemsControl ItemsSource="{Binding OpponentAdvantages}">
+                    <ItemsControl ItemsSource="{Binding OpponentAdvantages}" ClipToBounds="False">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
-                                <UniformGrid Rows="2" Columns="6" />
+                                <UniformGrid Rows="2" Columns="6" ClipToBounds="False" />
                             </ItemsPanelTemplate>
                         </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemContainerStyle>
+                            <Style TargetType="ContentPresenter">
+                                <Setter Property="Panel.ZIndex" Value="1" />
+                                <Setter Property="ClipToBounds" Value="False" />
+                                <Style.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter Property="Panel.ZIndex" Value="100" />
+                                    </Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ItemsControl.ItemContainerStyle>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate DataType="{x:Type vm:AdvantageTileViewModel}">
                                 <Border Style="{StaticResource OpponentAdvantageSlotStyle}"
-                                        ToolTip="{Binding ToolTipText}">
+                                        ToolTip="{Binding ToolTipText}"
+                                        ClipToBounds="False">
+                                    <Border.RenderTransform>
+                                        <ScaleTransform ScaleX="1" ScaleY="1" />
+                                    </Border.RenderTransform>
                                     <Grid>
                                         <Image Source="{Binding TileImage}"
                                                Visibility="{Binding HasTileImage, Converter={StaticResource BoolToVis}}"

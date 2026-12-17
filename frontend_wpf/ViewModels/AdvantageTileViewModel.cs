@@ -5,8 +5,9 @@ namespace ImperialStruggle.WPF.ViewModels;
 
 /// <summary>
 /// ViewModel for a single slot inside the 2 x 6 Advantage Tiles tray in the Left or Right Sidebar.
-/// Renders face-up active artwork, a red border (<c>#D9383A</c>) when newly acquired this turn,
-/// and a grayscale <see cref="FormatConvertedBitmap"/> when exhausted until the Reset Phase.
+/// Renders face-up "b" artwork, a red border (<c>#D9383A</c>) when newly acquired this turn,
+/// a grayscale <see cref="FormatConvertedBitmap"/> when exhausted until the Reset Phase,
+/// and official Advantage Tile Guide rules + live status in its tooltip.
 /// </summary>
 public sealed class AdvantageTileViewModel : ViewModelBase
 {
@@ -14,6 +15,7 @@ public sealed class AdvantageTileViewModel : ViewModelBase
     public string Id { get; init; } = string.Empty;
     public string Name { get; init; } = string.Empty;
     public string Region { get; init; } = string.Empty;
+    public string RulesText { get; init; } = string.Empty;
     public string ImageFile { get; init; } = string.Empty;
 
     public bool IsEmptySlot { get; init; }
@@ -28,7 +30,7 @@ public sealed class AdvantageTileViewModel : ViewModelBase
     public bool IsReady => IsOccupied && !AcquiredThisTurn && !IsExhausted;
     public bool ShowRedAcquiredBorder => IsOccupied && AcquiredThisTurn;
 
-    /// <summary>Color artwork when unexhausted; frozen Gray8 FormatConvertedBitmap when exhausted.</summary>
+    /// <summary>Color face-up "b" artwork when unexhausted; frozen Gray8 FormatConvertedBitmap when exhausted.</summary>
     public BitmapSource? TileImage { get; init; }
     public bool HasTileImage => IsOccupied && TileImage is not null;
     public bool ShowFallbackText => IsOccupied && TileImage is null;
@@ -41,13 +43,17 @@ public sealed class AdvantageTileViewModel : ViewModelBase
                 return "Advantage Tile Slot (Empty)";
 
             string prettyRegion = Region.Replace('_', ' ');
-            if (IsExhausted)
-                return $"{Name} ({prettyRegion})\nExhausted — refreshes during Reset Phase.";
-            if (AcquiredThisTurn)
-                return $"{Name} ({prettyRegion})\nNewly acquired this turn — cannot be activated until next turn's Reset Phase.";
-            if (CanActivate)
-                return $"{Name} ({prettyRegion})\nReady — Click to activate this Advantage ability!";
-            return $"{Name} ({prettyRegion})\nFace-up & Ready.";
+            string statusLine = IsExhausted
+                ? "Status: Exhausted Until Reset Phase"
+                : AcquiredThisTurn
+                    ? "Status: Acquired This Turn \u2013 Available Next Turn"
+                    : CanActivate
+                        ? "Status: Ready to Activate (Click to use)"
+                        : "Status: Ready to Activate";
+
+            return string.IsNullOrWhiteSpace(RulesText)
+                ? $"{Name} ({prettyRegion})\n{statusLine}"
+                : $"{Name} ({prettyRegion})\n{RulesText}\n{statusLine}";
         }
     }
 

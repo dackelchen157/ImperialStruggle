@@ -201,8 +201,14 @@ public partial class App : Application
             if (loadedAdvArt != 20 || humanStartingAdv != 1 || oppStartingAdv != 1)
                 throw new Exception($"Expected 20 board Advantages + 1 Human (Wheat) + 1 Opponent (Algonquin Raids), got board={loadedAdvArt}, human={humanStartingAdv}, opp={oppStartingAdv}");
             if (vm.HumanAdvantages[0].Name != "Wheat" || !vm.HumanAdvantages[0].IsReady ||
-                vm.OpponentAdvantages[0].Name != "Algonquin Raids" || !vm.OpponentAdvantages[0].IsReady)
-                throw new Exception($"Unexpected Turn 1 starting Advantages: Human='{vm.HumanAdvantages[0].Name}', Opponent='{vm.OpponentAdvantages[0].Name}'");
+                !vm.HumanAdvantages[0].ImageFile.EndsWith("b.jpg", StringComparison.OrdinalIgnoreCase) ||
+                !vm.HumanAdvantages[0].ToolTipText.Contains("Pay 1 less EP to unflag a Market in North America.") ||
+                vm.OpponentAdvantages[0].Name != "Algonquin Raids" || !vm.OpponentAdvantages[0].IsReady ||
+                !vm.OpponentAdvantages[0].ImageFile.EndsWith("b.jpg", StringComparison.OrdinalIgnoreCase) ||
+                !vm.OpponentAdvantages[0].ToolTipText.Contains("Place a Conflict marker in a Fur Market."))
+                throw new Exception($"Unexpected Turn 1 starting Advantages: Human='{vm.HumanAdvantages[0].Name}' ({vm.HumanAdvantages[0].ToolTipText}), Opponent='{vm.OpponentAdvantages[0].Name}' ({vm.OpponentAdvantages[0].ToolTipText})");
+            if (vm.BoardSpaces.Where(s => s.AdvantageIndex.HasValue).Any(s => string.IsNullOrWhiteSpace(s.AdvantageRulesText)))
+                throw new Exception("One or more board Advantage pentagons are missing official AdvantageRulesText!");
             if (trackMarkerCount != 7)
                 throw new Exception($"Expected 7 General Records Track markers with decoded images, got {trackMarkerCount}");
             if (turnMarkerCount != 1)
@@ -341,8 +347,8 @@ public partial class App : Application
             AssertLoads($"Counter/{kv.Key}", kv.Value);
         foreach (var adv in catalog.Spaces.MissingVassalSpaces.Where(m => m.Type == "Advantage_Pentagon"))
         {
-            AssertLoads($"AdvantageActive/{adv.Name}", adv.ImageFile);
-            AssertLoads($"AdvantageExhausted/{adv.Name}", adv.ExhaustedImageFile);
+            AssertLoads($"AdvantageFaceDown/{adv.Name}", adv.ImageFile);
+            AssertLoads($"AdvantageFaceUp/{adv.Name}", adv.FaceUpImageFile ?? AssetImageLoader.ResolveFaceUpAdvantagePath(adv.ImageFile));
         }
 
         if (missing.Count > 0)

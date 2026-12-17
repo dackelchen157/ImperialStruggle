@@ -205,45 +205,28 @@
             </Button>
         </DataTemplate>
 
-        <!-- 2 x 6 Advantage Tile Slot Style (Left Sidebar: Ready gold/clickable, Newly Acquired Red #D9383A, Exhausted Grayscale) -->
-        <Style x:Key="HumanAdvantageSlotStyle" TargetType="Button">
+        <!-- Hover-elevating section card so hovered Ministry / Advantage cards always rise cleanly above sibling cards -->
+        <Style x:Key="HoverLiftSectionCardStyle" TargetType="Border" BasedOn="{StaticResource SectionCardStyle}">
+            <Setter Property="Panel.ZIndex" Value="50" />
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Panel.ZIndex" Value="90" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- 2 x 6 Advantage Tile Slot Style (Left Sidebar: Always-enabled Border so 1.65x hover-zoom & tooltips ALWAYS fire!) -->
+        <Style x:Key="HumanAdvantageSlotStyle" TargetType="Border">
             <Setter Property="Height" Value="44" />
             <Setter Property="Margin" Value="2" />
             <Setter Property="Padding" Value="1.5" />
             <Setter Property="Background" Value="#220A26" />
             <Setter Property="BorderBrush" Value="#4E2359" />
             <Setter Property="BorderThickness" Value="1.5" />
+            <Setter Property="CornerRadius" Value="5" />
+            <Setter Property="RenderTransformOrigin" Value="0,0.5" />
+            <Setter Property="Panel.ZIndex" Value="1" />
             <Setter Property="Cursor" Value="Arrow" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="SlotBorder"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="5"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <MultiDataTrigger>
-                                <MultiDataTrigger.Conditions>
-                                    <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True" />
-                                    <Condition Binding="{Binding CanActivate}" Value="True" />
-                                </MultiDataTrigger.Conditions>
-                                <Setter TargetName="SlotBorder" Property="BorderBrush" Value="#FFD700" />
-                                <Setter TargetName="SlotBorder" Property="BorderThickness" Value="2.2" />
-                                <Setter TargetName="SlotBorder" Property="Background" Value="#521E5E" />
-                                <Setter TargetName="SlotBorder" Property="Effect">
-                                    <Setter.Value>
-                                        <DropShadowEffect Color="#FFD700" BlurRadius="8" ShadowDepth="0" Opacity="0.8" />
-                                    </Setter.Value>
-                                </Setter>
-                            </MultiDataTrigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsReady}" Value="True">
                     <Setter Property="BorderBrush" Value="#C8A96B" />
@@ -263,8 +246,52 @@
                     <Setter Property="BorderBrush" Value="#6F6878" />
                     <Setter Property="BorderThickness" Value="1.5" />
                     <Setter Property="Background" Value="#251F29" />
-                    <Setter Property="Opacity" Value="0.82" />
+                    <Setter Property="Opacity" Value="0.86" />
                 </DataTrigger>
+                <!-- Moderate 1.65x hover-zoom anchored on left edge (0,0.5) so tiles expand rightward over the map -->
+                <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                        <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True" />
+                        <Condition Binding="{Binding IsOccupied}" Value="True" />
+                    </MultiDataTrigger.Conditions>
+                    <Setter Property="Panel.ZIndex" Value="100" />
+                    <Setter Property="Opacity" Value="1.0" />
+                    <Setter Property="Effect">
+                        <Setter.Value>
+                            <DropShadowEffect Color="#000000" BlurRadius="18" ShadowDepth="0" Opacity="0.85" />
+                        </Setter.Value>
+                    </Setter>
+                    <MultiDataTrigger.EnterActions>
+                        <BeginStoryboard>
+                            <Storyboard>
+                                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)"
+                                                 To="1.65" Duration="0:0:0.14" />
+                                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)"
+                                                 To="1.65" Duration="0:0:0.14" />
+                            </Storyboard>
+                        </BeginStoryboard>
+                    </MultiDataTrigger.EnterActions>
+                    <MultiDataTrigger.ExitActions>
+                        <BeginStoryboard>
+                            <Storyboard>
+                                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)"
+                                                 To="1.0" Duration="0:0:0.14" />
+                                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)"
+                                                 To="1.0" Duration="0:0:0.14" />
+                            </Storyboard>
+                        </BeginStoryboard>
+                    </MultiDataTrigger.ExitActions>
+                </MultiDataTrigger>
+                <!-- Bright gold highlight when hovering an activatable Ready Advantage -->
+                <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                        <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True" />
+                        <Condition Binding="{Binding CanActivate}" Value="True" />
+                    </MultiDataTrigger.Conditions>
+                    <Setter Property="BorderBrush" Value="#FFD700" />
+                    <Setter Property="BorderThickness" Value="2.4" />
+                    <Setter Property="Background" Value="#521E5E" />
+                </MultiDataTrigger>
             </Style.Triggers>
         </Style>
 
@@ -357,11 +384,10 @@
     <Border Background="#290E2D" BorderBrush="#6B3178" BorderThickness="0,0,1.5,0" ClipToBounds="False">
         <DockPanel LastChildFill="True" ClipToBounds="False">
 
-            <!-- Pinned Top Section (outside ScrollViewer so 1.85x hover-zoomed Ministries overflow cleanly over the map) -->
+            <!-- Pinned Top Section 1 (outside ScrollViewer so 1.85x hover-zoomed Ministries overflow cleanly over the map) -->
             <Border DockPanel.Dock="Top"
-                    Style="{StaticResource SectionCardStyle}"
-                    Margin="10,10,10,4"
-                    Panel.ZIndex="60"
+                    Style="{StaticResource HoverLiftSectionCardStyle}"
+                    Margin="10,10,10,6"
                     ClipToBounds="False">
                 <StackPanel ClipToBounds="False">
                     <TextBlock Text="YOUR MINISTRY CARDS (2 SLOTS)" Style="{StaticResource SectionHeaderStyle}" />
@@ -440,6 +466,62 @@
                 </StackPanel>
             </Border>
 
+            <!-- Pinned Top Section 2 (outside ScrollViewer so 1.65x hover-zoomed Advantage tiles overflow cleanly rightward over the map) -->
+            <Border DockPanel.Dock="Top"
+                    Style="{StaticResource HoverLiftSectionCardStyle}"
+                    Margin="10,0,10,4"
+                    ClipToBounds="False">
+                <StackPanel ClipToBounds="False">
+                    <TextBlock Text="YOUR ADVANTAGE TILES (2 × 6)" Style="{StaticResource SectionHeaderStyle}" />
+                    <ItemsControl ItemsSource="{Binding HumanAdvantages}" ClipToBounds="False">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <UniformGrid Rows="2" Columns="6" ClipToBounds="False" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemContainerStyle>
+                            <Style TargetType="ContentPresenter">
+                                <Setter Property="Panel.ZIndex" Value="1" />
+                                <Setter Property="ClipToBounds" Value="False" />
+                                <Style.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter Property="Panel.ZIndex" Value="100" />
+                                    </Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ItemsControl.ItemContainerStyle>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:AdvantageTileViewModel}">
+                                <Border Style="{StaticResource HumanAdvantageSlotStyle}"
+                                        ToolTip="{Binding ToolTipText}"
+                                        ClipToBounds="False">
+                                    <Border.InputBindings>
+                                        <MouseBinding MouseAction="LeftClick" Command="{Binding ActivateCommand}" />
+                                    </Border.InputBindings>
+                                    <Border.RenderTransform>
+                                        <ScaleTransform ScaleX="1" ScaleY="1" />
+                                    </Border.RenderTransform>
+                                    <Grid>
+                                        <Image Source="{Binding TileImage}"
+                                               Visibility="{Binding HasTileImage, Converter={StaticResource BoolToVis}}"
+                                               Stretch="Uniform"
+                                               RenderOptions.BitmapScalingMode="HighQuality" />
+                                        <TextBlock Visibility="{Binding ShowFallbackText, Converter={StaticResource BoolToVis}}"
+                                                   Text="{Binding Name}"
+                                                   FontSize="7.5"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="#F5EEDB"
+                                                   TextWrapping="Wrap"
+                                                   TextAlignment="Center"
+                                                   VerticalAlignment="Center" />
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
             <!-- Scrollable Lower Sidebar: Action Points, Card Maintenance, Investment Tiles -->
             <ScrollViewer VerticalScrollBarVisibility="Auto">
                 <StackPanel Margin="10,6,10,0">
@@ -478,43 +560,7 @@
                         </StackPanel>
                     </Border>
 
-                    <!-- 2. Advantage Tiles Tray (2 x 6 = 12 Slots: Ready / Red Newly Acquired / Grayscale Exhausted) -->
-                    <Border Style="{StaticResource SectionCardStyle}">
-                        <StackPanel>
-                            <TextBlock Text="YOUR ADVANTAGE TILES (2 × 6)" Style="{StaticResource SectionHeaderStyle}" />
-                            <ItemsControl ItemsSource="{Binding HumanAdvantages}">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate>
-                                        <UniformGrid Rows="2" Columns="6" />
-                                    </ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate DataType="{x:Type vm:AdvantageTileViewModel}">
-                                        <Button Style="{StaticResource HumanAdvantageSlotStyle}"
-                                                Command="{Binding ActivateCommand}"
-                                                ToolTip="{Binding ToolTipText}">
-                                            <Grid>
-                                                <Image Source="{Binding TileImage}"
-                                                       Visibility="{Binding HasTileImage, Converter={StaticResource BoolToVis}}"
-                                                       Stretch="Uniform"
-                                                       RenderOptions.BitmapScalingMode="HighQuality" />
-                                                <TextBlock Visibility="{Binding ShowFallbackText, Converter={StaticResource BoolToVis}}"
-                                                           Text="{Binding Name}"
-                                                           FontSize="7.5"
-                                                           FontWeight="SemiBold"
-                                                           Foreground="#F5EEDB"
-                                                           TextWrapping="Wrap"
-                                                           TextAlignment="Center"
-                                                           VerticalAlignment="Center" />
-                                            </Grid>
-                                        </Button>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- 3. Card Maintenance (Draw Deck, Discard, Removed, Last Played Event) -->
+                    <!-- 2. Card Maintenance (Draw Deck, Discard, Removed, Last Played Event) -->
                     <Border Style="{StaticResource SectionCardStyle}">
                         <StackPanel>
                             <TextBlock Text="CARD MAINTENANCE" Style="{StaticResource SectionHeaderStyle}" />

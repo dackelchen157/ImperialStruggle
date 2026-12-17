@@ -27,6 +27,24 @@ public static class AssetImageLoader
         _ = PackUriHelper.UriSchemePack;
     }
 
+    /// <summary>
+    /// Converts a face-down Advantage asset path (e.g. <c>Assets/Counters/Adv_Wheat.jpg</c>)
+    /// into its face-up "b" variant (<c>Assets/Counters/Adv_Wheatb.jpg</c>).
+    /// </summary>
+    public static string? ResolveFaceUpAdvantagePath(string? assetPath)
+    {
+        if (string.IsNullOrWhiteSpace(assetPath))
+            return null;
+
+        string ext = Path.GetExtension(assetPath);
+        string stem = assetPath[..^ext.Length];
+        if (stem.EndsWith("_Exhausted", StringComparison.OrdinalIgnoreCase))
+            stem = stem[..^"_Exhausted".Length];
+        if (stem.EndsWith("b", StringComparison.OrdinalIgnoreCase))
+            return stem + ext;
+        return stem + "b" + ext;
+    }
+
     public static BitmapImage? TryLoad(string? relativeAssetPath)
     {
         if (string.IsNullOrWhiteSpace(relativeAssetPath))

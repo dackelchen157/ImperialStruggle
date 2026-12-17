@@ -224,7 +224,9 @@ def main() -> None:
             front_src, back_src = adv_xml_images.get(clean) or adv_explicit[clean]
             slug = slugify(clean)
             mv["image_file"] = copy_asset(img_dir, front_src, assets_root, f"Counters/Adv_{slug}.jpg")
-            mv["exhausted_image_file"] = copy_asset(img_dir, back_src, assets_root, f"Counters/Adv_{slug}_Exhausted.jpg")
+            face_up_rel = copy_asset(img_dir, back_src, assets_root, f"Counters/Adv_{slug}b.jpg")
+            mv["face_up_image_file"] = face_up_rel
+            mv["exhausted_image_file"] = face_up_rel
             copied_count += 2
             adv_mapped += 1
         elif mv["type"] == "Region_Award_Box":

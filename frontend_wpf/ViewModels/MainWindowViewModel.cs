@@ -347,20 +347,20 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         });
 
         // Sample 2 x 6 Advantage Tile Trays (Left Sidebar = Human, Right Sidebar = AI Opponent)
-        // Showcases all 3 states for Blend: Ready (color), Newly Acquired (Red #D9383A border), Exhausted (Grayscale)
+        // Uses face-up "b" artwork: Ready (color), Newly Acquired (Red #D9383A border), Exhausted (Grayscale)
         PopulateDesignAdvantageTray(
             HumanAdvantages,
             isOpponent: false,
-            (3, "Adv_04", "Wheat", "North_America", "Assets/Counters/Adv_Wheat.jpg", false, false, true),
-            (1, "Adv_02", "Fur Trade", "North_America", "Assets/Counters/Adv_Fur_Trade.jpg", true, false, false),
-            (15, "Adv_16", "Baltic Trade", "Europe", "Assets/Counters/Adv_Baltic_Trade.jpg", false, true, false));
+            (3, "Adv_04", "Wheat", "North_America", "Assets/Counters/Adv_Wheatb.jpg", false, false, true),
+            (1, "Adv_02", "Fur Trade", "North_America", "Assets/Counters/Adv_Fur_Tradeb.jpg", true, false, false),
+            (15, "Adv_16", "Baltic Trade", "Europe", "Assets/Counters/Adv_Baltic_Tradeb.jpg", false, true, false));
 
         PopulateDesignAdvantageTray(
             OpponentAdvantages,
             isOpponent: true,
-            (0, "Adv_01", "Algonquin Raids", "North_America", "Assets/Counters/Adv_Algonquin_Raids.jpg", false, false, false),
-            (11, "Adv_12", "Silk", "India", "Assets/Counters/Adv_Silk.jpg", true, false, false),
-            (8, "Adv_09", "Pirate Havens", "Caribbean", "Assets/Counters/Adv_Pirate_Havens.jpg", false, true, false));
+            (0, "Adv_01", "Algonquin Raids", "North_America", "Assets/Counters/Adv_Algonquin_Raidsb.jpg", false, false, false),
+            (11, "Adv_12", "Silk", "India", "Assets/Counters/Adv_Silkb.jpg", true, false, false),
+            (8, "Adv_09", "Pirate Havens", "Caribbean", "Assets/Counters/Adv_Pirate_Havensb.jpg", false, true, false));
 
         // Sample Board Hitboxes (Britain, France, Spain, Squadron, Legal Target, Navy Box, Advantage Pentagon)
         BoardSpaces.Add(new BoardSpaceViewModel
@@ -405,7 +405,8 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         {
             Id = "Adv_01", AdvantageIndex = 0, Name = "Fur Trade", Region = "North_America", Category = "Advantage",
             Shape = "Pentagon", Left = 527 - pw / 2, Top = 165 - ph / 2, Width = pw, Height = ph,
-            PolygonPoints = pentPts, Alignment = "Britain", IsLegalTarget = true,
+            PolygonPoints = pentPts, Alignment = "Neutral",
+            AdvantageRulesText = GetOfficialAdvantageRules("Fur Trade"),
             AdvantageImage = AssetImageLoader.TryLoad("Assets/Counters/Adv_Fur_Trade.jpg")
         });
 
@@ -866,11 +867,12 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                 int capturedAdv = advIndex++;
                 const double r = 64.0; // Pointy-top pentagon radius on 5100x3300 canvas
                 var pentPts = BuildRegularPentagonLocal(r, out double w, out double h);
+                string cleanAdvName = mv.Name.Replace(" (Advantage)", "").Trim();
                 BoardSpaces.Add(new BoardSpaceViewModel
                 {
                     Id = $"Adv_{capturedAdv + 1:00}",
                     AdvantageIndex = capturedAdv,
-                    Name = mv.Name.Replace(" (Advantage)", "").Trim(),
+                    Name = cleanAdvName,
                     Region = mv.Region,
                     Category = "Advantage",
                     SubCategory = "Advantage",
@@ -880,8 +882,9 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                     Width = w,
                     Height = h,
                     PolygonPoints = pentPts,
-                    AdvantageActiveImageFile = mv.ImageFile,
-                    AdvantageExhaustedImageFile = mv.ExhaustedImageFile,
+                    AdvantageFaceDownImageFile = mv.ImageFile,
+                    AdvantageFaceUpImageFile = mv.FaceUpImageFile ?? AssetImageLoader.ResolveFaceUpAdvantagePath(mv.ImageFile),
+                    AdvantageRulesText = !string.IsNullOrWhiteSpace(mv.RulesText) ? mv.RulesText : GetOfficialAdvantageRules(cleanAdvName),
                     AdvantageImage = AssetImageLoader.TryLoad(mv.ImageFile),
                     ClickCommand = new AsyncRelayCommand(() => OnSpaceClickedAsync(null, capturedAdv))
                 });
@@ -1245,6 +1248,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                 var ast = st.Advantages[aIdx];
                 vm.Alignment = ast.Owner ?? "Neutral";
                 vm.IsExhausted = ast.IsExhausted;
+                vm.IsAdvantageFaceUp = ast.IsFaceUp;
                 // Once earned onto a player's 2x6 mat (is_face_up == true), remove the tile from its board pentagon.
                 // If unowned on its board pentagon while still exhausted (lost mid-turn), render it in grayscale until Reset Phase.
                 if (ast.IsFaceUp)
@@ -1256,9 +1260,10 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                 }
                 else
                 {
+                    // Unowned on board pentagon -> face-down artwork (without "b"), grayscaled if exhausted mid-turn
                     vm.AdvantageImage = ast.IsExhausted
-                        ? AssetImageLoader.TryLoadGrayscale(vm.AdvantageActiveImageFile)
-                        : AssetImageLoader.TryLoad(vm.AdvantageActiveImageFile);
+                        ? AssetImageLoader.TryLoadGrayscale(vm.AdvantageFaceDownImageFile)
+                        : AssetImageLoader.TryLoad(vm.AdvantageFaceDownImageFile);
                     vm.IsLegalTarget = false;
                     vm.LegalActionHint = string.Empty;
                     vm.StatusBadge = ast.IsExhausted && !vm.HasAdvantageImage ? "EXH" : string.Empty;
@@ -1455,6 +1460,33 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
     private const int AdvantageTraySlotCount = 12;
 
+    public static string GetOfficialAdvantageRules(string advantageName) => advantageName.Trim() switch
+    {
+        "German Diplomacy" => "Pay 1 DP to unflag Russia, Sweden, or Bavaria.",
+        "Silesia Negotiations" or "Silesian Negotiations" => "Pay 1 DP to unflag a space in Prussia or the German States.",
+        "Italy Influence" => "Pay 1 DP to unflag a space in Spain or Austria.",
+        "Mediterranean Intrigue" => "Place a Conflict marker in Spain, Sardinia, or Austria.",
+        "Baltic Trade" => "Reduce Debt by 2.",
+        "Central Europe Conflict" => "Place a Conflict marker in any Alliance space in Europe.",
+        "Naval Bastion" => "Pay 1 MP to move an opposing Squadron from anywhere to the Navy Box.",
+        "Fruit" => "Pay 1 less EP to unflag a Market in the Caribbean.",
+        "Rum" => "Pay 1 less EP to unflag a Market in the Caribbean.",
+        "Letters of Marque" => "Place a Conflict marker in an unprotected Market in the Caribbean.",
+        "Pirate Havens" => "Place a Conflict marker in an unprotected Market in the Caribbean.",
+        "Slaving Contracts" => "Pay 2 MP to construct a new Squadron.",
+        "Separatist Wars" => "Place a Conflict marker in a Cotton Market.",
+        "Raids & Incursions" or "Raids and Incursions" => "Place a Conflict marker in a Market in India.",
+        "Power Struggle" => "Place a Conflict marker in a Carnatic Coast Market.",
+        "Silk" => "Pay 1 less EP to unflag a Market in India.",
+        "Textiles" => "Pay 1 less EP to unflag a Market in India.",
+        "Fur Trade" => "Pay 1 EP to unflag a Market in North America.",
+        "Iroquois Raids" => "Place a Conflict marker in a Fur Market.",
+        "Algonquin Raids" => "Place a Conflict marker in a Fur Market.",
+        "Patriot Agitation" => "Place a Conflict marker in North America.",
+        "Wheat" => "Pay 1 less EP to unflag a Market in North America.",
+        _ => string.Empty
+    };
+
     private static void PopulateDesignAdvantageTray(
         ObservableCollection<AdvantageTileViewModel> target,
         bool isOpponent,
@@ -1469,6 +1501,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                 Id = item.Id,
                 Name = item.Name,
                 Region = item.Region,
+                RulesText = GetOfficialAdvantageRules(item.Name),
                 ImageFile = item.ImageFile,
                 IsFaceUp = true,
                 AcquiredThisTurn = item.AcquiredThisTurn,
@@ -1518,9 +1551,11 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                 && !_isAiThinking;
 
             int capturedIdx = aIdx;
+            string? faceUpPath = spaceVm.AdvantageFaceUpImageFile
+                ?? AssetImageLoader.ResolveFaceUpAdvantagePath(spaceVm.AdvantageFaceDownImageFile);
             BitmapSource? img = ast.IsExhausted
-                ? AssetImageLoader.TryLoadGrayscale(spaceVm.AdvantageActiveImageFile)
-                : AssetImageLoader.TryLoad(spaceVm.AdvantageActiveImageFile);
+                ? AssetImageLoader.TryLoadGrayscale(faceUpPath)
+                : AssetImageLoader.TryLoad(faceUpPath);
 
             targetTray.Add(new AdvantageTileViewModel
             {
@@ -1528,7 +1563,10 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                 Id = spaceVm.Id,
                 Name = spaceVm.Name,
                 Region = spaceVm.Region,
-                ImageFile = spaceVm.AdvantageActiveImageFile ?? string.Empty,
+                RulesText = !string.IsNullOrWhiteSpace(spaceVm.AdvantageRulesText)
+                    ? spaceVm.AdvantageRulesText
+                    : GetOfficialAdvantageRules(spaceVm.Name),
+                ImageFile = faceUpPath ?? string.Empty,
                 IsFaceUp = ast.IsFaceUp,
                 AcquiredThisTurn = ast.AcquiredThisTurn,
                 IsExhausted = ast.IsExhausted,

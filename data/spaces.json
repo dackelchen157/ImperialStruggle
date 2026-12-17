@@ -7111,57 +7111,67 @@
     {
       "name": "Algonquin Raids (Advantage)",
       "type": "Advantage_Pentagon",
+      "rules_text": "Place a Conflict marker in a Fur Market.",
       "region": "North_America",
       "center": {
         "x": 168,
         "y": 572
       },
       "image_file": "Assets/Counters/Adv_Algonquin_Raids.jpg",
-      "exhausted_image_file": "Assets/Counters/Adv_Algonquin_Raids_Exhausted.jpg"
+      "face_up_image_file": "Assets/Counters/Adv_Algonquin_Raidsb.jpg",
+      "exhausted_image_file": "Assets/Counters/Adv_Algonquin_Raidsb.jpg"
     },
     {
       "name": "Fur Trade (Advantage)",
       "type": "Advantage_Pentagon",
+      "rules_text": "Pay 1 EP to unflag a Market in North America.",
       "region": "North_America",
       "center": {
         "x": 527,
         "y": 165
       },
       "image_file": "Assets/Counters/Adv_Fur_Trade.jpg",
-      "exhausted_image_file": "Assets/Counters/Adv_Fur_Trade_Exhausted.jpg"
+      "face_up_image_file": "Assets/Counters/Adv_Fur_Tradeb.jpg",
+      "exhausted_image_file": "Assets/Counters/Adv_Fur_Tradeb.jpg"
     },
     {
       "name": "Iroquois Raids (Advantage)",
       "type": "Advantage_Pentagon",
+      "rules_text": "Place a Conflict marker in a Fur Market.",
       "region": "North_America",
       "center": {
         "x": 173,
         "y": 2091
       },
       "image_file": "Assets/Counters/Adv_Iroquois_Raids.jpg",
-      "exhausted_image_file": "Assets/Counters/Adv_Iroquois_Raids_Exhausted.jpg"
+      "face_up_image_file": "Assets/Counters/Adv_Iroquois_Raidsb.jpg",
+      "exhausted_image_file": "Assets/Counters/Adv_Iroquois_Raidsb.jpg"
     },
     {
       "name": "Wheat (Advantage)",
       "type": "Advantage_Pentagon",
+      "rules_text": "Pay 1 less EP to unflag a Market in North America.",
       "region": "North_America",
       "center": {
         "x": 351,
         "y": 1671
       },
       "image_file": "Assets/Counters/Adv_Wheat.jpg",
-      "exhausted_image_file": "Assets/Counters/Adv_Wheat_Exhausted.jpg"
+      "face_up_image_file": "Assets/Counters/Adv_Wheatb.jpg",
+      "exhausted_image_file": "Assets/Counters/Adv_Wheatb.jpg"
     },
     {
       "name": "Patriot Agitation (Advantage)",
       "type": "Advantage_Pentagon",
+      "rules_text": "Place a Conflict marker in North America.",
       "region": "North_America",
       "center": {
         "x": 820,
         "y": 1456
       },
       "image_file": "Assets/Counters/Adv_Patriot_Agitation.jpg",
-      "exhausted_image_file": "Assets/Counters/Adv_Patriot_Agitation_Exhausted.jpg"
+      "face_up_image_file": "Assets/Counters/Adv_Patriot_Agitationb.jpg",
+      "exhausted_image_file": "Assets/Counters/Adv_Patriot_Agitationb.jpg"
     },
     {
       "name": "North America Award",
@@ -7176,57 +7186,67 @@
     {
       "name": "Fruit (Advantage)",
       "type": "Advantage_Pentagon",
+      "rules_text": "Pay 1 less EP to unflag a Market in the Caribbean.",
       "region": "Caribbean",
       "center": {
         "x": 967,
         "y": 1643
       },
       "image_file": "Assets/Counters/Adv_Fruit.jpg",
-      "exhausted_image_file": "Assets/Counters/Adv_Fruit_Exhausted.jpg"
+      "face_up_image_file": "Assets/Counters/Adv_Fruitb.jpg",
+      "exhausted_image_file": "Assets/Counters/Adv_Fruitb.jpg"
     },
     {
       "name": "Slaving Contracts (Advantage)",
       "type": "Advantage_Pentagon",
+      "rules_text": "Pay 2 MP to construct a new Squadron.",
       "region": "Caribbean",
       "center": {
         "x": 1813,
         "y": 1512
       },
       "image_file": "Assets/Counters/Adv_Slaving_Contracts.jpg",
-      "exhausted_image_file": "Assets/Counters/Adv_Slaving_Contracts_Exhausted.jpg"
+      "face_up_image_file": "Assets/Counters/Adv_Slaving_Contractsb.jpg",
+      "exhausted_image_file": "Assets/Counters/Adv_Slaving_Contractsb.jpg"
     },
     {
       "name": "Rum (Advantage)",
       "type": "Advantage_Pentagon",
+      "rules_text": "Pay 1 less EP to unflag a Market in the Caribbean.",
       "region": "Caribbean",
       "center": {
         "x": 2051,
         "y": 2555
       },
       "image_file": "Assets/Counters/Adv_Rum.jpg",
-      "exhausted_image_file": "Assets/Counters/Adv_Rum_Exhausted.jpg"
+      "face_up_image_file": "Assets/Counters/Adv_Rumb.jpg",
+      "exhausted_image_file": "Assets/Counters/Adv_Rumb.jpg"
     },
     {
       "name": "Pirate Havens (Advantage)",
       "type": "Advantage_Pentagon",
+      "rules_text": "Place a Conflict marker in an unprotected Market in the Caribbean.",
       "region": "Caribbean",
       "center": {
         "x": 1408,
         "y": 3183
       },
       "image_file": "Assets/Counters/Adv_Pirate_Havens.jpg",
-      "exhausted_image_file": "Assets/Counters/Adv_Pirate_Havens_Exhausted.jpg"
+      "face_up_image_file": "Assets/Counters/Adv_Pirate_Havensb.jpg",
+      "exhausted_image_file": "Assets/Counters/Adv_Pirate_Havensb.jpg"
     },
     {
       "name": "Letters of Marque (Advantage)",
       "type": "Advantage_Pentagon",
+      "rules_text": "Place a Conflict marker in an unprotected Market in the Caribbean.",
       "region": "Caribbean",
       "center": {
         "x": 2246,
         "y": 2271
       },
       "image_file": "Assets/Counters/Adv_Letters_of_Marque.jpg",
-      "exhausted_image_file": "Assets/Counters/Adv_Letters_of_Marque_Exhausted.jpg"
+      "face_up_image_file": "Assets/Counters/Adv_Letters_of_Marqueb.jpg",
+      "exhausted_image_file": "Assets/Counters/Adv_Letters_of_Marqueb.jpg"
     },
     {
       "name": "Caribbean Award",
@@ -7241,57 +7261,67 @@
     {
       "name": "Raids & Incursions (Advantage)",
       "type": "Advantage_Pentagon",
+      "rules_text": "Place a Conflict marker in a Market in India.",
       "region": "India",
       "center": {
         "x": 3483,
         "y": 1723
       },
       "image_file": "Assets/Counters/Adv_Raids_Incursions.jpg",
-      "exhausted_image_file": "Assets/Counters/Adv_Raids_Incursions_Exhausted.jpg"
+      "face_up_image_file": "Assets/Counters/Adv_Raids_Incursionsb.jpg",
+      "exhausted_image_file": "Assets/Counters/Adv_Raids_Incursionsb.jpg"
     },
     {
       "name": "Silk (Advantage)",
       "type": "Advantage_Pentagon",
+      "rules_text": "Pay 1 less EP to unflag a Market in India.",
       "region": "India",
       "center": {
         "x": 3614,
         "y": 1975
       },
       "image_file": "Assets/Counters/Adv_Silk.jpg",
-      "exhausted_image_file": "Assets/Counters/Adv_Silk_Exhausted.jpg"
+      "face_up_image_file": "Assets/Counters/Adv_Silkb.jpg",
+      "exhausted_image_file": "Assets/Counters/Adv_Silkb.jpg"
     },
     {
       "name": "Textiles (Advantage)",
       "type": "Advantage_Pentagon",
+      "rules_text": "Pay 1 less EP to unflag a Market in India.",
       "region": "India",
       "center": {
         "x": 3485,
         "y": 3151
       },
       "image_file": "Assets/Counters/Adv_Textiles.jpg",
-      "exhausted_image_file": "Assets/Counters/Adv_Textiles_Exhausted.jpg"
+      "face_up_image_file": "Assets/Counters/Adv_Textilesb.jpg",
+      "exhausted_image_file": "Assets/Counters/Adv_Textilesb.jpg"
     },
     {
       "name": "Power Struggle (Advantage)",
       "type": "Advantage_Pentagon",
+      "rules_text": "Place a Conflict marker in a Carnatic Coast Market.",
       "region": "India",
       "center": {
         "x": 3146,
         "y": 3162
       },
       "image_file": "Assets/Counters/Adv_Power_Struggle.jpg",
-      "exhausted_image_file": "Assets/Counters/Adv_Power_Struggle_Exhausted.jpg"
+      "face_up_image_file": "Assets/Counters/Adv_Power_Struggleb.jpg",
+      "exhausted_image_file": "Assets/Counters/Adv_Power_Struggleb.jpg"
     },
     {
       "name": "Separatist Wars (Advantage)",
       "type": "Advantage_Pentagon",
+      "rules_text": "Place a Conflict marker in a Cotton Market.",
       "region": "India",
       "center": {
         "x": 3053,
         "y": 2708
       },
       "image_file": "Assets/Counters/Adv_Separatist_Wars.jpg",
-      "exhausted_image_file": "Assets/Counters/Adv_Separatist_Wars_Exhausted.jpg"
+      "face_up_image_file": "Assets/Counters/Adv_Separatist_Warsb.jpg",
+      "exhausted_image_file": "Assets/Counters/Adv_Separatist_Warsb.jpg"
     },
     {
       "name": "India Award",
@@ -7306,79 +7336,93 @@
     {
       "name": "Baltic Trade (Advantage)",
       "type": "Advantage_Pentagon",
+      "rules_text": "Reduce Debt by 2.",
       "region": "Europe",
       "center": {
         "x": 3897,
         "y": 308
       },
       "image_file": "Assets/Counters/Adv_Baltic_Trade.jpg",
-      "exhausted_image_file": "Assets/Counters/Adv_Baltic_Trade_Exhausted.jpg"
+      "face_up_image_file": "Assets/Counters/Adv_Baltic_Tradeb.jpg",
+      "exhausted_image_file": "Assets/Counters/Adv_Baltic_Tradeb.jpg"
     },
     {
       "name": "German Diplomacy (Advantage)",
       "type": "Advantage_Pentagon",
+      "rules_text": "Pay 1 DP to unflag Russia, Sweden, or Bavaria.",
       "region": "Europe",
       "center": {
         "x": 4656,
         "y": 597
       },
       "image_file": "Assets/Counters/Adv_German_Diplomacy.jpg",
-      "exhausted_image_file": "Assets/Counters/Adv_German_Diplomacy_Exhausted.jpg"
+      "face_up_image_file": "Assets/Counters/Adv_German_Diplomacyb.jpg",
+      "exhausted_image_file": "Assets/Counters/Adv_German_Diplomacyb.jpg"
     },
     {
       "name": "Central Europe Conflict (Advantage)",
       "type": "Advantage_Pentagon",
+      "rules_text": "Place a Conflict marker in any Alliance space in Europe.",
       "region": "Europe",
       "center": {
         "x": 4642,
         "y": 801
       },
       "image_file": "Assets/Counters/Adv_Central_Europe_Conflict.jpg",
-      "exhausted_image_file": "Assets/Counters/Adv_Central_Europe_Conflict_Exhausted.jpg"
+      "face_up_image_file": "Assets/Counters/Adv_Central_Europe_Conflictb.jpg",
+      "exhausted_image_file": "Assets/Counters/Adv_Central_Europe_Conflictb.jpg"
     },
     {
       "name": "Silesia Negotiations (Advantage)",
       "type": "Advantage_Pentagon",
+      "rules_text": "Pay 1 DP to unflag a space in Prussia or the German States.",
       "region": "Europe",
       "center": {
         "x": 4916,
         "y": 835
       },
       "image_file": "Assets/Counters/Adv_Silesia_Negotiations.jpg",
-      "exhausted_image_file": "Assets/Counters/Adv_Silesia_Negotiations_Exhausted.jpg"
+      "face_up_image_file": "Assets/Counters/Adv_Silesia_Negotiationsb.jpg",
+      "exhausted_image_file": "Assets/Counters/Adv_Silesia_Negotiationsb.jpg"
     },
     {
       "name": "Italy Influence (Advantage)",
       "type": "Advantage_Pentagon",
+      "rules_text": "Pay 1 DP to unflag a space in Spain or Austria.",
       "region": "Europe",
       "center": {
         "x": 4434,
         "y": 1364
       },
       "image_file": "Assets/Counters/Adv_Italy_Influence.jpg",
-      "exhausted_image_file": "Assets/Counters/Adv_Italy_Influence_Exhausted.jpg"
+      "face_up_image_file": "Assets/Counters/Adv_Italy_Influenceb.jpg",
+      "exhausted_image_file": "Assets/Counters/Adv_Italy_Influenceb.jpg"
     },
     {
       "name": "Mediterranean Intrigue (Advantage)",
       "type": "Advantage_Pentagon",
+      "rules_text": "Place a Conflict marker in Spain, Sardinia, or Austria.",
       "region": "Europe",
       "center": {
         "x": 3656,
         "y": 1256
       },
       "image_file": "Assets/Counters/Adv_Mediterranean_Intrigue.jpg",
-      "exhausted_image_file": "Assets/Counters/Adv_Mediterranean_Intrigue_Exhausted.jpg"
+      "face_up_image_file": "Assets/Counters/Adv_Mediterranean_Intrigueb.jpg",
+      "exhausted_image_file": "Assets/Counters/Adv_Mediterranean_Intrigueb.jpg"
     },
     {
       "name": "Naval Bastion (Advantage)",
       "type": "Advantage_Pentagon",
+      "rules_text": "Pay 1 MP to move an opposing Squadron from anywhere to the Navy Box.",
       "region": "Europe",
       "center": {
         "x": 2892,
         "y": 1395
       },
       "image_file": "Assets/Counters/Adv_Naval_Bastion.jpg",
-      "exhausted_image_file": "Assets/Counters/Adv_Naval_Bastion_Exhausted.jpg"
+      "face_up_image_file": "Assets/Counters/Adv_Naval_Bastionb.jpg",
+      "exhausted_image_file": "Assets/Counters/Adv_Naval_Bastionb.jpg"
     },
     {
       "name": "Europe Award",

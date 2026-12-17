@@ -27,6 +27,7 @@ public sealed class BoardSpaceViewModel : ViewModelBase
 {
     private string _alignment = "Neutral";
     private bool _isExhausted;
+    private bool _isAdvantageFaceUp;
     private bool _isFortDamaged;
     private int _conflictMarkers;
     private string? _squadronOwner;
@@ -57,8 +58,9 @@ public sealed class BoardSpaceViewModel : ViewModelBase
     public string Shape { get; init; } = "Square";
     public int? ControlCost { get; init; }
     public string? Commodity { get; init; }
-    public string? AdvantageActiveImageFile { get; init; }
-    public string? AdvantageExhaustedImageFile { get; init; }
+    public string? AdvantageFaceDownImageFile { get; init; }
+    public string? AdvantageFaceUpImageFile { get; init; }
+    public string AdvantageRulesText { get; init; } = string.Empty;
 
     public double Left { get; init; }
     public double Top { get; init; }
@@ -339,6 +341,16 @@ public sealed class BoardSpaceViewModel : ViewModelBase
         }
     }
 
+    public bool IsAdvantageFaceUp
+    {
+        get => _isAdvantageFaceUp;
+        set
+        {
+            if (SetProperty(ref _isAdvantageFaceUp, value))
+                OnPropertyChanged(nameof(ToolTipText));
+        }
+    }
+
     public bool IsFortDamaged
     {
         get => _isFortDamaged;
@@ -448,6 +460,21 @@ public sealed class BoardSpaceViewModel : ViewModelBase
                     ? $"\nClick: {LegalActionHint}"
                     : "";
                 return $"Navy Box\nBritain: {brSq} Squadron(s) | France: {frSq} Squadron(s){navyHint}";
+            }
+
+            if (AdvantageIndex.HasValue)
+            {
+                string prettyRegion = Region.Replace('_', ' ');
+                string statusLine = IsAdvantageFaceUp && !IsNeutral
+                    ? (IsExhausted
+                        ? $"Status: Held by {Alignment} \u2013 Exhausted Until Reset Phase"
+                        : $"Status: Held by {Alignment} (see Advantage Tray)")
+                    : IsExhausted
+                        ? "Status: On Board \u2013 Exhausted Until Reset Phase"
+                        : "Status: Available on Board (Flag linked spaces to claim)";
+                return string.IsNullOrWhiteSpace(AdvantageRulesText)
+                    ? $"{Name} (Advantage \u2022 {prettyRegion})\n{statusLine}"
+                    : $"{Name} (Advantage \u2022 {prettyRegion})\n{AdvantageRulesText}\n{statusLine}";
             }
 
             var costStr = ControlCost.HasValue ? $" | Cost: {ControlCost.Value}" : "";
