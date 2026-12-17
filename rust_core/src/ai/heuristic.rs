@@ -204,7 +204,8 @@ pub fn score_action_prior(
     let opp_align = Alignment::from_faction(faction.opponent());
     match action {
         Action::SetupTurn | Action::ResolveScoring | Action::ResolveWar => 10.0,
-        Action::SelectMinistry { ministry_idx } => {
+        Action::SelectMinistry { ministry_idx }
+        | Action::ExchangeMinistry { ministry_idx, .. } => {
             let m = &data.ministry_cards[*ministry_idx];
             // Prefer strong economy/VP/keyword ministries
             let mut s = 2.0 + m.keywords.len() as f64 * 0.6;
@@ -213,6 +214,7 @@ pub fn score_action_prior(
             }
             s
         }
+        Action::FinishMinistryPhase => 2.6,
         Action::DraftInvestmentTile { tile_idx } => {
             let t = &data.investment_tiles[*tile_idx];
             let mut s = (t.diplomacy_ap + t.military_ap + t.economic_ap) as f64;

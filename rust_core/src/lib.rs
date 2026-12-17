@@ -32,36 +32,42 @@ struct UiStateSnapshot<'a> {
 /// Returns a heap-allocated opaque pointer (free with `free_game`), or null on error.
 #[no_mangle]
 pub unsafe extern "C" fn init_game(data_dir_path: *const c_char, seed: u64) -> *mut EngineHandle {
-    if data_dir_path.is_null() {
-        return std::ptr::null_mut();
-    }
-    let Ok(dir_str) = CStr::from_ptr(data_dir_path).to_str() else {
-        return std::ptr::null_mut();
-    };
-    let Ok(data) = GameData::load_from_dir(Path::new(dir_str)) else {
-        return std::ptr::null_mut();
-    };
-    let state = GameState::new(&data, seed);
-    Box::into_raw(Box::new(EngineHandle { data, state }))
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        if data_dir_path.is_null() {
+            return std::ptr::null_mut();
+        }
+        let Ok(dir_str) = CStr::from_ptr(data_dir_path).to_str() else {
+            return std::ptr::null_mut();
+        };
+        let Ok(data) = GameData::load_from_dir(Path::new(dir_str)) else {
+            return std::ptr::null_mut();
+        };
+        let state = GameState::new(&data, seed);
+        Box::into_raw(Box::new(EngineHandle { data, state }))
+    }))
+    .unwrap_or(std::ptr::null_mut())
 }
 
 /// Serializes the current `GameState` and `legal_actions` as a UTF-8 JSON string.
 /// Caller must free the returned string with `free_string`.
 #[no_mangle]
 pub unsafe extern "C" fn get_ui_state_json(handle: *const EngineHandle) -> *mut c_char {
-    if handle.is_null() {
-        return std::ptr::null_mut();
-    }
-    let engine = &*handle;
-    let legal_actions = get_legal_actions(&engine.state, &engine.data);
-    let snapshot = UiStateSnapshot {
-        state: &engine.state,
-        legal_actions,
-    };
-    match serde_json::to_string(&snapshot) {
-        Ok(json) => CString::new(json).map_or(std::ptr::null_mut(), CString::into_raw),
-        Err(_) => std::ptr::null_mut(),
-    }
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        if handle.is_null() {
+            return std::ptr::null_mut();
+        }
+        let engine = &*handle;
+        let legal_actions = get_legal_actions(&engine.state, &engine.data);
+        let snapshot = UiStateSnapshot {
+            state: &engine.state,
+            legal_actions,
+        };
+        match serde_json::to_string(&snapshot) {
+            Ok(json) => CString::new(json).map_or(std::ptr::null_mut(), CString::into_raw),
+            Err(_) => std::ptr::null_mut(),
+        }
+    }))
+    .unwrap_or(std::ptr::null_mut())
 }
 
 /// Parses a JSON-encoded `Action`, applies it to the engine, and returns the updated UI JSON snapshot.
@@ -70,20 +76,23 @@ pub unsafe extern "C" fn apply_action_json(
     handle: *mut EngineHandle,
     action_json: *const c_char,
 ) -> *mut c_char {
-    if handle.is_null() || action_json.is_null() {
-        return std::ptr::null_mut();
-    }
-    let engine = &mut *handle;
-    let Ok(json_str) = CStr::from_ptr(action_json).to_str() else {
-        return std::ptr::null_mut();
-    };
-    let Ok(action) = serde_json::from_str::<Action>(json_str) else {
-        return std::ptr::null_mut();
-    };
-    if apply_action(&mut engine.state, &engine.data, &action).is_err() {
-        return std::ptr::null_mut();
-    }
-    get_ui_state_json(handle)
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        if handle.is_null() || action_json.is_null() {
+            return std::ptr::null_mut();
+        }
+        let engine = &mut *handle;
+        let Ok(json_str) = CStr::from_ptr(action_json).to_str() else {
+            return std::ptr::null_mut();
+        };
+        let Ok(action) = serde_json::from_str::<Action>(json_str) else {
+            return std::ptr::null_mut();
+        };
+        if apply_action(&mut engine.state, &engine.data, &action).is_err() {
+            return std::ptr::null_mut();
+        }
+        get_ui_state_json(handle)
+    }))
+    .unwrap_or(std::ptr::null_mut())
 }
 
 /// Computes the AI's recommended move as a JSON-encoded `Action` string using
@@ -94,19 +103,24 @@ pub unsafe extern "C" fn compute_ai_move_json(
     handle: *const EngineHandle,
     difficulty_level: u32,
 ) -> *mut c_char {
-    if handle.is_null() {
-        return std::ptr::null_mut();
-    }
-    let engine = &*handle;
-    let difficulty = Difficulty::from_level(difficulty_level);
-    let faction = engine.state.active_player;
-    let Some(action) = choose_action_with_difficulty(&engine.state, faction, difficulty, &engine.data) else {
-        return std::ptr::null_mut();
-    };
-    match serde_json::to_string(&action) {
-        Ok(json) => CString::new(json).map_or(std::ptr::null_mut(), CString::into_raw),
-        Err(_) => std::ptr::null_mut(),
-    }
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        if handle.is_null() {
+            return std::ptr::null_mut();
+        }
+        let engine = &*handle;
+        let difficulty = Difficulty::from_level(difficulty_level);
+        let faction = engine.state.active_player;
+        let Some(action) =
+            choose_action_with_difficulty(&engine.state, faction, difficulty, &engine.data)
+        else {
+            return std::ptr::null_mut();
+        };
+        match serde_json::to_string(&action) {
+            Ok(json) => CString::new(json).map_or(std::ptr::null_mut(), CString::into_raw),
+            Err(_) => std::ptr::null_mut(),
+        }
+    }))
+    .unwrap_or(std::ptr::null_mut())
 }
 
 /// Computes the AI's recommended move as a JSON-encoded `Action` string using
@@ -117,18 +131,22 @@ pub unsafe extern "C" fn compute_ai_move_ms_json(
     handle: *const EngineHandle,
     time_budget_ms: u64,
 ) -> *mut c_char {
-    if handle.is_null() {
-        return std::ptr::null_mut();
-    }
-    let engine = &*handle;
-    let faction = engine.state.active_player;
-    let Some(action) = choose_best_action(&engine.state, faction, time_budget_ms, &engine.data) else {
-        return std::ptr::null_mut();
-    };
-    match serde_json::to_string(&action) {
-        Ok(json) => CString::new(json).map_or(std::ptr::null_mut(), CString::into_raw),
-        Err(_) => std::ptr::null_mut(),
-    }
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        if handle.is_null() {
+            return std::ptr::null_mut();
+        }
+        let engine = &*handle;
+        let faction = engine.state.active_player;
+        let Some(action) = choose_best_action(&engine.state, faction, time_budget_ms, &engine.data)
+        else {
+            return std::ptr::null_mut();
+        };
+        match serde_json::to_string(&action) {
+            Ok(json) => CString::new(json).map_or(std::ptr::null_mut(), CString::into_raw),
+            Err(_) => std::ptr::null_mut(),
+        }
+    }))
+    .unwrap_or(std::ptr::null_mut())
 }
 
 #[no_mangle]

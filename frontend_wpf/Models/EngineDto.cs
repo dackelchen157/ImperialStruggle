@@ -239,6 +239,10 @@ public sealed class ActionDto
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? MinistryIdx { get; set; }
 
+    [JsonPropertyName("slot_idx")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? SlotIdx { get; set; }
+
     [JsonPropertyName("tile_idx")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? TileIdx { get; set; }

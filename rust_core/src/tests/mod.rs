@@ -208,8 +208,9 @@ fn test_full_turn_and_war_resolution_flow() {
     assert_eq!(state.phase, Phase::MinistrySelection);
     assert_eq!(state.global_demand.len(), 3);
     assert_eq!(state.available_tiles.len(), 9);
-    assert_eq!(state.hand_cards(Faction::Britain).len(), 4);
-    assert_eq!(state.hand_cards(Faction::France).len(), 4);
+    // Peace Step 6b (2nd Printing): deal 3 Event cards (hand size 3)
+    assert_eq!(state.hand_cards(Faction::Britain).len(), 3);
+    assert_eq!(state.hand_cards(Faction::France).len(), 3);
 
     // 2. Select 2 Ministries per player (4 selections)
     for _ in 0..4 {
@@ -354,19 +355,20 @@ fn test_card_tracker_zero_hidden_leak_and_valid_determinization() {
     apply_action(&mut state, &data, &Action::SetupTurn).unwrap();
 
     let tracker_br = CardTracker::from_state(&state, Faction::Britain, &data);
-    assert_eq!(tracker_br.own_hand.len(), 4);
-    assert_eq!(tracker_br.opponent_hand_size, 4);
-    assert_eq!(tracker_br.draw_deck_size, 7);
-    assert_eq!(tracker_br.unseen_pool.len(), 11);
+    // Peace Step 6b (2nd Printing): 15 Succession cards -> 3 Britain + 3 France + 9 Draw Deck (12 unseen)
+    assert_eq!(tracker_br.own_hand.len(), 3);
+    assert_eq!(tracker_br.opponent_hand_size, 3);
+    assert_eq!(tracker_br.draw_deck_size, 9);
+    assert_eq!(tracker_br.unseen_pool.len(), 12);
 
     // Check exact deck + opponent hand probabilities sum to 1.0 for every unseen card
     let deck_probs = tracker_br.remaining_deck_probabilities();
     let opp_probs = tracker_br.opponent_hand_probabilities();
-    assert_eq!(deck_probs.len(), 11);
+    assert_eq!(deck_probs.len(), 12);
     for ((id1, pd), (id2, po)) in deck_probs.iter().zip(opp_probs.iter()) {
         assert_eq!(id1, id2);
-        assert!((pd - 7.0 / 11.0).abs() < 1e-9);
-        assert!((po - 4.0 / 11.0).abs() < 1e-9);
+        assert!((pd - 9.0 / 12.0).abs() < 1e-9);
+        assert!((po - 3.0 / 12.0).abs() < 1e-9);
         assert!((pd + po - 1.0).abs() < 1e-9);
     }
     // Own hand cards must have 0.0 probability of being drawn next
@@ -374,13 +376,14 @@ fn test_card_tracker_zero_hidden_leak_and_valid_determinization() {
         assert_eq!(tracker_br.next_draw_probability(c_idx), 0.0);
     }
 
-    // Zero-leak proof: swap France's 4 hidden hand cards with 4 cards from the draw deck
+    // Zero-leak proof: swap France's 3 hidden hand cards with 3 cards from the draw deck
     let mut swapped = state.clone();
     let fr_hand = swapped.hand_cards(Faction::France);
-    let deck_top4: Vec<usize> = swapped.draw_deck_order[0..4].to_vec();
-    for i in 0..4 {
+    let n_swap = fr_hand.len();
+    let deck_top: Vec<usize> = swapped.draw_deck_order[0..n_swap].to_vec();
+    for i in 0..n_swap {
         swapped.card_zones[fr_hand[i]] = CardZone::InDrawDeck;
-        swapped.card_zones[deck_top4[i]] = CardZone::InFranceHand;
+        swapped.card_zones[deck_top[i]] = CardZone::InFranceHand;
         swapped.draw_deck_order[i] = fr_hand[i];
     }
     assert_state_invariants(&swapped, &data);
@@ -991,4 +994,147 @@ fn test_ai_tournament_hard_vs_random_and_hard_vs_easy() {
         "Hard IS-MCTS should outperform Easy IS-MCTS (got {:.1}%)",
         easy_win_rate * 100.0
     );
+}
+
+#[test]
+fn test_2nd_printing_sequence_of_play_rules() {
+    let data = load_repo_data();
+
+    // --- 1. Peace Step 6b: Deal 3 Event cards and discard down to 3 ---
+    let mut state = GameState::new(&data, 2026);
+    apply_action(&mut state, &data, &Action::SetupTurn).unwrap();
+    assert_eq!(state.hand_cards(Faction::Britain).len(), 3, "Turn 1 Step 6b should deal 3 cards to Britain");
+    assert_eq!(state.hand_cards(Faction::France).len(), 3, "Turn 1 Step 6b should deal 3 cards to France");
+
+    // Pick 2 Ministries for France (specifically M-1 Fleury + M-4 Jacobite Uprisings so slot 1 won't auto-reveal during Scoring)
+    let fr_m0 = data.ministry_cards.iter().find(|c| c.id == "M-1").unwrap().idx;
+    let fr_m1 = data.ministry_cards.iter().find(|c| c.id == "M-4").unwrap().idx;
+    apply_action(&mut state, &data, &Action::SelectMinistry { ministry_idx: fr_m0 }).unwrap();
+    apply_action(&mut state, &data, &Action::SelectMinistry { ministry_idx: fr_m1 }).unwrap();
+
+    let br_m0 = match get_legal_actions(&state, &data)[0] {
+        Action::SelectMinistry { ministry_idx } => ministry_idx,
+        _ => panic!("Expected SelectMinistry"),
+    };
+    apply_action(&mut state, &data, &Action::SelectMinistry { ministry_idx: br_m0 }).unwrap();
+    let br_m1 = match get_legal_actions(&state, &data)[0] {
+        Action::SelectMinistry { ministry_idx } => ministry_idx,
+        _ => panic!("Expected SelectMinistry"),
+    };
+    apply_action(&mut state, &data, &Action::SelectMinistry { ministry_idx: br_m1 }).unwrap();
+
+    // Reveal France slot 0 and keep France slot 1 face-down; reveal BOTH of Britain's Ministries
+    state.tracks_mut(Faction::France).active_ministries[0].as_mut().unwrap().is_revealed = true;
+    state.tracks_mut(Faction::Britain).active_ministries[0].as_mut().unwrap().is_revealed = true;
+    state.tracks_mut(Faction::Britain).active_ministries[1].as_mut().unwrap().is_revealed = true;
+
+    // --- 2. Peace Step 10: Forfeit TP > 4 BEFORE Scoring (while keeping TP earned during Scoring) ---
+    state.tracks_mut(Faction::Britain).treaty_points = 7;
+    state.tracks_mut(Faction::France).treaty_points = 6;
+    // Neutralize markets so Global Demand awards 0 TP to verify exact cap at 4
+    for s in &mut state.spaces {
+        s.alignment = Alignment::Neutral;
+    }
+    state.phase = Phase::Scoring;
+    apply_action(&mut state, &data, &Action::ResolveScoring).unwrap();
+    assert_eq!(state.tracks(Faction::Britain).treaty_points, 4, "Step 10 must forfeit Britain TP > 4 before Scoring");
+    assert_eq!(state.tracks(Faction::France).treaty_points, 4, "Step 10 must forfeit France TP > 4 before Scoring");
+
+    // Advance past WSS War to Turn 2 TurnSetup
+    assert_eq!(state.phase, Phase::WarResolution);
+    apply_action(&mut state, &data, &Action::ResolveWar).unwrap();
+    assert_eq!(state.turn, 2);
+    assert_eq!(state.phase, Phase::TurnSetup);
+
+    // Carry 3 cards in hand into Turn 2 -> Step 6b deals 3 and discards down to 3 (3 excess into discard pile)
+    let discard_before = state
+        .card_zones
+        .iter()
+        .filter(|&&z| z == CardZone::InDiscardPile)
+        .count();
+    apply_action(&mut state, &data, &Action::SetupTurn).unwrap();
+    assert_eq!(state.hand_cards(Faction::Britain).len(), 3, "Turn 2 Step 6b must discard down to 3 for Britain");
+    assert_eq!(state.hand_cards(Faction::France).len(), 3, "Turn 2 Step 6b must discard down to 3 for France");
+    let discard_after = state
+        .card_zones
+        .iter()
+        .filter(|&&z| z == CardZone::InDiscardPile)
+        .count();
+    assert!(discard_after >= discard_before + 6, "Turn 2 Step 6b should move 6 excess cards (3 per player) to discard");
+    assert_state_invariants(&state, &data);
+
+    // --- 3. Peace Step 7b (Turn 2): Retained Ministries + optional exchange of face-down only ---
+    // Britain had BOTH Ministries revealed, so Britain's Step 7b auto-completed; only France (with face-down slot 1) acts!
+    assert_eq!(state.phase, Phase::MinistrySelection);
+    assert_eq!(state.active_player, Faction::France);
+    assert_eq!(state.tracks(Faction::France).active_ministries[0].unwrap().ministry_idx, fr_m0);
+    assert!(state.tracks(Faction::France).active_ministries[0].unwrap().is_revealed);
+    assert_eq!(state.tracks(Faction::France).active_ministries[1].unwrap().ministry_idx, fr_m1);
+    assert!(!state.tracks(Faction::France).active_ministries[1].unwrap().is_revealed);
+
+    let legal_7b = get_legal_actions(&state, &data);
+    assert!(legal_7b.contains(&Action::FinishMinistryPhase), "Step 7b must allow keeping face-down Ministries");
+    assert!(
+        !legal_7b.iter().any(|a| matches!(a, Action::ExchangeMinistry { slot_idx: 0, .. })),
+        "Revealed Ministry slot 0 must NOT be exchangeable in Step 7b"
+    );
+    let swap_act = legal_7b
+        .iter()
+        .find(|a| matches!(a, Action::ExchangeMinistry { slot_idx: 1, .. }))
+        .expect("Face-down Ministry slot 1 must be exchangeable in Step 7b")
+        .clone();
+    apply_action(&mut state, &data, &swap_act).unwrap();
+    // After exchanging its only face-down slot, France completes Step 7b and Turn 2 enters AR 1 directly!
+    assert_eq!(state.phase, Phase::ActionRoundSelectTile);
+    assert_eq!(state.action_round, 1);
+
+    // --- 4. Peace Step 13: Instant victory on sweeping all 4 Regional Awards + all 3 Global Demand ---
+    let mut sweep = GameState::new(&data, 777);
+    apply_action(&mut sweep, &data, &Action::SetupTurn).unwrap();
+    sweep.vp = 15; // Midpoint VP — not near 30 — to verify sweep victory independent of VP=30!
+    // Give Britain 1 flag in each of the 4 regions + 1 market of each active Global Demand commodity (and 0 for France)
+    for s in &mut sweep.spaces {
+        s.alignment = Alignment::Neutral;
+    }
+    for region in crate::data::Region::MAP_REGIONS {
+        if let Some(&idx) = data.map_space_indices.iter().find(|&&i| {
+            data.spaces[i].region == region
+                && matches!(
+                    data.spaces[i].category,
+                    crate::data::SpaceCategory::Political | crate::data::SpaceCategory::Market
+                )
+        }) {
+            sweep.spaces[idx].alignment = Alignment::Britain;
+        }
+    }
+    for comm in sweep.global_demand.clone() {
+        if let Some(&idx) = data.map_space_indices.iter().find(|&&i| {
+            data.spaces[i].category == crate::data::SpaceCategory::Market
+                && data.spaces[i].commodity == Some(comm)
+        }) {
+            sweep.spaces[idx].alignment = Alignment::Britain;
+        }
+    }
+    sweep.phase = Phase::Scoring;
+    apply_action(&mut sweep, &data, &Action::ResolveScoring).unwrap();
+    assert_eq!(sweep.phase, Phase::GameOver, "Peace Step 13 must trigger instant victory when sweeping 4 Awards + 3 Global Demand");
+    assert_eq!(sweep.winner, Some(Faction::Britain));
+
+    // --- 5. War Step 2: Instant victory check on VP threshold after War Resolution ---
+    let mut war_win = GameState::new(&data, 888);
+    war_win.vp = 29;
+    war_win.pending_war = Some(WarCode::Wss);
+    war_win.phase = Phase::WarResolution;
+    // Give Britain overwhelming theater control in WSS so Britain gains >= 2 VP -> hits 30
+    for tag in WarCode::Wss.theater_tags() {
+        if let Some(sp_list) = data.spaces_by_war_theater.get(&tag) {
+            for &idx in sp_list {
+                war_win.spaces[idx].alignment = Alignment::Britain;
+            }
+        }
+    }
+    apply_action(&mut war_win, &data, &Action::ResolveWar).unwrap();
+    assert_eq!(war_win.phase, Phase::GameOver, "War Step 2 must trigger instant victory at 30 VP");
+    assert_eq!(war_win.winner, Some(Faction::Britain));
+    assert_eq!(war_win.vp, 30);
 }

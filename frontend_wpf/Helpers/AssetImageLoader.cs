@@ -55,8 +55,10 @@ public static class AssetImageLoader
     }
 
     /// <summary>
-    /// Returns a cached, frozen <see cref="FormatConvertedBitmap"/> (<see cref="PixelFormats.Gray8"/>)
-    /// grayscale version of the requested artwork (used for exhausted Advantage tiles).
+    /// Returns a cached, frozen, standalone grayscale <see cref="BitmapSource"/> (<see cref="PixelFormats.Bgra32"/>)
+    /// converted safely in managed memory (used for exhausted Advantage tiles).
+    /// Copies pixels out of the source decoder rather than retaining a live WIC <see cref="FormatConvertedBitmap"/>
+    /// COM pipeline, preventing cross-thread WIC memory corruption while preserving alpha transparency.
     /// </summary>
     public static BitmapSource? TryLoadGrayscale(string? relativeAssetPath)
     {
@@ -72,9 +74,44 @@ public static class AssetImageLoader
 
             try
             {
-                var gray = new FormatConvertedBitmap(colorBmp, PixelFormats.Gray8, null, 0.0);
-                gray.Freeze();
-                return gray;
+                BitmapSource bgraSource = colorBmp.Format == PixelFormats.Bgra32
+                    ? colorBmp
+                    : new FormatConvertedBitmap(colorBmp, PixelFormats.Bgra32, null, 0.0);
+
+                int width = bgraSource.PixelWidth;
+                int height = bgraSource.PixelHeight;
+                if (width <= 0 || height <= 0)
+                    return colorBmp;
+
+                int stride = width * 4;
+                byte[] pixels = new byte[stride * height];
+                bgraSource.CopyPixels(pixels, stride, 0);
+
+                // In-place ITU-R BT.601 luminance conversion on Bgra32 (preserves alpha in pixels[i + 3])
+                for (int i = 0; i < pixels.Length; i += 4)
+                {
+                    byte b = pixels[i];
+                    byte g = pixels[i + 1];
+                    byte r = pixels[i + 2];
+                    byte lum = (byte)((r * 77 + g * 150 + b * 29) >> 8);
+                    pixels[i] = lum;
+                    pixels[i + 1] = lum;
+                    pixels[i + 2] = lum;
+                }
+
+                double dpiX = colorBmp.DpiX > 0 ? colorBmp.DpiX : 96.0;
+                double dpiY = colorBmp.DpiY > 0 ? colorBmp.DpiY : 96.0;
+                var grayBmp = BitmapSource.Create(
+                    width,
+                    height,
+                    dpiX,
+                    dpiY,
+                    PixelFormats.Bgra32,
+                    null,
+                    pixels,
+                    stride);
+                grayBmp.Freeze();
+                return grayBmp;
             }
             catch
             {

@@ -71,6 +71,8 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     private bool _isHandDrawerOpen = true;
     private bool _isHandPoppedOut;
     private int _requiredMinistrySelections = 2;
+    private bool _isMinistryExchangeStep;
+    private readonly List<(int SlotIdx, int CurrentMinistryIdx)> _exchangeableMinistrySlots = new();
     private BitmapImage? _boardMapImage;
     private BitmapImage? _cardBackImage;
     private BitmapImage? _lastPlayedEventImage;
@@ -613,8 +615,10 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
     public int SelectedModalMinistryCount => SelectableMinistries.Count(c => c.IsSelectedInModal);
     public string MinistrySelectionCounterText => $"{SelectedModalMinistryCount} of {RequiredMinistrySelections} Selected";
-    public string MinistrySelectionSubtitle => $"Turn {Turn} • {Era} Era — Choose {RequiredMinistrySelections} Ministry Card(s) for {SelectedHumanFaction}";
-    public bool CanConfirmMinistrySelection => IsMinistrySelectionPhase && RequiredMinistrySelections > 0 && SelectedModalMinistryCount == RequiredMinistrySelections;
+    public string MinistrySelectionSubtitle => _isMinistryExchangeStep
+        ? $"Turn {Turn} • {Era} Era (Step 7b) — Keep or Exchange {RequiredMinistrySelections} Face-Down Ministry Card(s) for {SelectedHumanFaction}"
+        : $"Turn {Turn} • {Era} Era — Choose {RequiredMinistrySelections} Ministry Card(s) for {SelectedHumanFaction}";
+    public bool CanConfirmMinistrySelection => IsMinistrySelectionPhase && (_isMinistryExchangeStep ? SelectedModalMinistryCount == RequiredMinistrySelections : (RequiredMinistrySelections > 0 && SelectedModalMinistryCount == RequiredMinistrySelections));
 
     public int DipAp { get => _dipAp; private set => SetProperty(ref _dipAp, value); }
     public int MilAp { get => _milAp; private set => SetProperty(ref _milAp, value); }
@@ -1249,6 +1253,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                 vm.Alignment = ast.Owner ?? "Neutral";
                 vm.IsExhausted = ast.IsExhausted;
                 vm.IsAdvantageFaceUp = ast.IsFaceUp;
+                vm.IsAdvantageAcquiredThisTurn = ast.AcquiredThisTurn;
                 // Once earned onto a player's 2x6 mat (is_face_up == true), remove the tile from its board pentagon.
                 // If unowned on its board pentagon while still exhausted (lost mid-turn), render it in grayscale until Reset Phase.
                 if (ast.IsFaceUp)
@@ -1388,11 +1393,46 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         int humanChosenCount = humanFacIdx < st.Factions.Count
             ? st.Factions[humanFacIdx].ActiveMinistries.Count(s => s is not null)
             : 0;
-        RequiredMinistrySelections = Math.Max(0, 2 - humanChosenCount);
 
+        bool hasFinishMinistry = isHumanTurn && snap.LegalActions.Any(a => a.Type == "FinishMinistryPhase");
+        _isMinistryExchangeStep = hasFinishMinistry;
+        _exchangeableMinistrySlots.Clear();
         SelectableMinistries.Clear();
-        foreach (int mIdx in legalMinistryIds.OrderBy(x => x))
-            SelectableMinistries.Add(CreateMinistryCardVm(mIdx, selectable: true, isRevealed: false, isOpponent: false));
+
+        if (hasFinishMinistry && humanFacIdx < st.Factions.Count)
+        {
+            var humanSlots = st.Factions[humanFacIdx].ActiveMinistries;
+            var exchangeCandidateIds = new HashSet<int>();
+            foreach (var act in snap.LegalActions)
+            {
+                if (act.Type == "ExchangeMinistry" && act.MinistryIdx is int emIdx)
+                    exchangeCandidateIds.Add(emIdx);
+            }
+            for (int sIdx = 0; sIdx < humanSlots.Count && sIdx < 2; sIdx++)
+            {
+                var slot = humanSlots[sIdx];
+                if (slot is not null && !slot.IsRevealed &&
+                    snap.LegalActions.Any(a => a.Type == "ExchangeMinistry" && a.SlotIdx == sIdx))
+                {
+                    _exchangeableMinistrySlots.Add((sIdx, slot.MinistryIdx));
+                    var curVm = CreateMinistryCardVm(slot.MinistryIdx, selectable: true, isRevealed: false, isOpponent: false);
+                    curVm.IsSelectedInModal = true;
+                    SelectableMinistries.Add(curVm);
+                }
+            }
+            foreach (int mIdx in exchangeCandidateIds.OrderBy(x => x))
+            {
+                if (!SelectableMinistries.Any(c => c.Index == mIdx))
+                    SelectableMinistries.Add(CreateMinistryCardVm(mIdx, selectable: true, isRevealed: false, isOpponent: false));
+            }
+            RequiredMinistrySelections = _exchangeableMinistrySlots.Count;
+        }
+        else
+        {
+            RequiredMinistrySelections = Math.Max(0, 2 - humanChosenCount);
+            foreach (int mIdx in legalMinistryIds.OrderBy(x => x))
+                SelectableMinistries.Add(CreateMinistryCardVm(mIdx, selectable: true, isRevealed: false, isOpponent: false));
+        }
 
         RaiseMinistrySelectionState();
         RaiseCommandStates();
@@ -1830,15 +1870,50 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         try
         {
             string? lastJson = null;
-            foreach (int mIdx in chosen)
+            if (_isMinistryExchangeStep)
             {
-                var act = new ActionDto { Type = "SelectMinistry", MinistryIdx = mIdx };
-                string actionJson = JsonSerializer.Serialize(act, JsonOpts);
-                lastJson = _bridge.ApplyActionJson(actionJson);
-                AddLog($"{SelectedHumanFaction}: {DescribeAction(act)}");
+                var chosenSet = new HashSet<int>(chosen);
+                var replacements = chosen
+                    .Where(idx => !_exchangeableMinistrySlots.Any(s => s.CurrentMinistryIdx == idx))
+                    .ToList();
+                int repCursor = 0;
+                foreach (var (slotIdx, curIdx) in _exchangeableMinistrySlots)
+                {
+                    if (!chosenSet.Contains(curIdx) && repCursor < replacements.Count)
+                    {
+                        var swapAct = new ActionDto
+                        {
+                            Type = "ExchangeMinistry",
+                            SlotIdx = slotIdx,
+                            MinistryIdx = replacements[repCursor++]
+                        };
+                        lastJson = _bridge.ApplyActionJson(JsonSerializer.Serialize(swapAct, JsonOpts));
+                        AddLog($"{SelectedHumanFaction}: {DescribeAction(swapAct)}");
+                    }
+                }
+                // Check if player still needs FinishMinistryPhase (e.g., kept 1+ face-down Ministries)
+                if (lastJson is not null)
+                    ApplySnapshot(lastJson);
+                if (IsMinistrySelectionPhase && _snapshot.LegalActions.Any(a => a.Type == "FinishMinistryPhase"))
+                {
+                    var finishAct = new ActionDto { Type = "FinishMinistryPhase" };
+                    lastJson = _bridge.ApplyActionJson(JsonSerializer.Serialize(finishAct, JsonOpts));
+                    AddLog($"{SelectedHumanFaction}: {DescribeAction(finishAct)}");
+                    ApplySnapshot(lastJson);
+                }
             }
-            if (lastJson is not null)
-                ApplySnapshot(lastJson);
+            else
+            {
+                foreach (int mIdx in chosen)
+                {
+                    var act = new ActionDto { Type = "SelectMinistry", MinistryIdx = mIdx };
+                    string actionJson = JsonSerializer.Serialize(act, JsonOpts);
+                    lastJson = _bridge.ApplyActionJson(actionJson);
+                    AddLog($"{SelectedHumanFaction}: {DescribeAction(act)}");
+                }
+                if (lastJson is not null)
+                    ApplySnapshot(lastJson);
+            }
             await AdvanceEngineAndAiTurnsAsync();
         }
         catch (Exception ex)
@@ -1917,6 +1992,10 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         {
             "SelectMinistry" when act.MinistryIdx is int mi && mi < _catalog.Cards.MinistryCards.Count
                 => $"Selected Ministry [{_catalog.Cards.MinistryCards[mi].Title}]",
+            "ExchangeMinistry" when act.MinistryIdx is int mi && mi < _catalog.Cards.MinistryCards.Count
+                => $"Exchanged Face-Down Ministry -> [{_catalog.Cards.MinistryCards[mi].Title}]",
+            "FinishMinistryPhase"
+                => "Kept Face-Down Ministries (Step 7b)",
             "DraftInvestmentTile" when act.TileIdx is int ti && ti < _catalog.Tiles.InvestmentTiles.Count
                 => $"Drafted Tile [{_catalog.Tiles.InvestmentTiles[ti].Name}]",
             "PlayEventCard" when act.CardIdx is int ci && ci < _catalog.Cards.EventCards.Count

@@ -12,10 +12,15 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type")]
 pub enum Action {
-    /// Executes start-of-turn setup (era deck, Global Demand, hand deal, 7 Investment Tiles).
+    /// Executes start-of-turn setup (era deck, Global Demand, Peace Step 6b deal 3/discard to 3, 9 Investment Tiles).
     SetupTurn,
-    /// Selects one Ministry card for the active player during Ministry Selection.
+    /// Selects one Ministry card for the active player during Step 7a (Turns 1, 3, 5).
     SelectMinistry { ministry_idx: usize },
+    /// Peace Step 7b (Turns 2, 4, 6): Replaces a face-down Ministry card in `slot_idx` (0 or 1)
+    /// with an eligible unused Era Ministry card (placed face-down).
+    ExchangeMinistry { slot_idx: usize, ministry_idx: usize },
+    /// Peace Step 7b (Turns 2, 4, 6): Finishes optional face-down Ministry exchange (keeping remaining face-down cards).
+    FinishMinistryPhase,
     /// Drafts one face-up Investment Tile to begin an Action Round.
     DraftInvestmentTile { tile_idx: usize },
     /// Plays an Event Card from hand (optionally paying 1 TP when using a tile match).
@@ -175,36 +180,60 @@ pub fn get_legal_actions(state: &GameState, data: &GameData) -> Vec<Action> {
         Phase::MinistrySelection => {
             let p = state.active_player;
             let chosen = state.tracks(p).active_ministries;
-            for m in &data.ministry_cards {
-                if m.faction != p {
-                    continue;
-                }
-                if state.removed_ministries[m.idx] {
-                    continue;
-                }
-                if !m.available_eras.contains(&state.era) {
-                    continue;
-                }
-                if chosen.iter().flatten().any(|slot| slot.ministry_idx == m.idx) {
-                    continue;
-                }
-                // Respect previous-turn exhaustion if other fresh options exist
-                actions.push(Action::SelectMinistry { ministry_idx: m.idx });
-            }
-            // Filter out exhausted previous-turn ministries only if >= 2 fresh ones exist
-            let fresh: Vec<Action> = actions
-                .iter()
-                .filter(|a| match a {
-                    Action::SelectMinistry { ministry_idx } => {
-                        !state.ministries_exhausted_prev_turn[*ministry_idx]
+            let has_empty_slot = chosen[0].is_none() || chosen[1].is_none();
+
+            if has_empty_slot {
+                // Step 7a (Turns 1, 3, 5): select 2 Era-eligible Ministry cards placed face-down
+                for m in &data.ministry_cards {
+                    if m.faction != p
+                        || state.removed_ministries[m.idx]
+                        || !m.available_eras.contains(&state.era)
+                        || chosen.iter().flatten().any(|slot| slot.ministry_idx == m.idx)
+                    {
+                        continue;
                     }
-                    _ => true,
-                })
-                .cloned()
-                .collect();
-            if !fresh.is_empty() {
-                return fresh;
+                    actions.push(Action::SelectMinistry { ministry_idx: m.idx });
+                }
+                let fresh: Vec<Action> = actions
+                    .iter()
+                    .filter(|a| match a {
+                        Action::SelectMinistry { ministry_idx } => {
+                            !state.ministries_exhausted_prev_turn[*ministry_idx]
+                        }
+                        _ => true,
+                    })
+                    .cloned()
+                    .collect();
+                if !fresh.is_empty() {
+                    return fresh;
+                }
+                return actions;
             }
+
+            // Step 7b (Turns 2, 4, 6): both slots populated — player may optionally exchange any
+            // still face-down (`!is_revealed`) Ministry card (at most once per slot) or finish.
+            for slot_idx in 0..2 {
+                let Some(slot) = chosen[slot_idx] else {
+                    continue;
+                };
+                if slot.is_revealed || state.ministry_slot_exchanged[p.idx()][slot_idx] {
+                    continue;
+                }
+                for m in &data.ministry_cards {
+                    if m.faction != p
+                        || state.removed_ministries[m.idx]
+                        || !m.available_eras.contains(&state.era)
+                        || chosen.iter().flatten().any(|s| s.ministry_idx == m.idx)
+                    {
+                        continue;
+                    }
+                    actions.push(Action::ExchangeMinistry {
+                        slot_idx,
+                        ministry_idx: m.idx,
+                    });
+                }
+            }
+            actions.push(Action::FinishMinistryPhase);
             return actions;
         }
         Phase::ActionRoundSelectTile => {
@@ -462,16 +491,87 @@ pub fn apply_action(
                 state.reveal_ministry(p, "M-20", data);
             }
 
-            // Advance selection: Initiative picks 2, then opponent picks 2, then start AR 1
-            let br_done = state.tracks(Faction::Britain).active_ministries[1].is_some();
-            let fr_done = state.tracks(Faction::France).active_ministries[1].is_some();
-            if br_done && fr_done {
-                state.phase = Phase::ActionRoundSelectTile;
-                state.action_round = 1;
-                state.active_player = state.initiative;
-            } else if state.tracks(p).active_ministries[1].is_some() {
-                state.active_player = p.opponent();
+            // Advance selection: once active player fills both slots, mark done and hand off
+            if state.tracks(p).active_ministries[1].is_some() {
+                state.ministry_phase_done[p.idx()] = true;
+                advance_after_ministry_step(state);
             }
+        }
+        Action::ExchangeMinistry {
+            slot_idx,
+            ministry_idx,
+        } => {
+            if state.phase != Phase::MinistrySelection {
+                return Err("ExchangeMinistry is only valid during MinistrySelection phase.".into());
+            }
+            let p = state.active_player;
+            if *slot_idx >= 2 {
+                return Err("Invalid Ministry slot_idx (must be 0 or 1).".into());
+            }
+            if state.ministry_slot_exchanged[p.idx()][*slot_idx] {
+                return Err("That face-down Ministry slot was already exchanged this turn.".into());
+            }
+            let existing = state.tracks(p).active_ministries[*slot_idx]
+                .ok_or("Ministry slot is empty; use SelectMinistry instead.")?;
+            if existing.is_revealed {
+                return Err("Cannot exchange a revealed (face-up) Ministry card during Step 7b.".into());
+            }
+            let mdef = data
+                .ministry_cards
+                .get(*ministry_idx)
+                .ok_or("Invalid ministry_idx")?;
+            if mdef.faction != p || state.removed_ministries[*ministry_idx] {
+                return Err("Replacement Ministry card is not available to active faction.".into());
+            }
+            if !mdef.available_eras.contains(&state.era) {
+                return Err("Replacement Ministry card is not available in the current Era.".into());
+            }
+            if state
+                .tracks(p)
+                .active_ministries
+                .iter()
+                .flatten()
+                .any(|s| s.ministry_idx == *ministry_idx)
+            {
+                return Err("Replacement Ministry card is already in play.".into());
+            }
+
+            state.tracks_mut(p).active_ministries[*slot_idx] = Some(ActiveMinistrySlot {
+                ministry_idx: *ministry_idx,
+                is_revealed: false,
+            });
+            state.ministry_slot_exchanged[p.idx()][*slot_idx] = true;
+
+            if mdef.id == "M-20" {
+                if let Some(jac) = data.ministry_cards.iter().find(|c| c.id == "M-4") {
+                    state.removed_ministries[jac.idx] = true;
+                }
+                state.reveal_ministry(p, "M-20", data);
+            }
+
+            // If no more exchangeable face-down slots remain for this player, auto-complete their Step 7b
+            let has_more_exchangeable = (0..2).any(|i| {
+                !state.ministry_slot_exchanged[p.idx()][i]
+                    && state.tracks(p).active_ministries[i]
+                        .map_or(false, |s| !s.is_revealed)
+            });
+            if !has_more_exchangeable {
+                state.ministry_phase_done[p.idx()] = true;
+                advance_after_ministry_step(state);
+            }
+        }
+        Action::FinishMinistryPhase => {
+            if state.phase != Phase::MinistrySelection {
+                return Err("FinishMinistryPhase is only valid during MinistrySelection phase.".into());
+            }
+            let p = state.active_player;
+            if state.tracks(p).active_ministries[0].is_none()
+                || state.tracks(p).active_ministries[1].is_none()
+            {
+                return Err("Must select 2 Ministry cards before finishing Ministry phase.".into());
+            }
+            state.ministry_phase_done[p.idx()] = true;
+            advance_after_ministry_step(state);
         }
         Action::DraftInvestmentTile { tile_idx } => {
             if state.phase != Phase::ActionRoundSelectTile {
@@ -932,12 +1032,10 @@ fn apply_turn_setup(state: &mut GameState, data: &GameData) {
     state.discarded_tiles.clear();
     state.selected_tile = None;
 
-    // Deal Event Cards up to hand limit of 4 per player
+    // Peace Step 6b (2nd Printing 4.1.6): Deal 3 Event Cards to each player, then discard down to 3.
     for faction in [Faction::Britain, Faction::France] {
-        let cur = state.hand_cards(faction).len();
-        if cur < 4 {
-            draw_event_cards(state, faction, 4 - cur);
-        }
+        draw_event_cards(state, faction, 3);
+        trim_hand_to_limit(state, faction, 3, data);
     }
 
     // Determine Initiative: Turn 1 France; subsequent turns player further behind in VP
@@ -951,19 +1049,111 @@ fn apply_turn_setup(state: &mut GameState, data: &GameData) {
         };
     }
 
-    // Reset active Ministry slots for selection
-    for f in [Faction::Britain, Faction::France] {
-        let t = state.tracks_mut(f);
-        t.active_ministries = [None, None];
-        t.ministry_used_this_turn = [false, false];
-    }
+    // Peace Step 7 (2nd Printing 4.1.7):
+    // - Step 7a (Turns 1, 3, 5 — first Peace Turn of an Era): Clear prior Era Ministries and select 2 face-down.
+    // - Step 7b (Turns 2, 4, 6 — second Peace Turn of an Era): Retain active Ministries; face-up cards stay locked,
+    //   and players may optionally exchange any still face-down (`is_revealed == false`) Ministry card.
+    state.ministry_phase_done = [false, false];
+    state.ministry_slot_exchanged = [[false, false], [false, false]];
 
-    state.active_player = state.initiative;
-    state.phase = Phase::MinistrySelection;
+    let is_first_turn_of_era = state.turn % 2 == 1;
+    if is_first_turn_of_era {
+        for f in [Faction::Britain, Faction::France] {
+            let t = state.tracks_mut(f);
+            t.active_ministries = [None, None];
+            t.ministry_used_this_turn = [false, false];
+        }
+        state.active_player = state.initiative;
+        state.phase = Phase::MinistrySelection;
+    } else {
+        for f in [Faction::Britain, Faction::France] {
+            let t = state.tracks_mut(f);
+            t.ministry_used_this_turn = [false, false];
+            let has_face_down_or_empty = t
+                .active_ministries
+                .iter()
+                .any(|slot| slot.map_or(true, |s| !s.is_revealed));
+            if !has_face_down_or_empty {
+                state.ministry_phase_done[f.idx()] = true;
+            }
+        }
+        state.phase = Phase::MinistrySelection;
+        advance_after_ministry_step(state);
+    }
+}
+
+fn advance_after_ministry_step(state: &mut GameState) {
+    let init = state.initiative;
+    let opp = init.opponent();
+    if !state.ministry_phase_done[init.idx()] {
+        state.active_player = init;
+        state.phase = Phase::MinistrySelection;
+    } else if !state.ministry_phase_done[opp.idx()] {
+        state.active_player = opp;
+        state.phase = Phase::MinistrySelection;
+    } else {
+        state.phase = Phase::ActionRoundSelectTile;
+        state.action_round = 1;
+        state.active_player = state.initiative;
+    }
+}
+
+/// Peace Step 6b helper: if `faction` holds more than `max_hand` Event cards after drawing 3,
+/// discard excess cards to `CardZone::InDiscardPile` (preferring to keep current-era and
+/// faction-aligned cards).
+fn trim_hand_to_limit(state: &mut GameState, faction: Faction, max_hand: usize, data: &GameData) {
+    let mut hand = state.hand_cards(faction);
+    if hand.len() <= max_hand {
+        return;
+    }
+    // Sort weakest discard candidates first: older Era cards, then cards without a dedicated effect for `faction`
+    hand.sort_by_key(|&c_idx| {
+        let c = &data.event_cards[c_idx];
+        let era_rank: u8 = if c.era < state.era { 0 } else { 1 };
+        let has_own_eff: u8 = match faction {
+            Faction::Britain => u8::from(c.britain_effect.is_some()),
+            Faction::France => u8::from(c.france_effect.is_some()),
+        };
+        (era_rank, has_own_eff, c_idx)
+    });
+    let to_discard = hand.len() - max_hand;
+    for &c_idx in hand.iter().take(to_discard) {
+        state.card_zones[c_idx] = CardZone::InDiscardPile;
+    }
+}
+
+/// Checks Peace Step 13 / War Step 2 sudden-death VP victory thresholds (0 = France, 30 = Britain).
+/// Returns `true` if the game ended immediately.
+fn check_vp_instant_victory(state: &mut GameState) -> bool {
+    if state.phase == Phase::GameOver {
+        return true;
+    }
+    if state.vp == 0 {
+        state.phase = Phase::GameOver;
+        state.winner = Some(Faction::France);
+        return true;
+    }
+    if state.vp >= 30 {
+        state.phase = Phase::GameOver;
+        state.winner = Some(Faction::Britain);
+        return true;
+    }
+    false
 }
 
 fn apply_end_of_turn_scoring(state: &mut GameState, data: &GameData) {
-    // 1. Score all 4 Region Awards
+    // Peace Step 10 (2nd Printing 4.1.10): Reduce Treaty Points —
+    // Each player forfeits all Treaty Points in excess of 4 BEFORE Scoring.
+    for f in [Faction::Britain, Faction::France] {
+        let t = state.tracks_mut(f);
+        if t.treaty_points > 4 {
+            t.treaty_points = 4;
+        }
+    }
+
+    // Peace Step 12 — 1. Score all 4 Region Awards
+    let mut br_awards_won: u8 = 0;
+    let mut fr_awards_won: u8 = 0;
     for region in Region::MAP_REGIONS {
         let br = count_region_flags(state, region, Faction::Britain, data);
         let fr = count_region_flags(state, region, Faction::France, data);
@@ -973,12 +1163,14 @@ fn apply_end_of_turn_scoring(state: &mut GameState, data: &GameData) {
             _ => 0,
         };
         if br > fr {
+            br_awards_won += 1;
             if region == Region::Europe && state.has_active_ministry(Faction::Britain, "M-18", data) {
                 base_vp += 1;
                 state.reveal_ministry(Faction::Britain, "M-18", data);
             }
             state.score_vp_for(Faction::Britain, base_vp);
         } else if fr > br {
+            fr_awards_won += 1;
             if region == Region::Europe {
                 if state.has_active_ministry(Faction::France, "M-3", data) {
                     base_vp += 1;
@@ -1000,16 +1192,21 @@ fn apply_end_of_turn_scoring(state: &mut GameState, data: &GameData) {
         }
     }
 
-    // 2. Score all 3 Global Demand commodities
+    // Peace Step 12 — 2. Score all 3 Global Demand commodities
+    let mut br_gd_won: u8 = 0;
+    let mut fr_gd_won: u8 = 0;
     let demands = state.global_demand.clone();
+    let total_gd = demands.len() as u8;
     for comm in demands {
         let (br, fr) = count_commodity_markets(state, comm, data);
         let (vp_val, tp_val, debt_red) = comm.demand_reward(state.era);
         if br > fr {
+            br_gd_won += 1;
             state.score_vp_for(Faction::Britain, vp_val);
             state.tracks_mut(Faction::Britain).treaty_points += tp_val;
             state.reduce_debt(Faction::Britain, debt_red);
         } else if fr > br {
+            fr_gd_won += 1;
             state.score_vp_for(Faction::France, vp_val);
             state.tracks_mut(Faction::France).treaty_points += tp_val;
             state.reduce_debt(Faction::France, debt_red);
@@ -1025,7 +1222,7 @@ fn apply_end_of_turn_scoring(state: &mut GameState, data: &GameData) {
         }
     }
 
-    // 3. Ministry end-of-turn scoring passives
+    // Peace Step 12 — 3. Ministry end-of-turn scoring passives
     // M-2 John Law: France reduces Debt by 1 (or 2 if controlling Scotland)
     if state.has_active_ministry(Faction::France, "M-2", data) {
         let scot = crate::effects::count_country_flags(state, "Scotland", Faction::France, data);
@@ -1052,7 +1249,23 @@ fn apply_end_of_turn_scoring(state: &mut GameState, data: &GameData) {
         }
     }
 
-    // 4. Housekeeping / Reset Phase: refresh all Advantages (clear exhausted & acquired_this_turn)
+    // Peace Step 13 (2nd Printing 4.1.13): Victory Check Phase —
+    // Instant victory on VP threshold (0/30) OR sweeping all 4 Regional Awards AND all 3 Global Demand.
+    if check_vp_instant_victory(state) {
+        return;
+    }
+    if total_gd == 3 && br_awards_won == 4 && br_gd_won == 3 {
+        state.phase = Phase::GameOver;
+        state.winner = Some(Faction::Britain);
+        return;
+    }
+    if total_gd == 3 && fr_awards_won == 4 && fr_gd_won == 3 {
+        state.phase = Phase::GameOver;
+        state.winner = Some(Faction::France);
+        return;
+    }
+
+    // Peace Step 14 (Reset Phase): refresh all Advantages (clear exhausted & acquired_this_turn)
     for adv in &mut state.advantages {
         adv.is_exhausted = false;
         adv.acquired_this_turn = false;
@@ -1064,7 +1277,7 @@ fn apply_end_of_turn_scoring(state: &mut GameState, data: &GameData) {
         }
     }
 
-    // 5. Transition to War Turn if scheduled, otherwise next Peace Turn or Game Over
+    // Transition to War Turn if scheduled, otherwise next Peace Turn or Final Victory Check
     if let Some(war) = WarCode::after_turn(state.turn) {
         state.pending_war = Some(war);
         state.phase = Phase::WarResolution;
@@ -1197,13 +1410,20 @@ fn apply_war_resolution(state: &mut GameState, data: &GameData) {
             total_vp_swing -= 2;
         }
 
-        if state.phase == Phase::GameOver {
+        if check_vp_instant_victory(state) {
             state.last_war_vp_swing = total_vp_swing;
             return;
         }
     }
 
     state.last_war_vp_swing = total_vp_swing;
+
+    // War Step 2 (2nd Printing 4.2.2): Victory Check Phase immediately after War Resolution
+    if check_vp_instant_victory(state) {
+        return;
+    }
+
+    // War Step 3-4: Cleanup & advance to next Peace Turn (or GameOver if Turn 6 completed)
     state.byng_marker_owner = None;
     state.tracks_mut(Faction::Britain).bonus_war_tiles_assigned = 0;
     state.tracks_mut(Faction::France).bonus_war_tiles_assigned = 0;

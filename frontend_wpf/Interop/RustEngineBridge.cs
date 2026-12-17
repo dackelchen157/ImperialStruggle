@@ -49,6 +49,7 @@ public sealed class RustEngineBridge : IDisposable
         {
             ThrowIfDisposed();
             IntPtr ptr = NativeMethods.get_ui_state_json(_handle);
+            GC.KeepAlive(this);
             return MarshalAndFree(ptr, nameof(GetUiStateJson));
         }
     }
@@ -65,6 +66,7 @@ public sealed class RustEngineBridge : IDisposable
         {
             ThrowIfDisposed();
             IntPtr ptr = NativeMethods.apply_action_json(_handle, actionJson);
+            GC.KeepAlive(this);
             return MarshalAndFree(ptr, $"{nameof(ApplyActionJson)}({actionJson})");
         }
     }
@@ -79,6 +81,7 @@ public sealed class RustEngineBridge : IDisposable
         {
             ThrowIfDisposed();
             IntPtr ptr = NativeMethods.compute_ai_move_json(_handle, difficultyLevel);
+            GC.KeepAlive(this);
             return MarshalAndFree(ptr, $"{nameof(ComputeAiMoveJson)}(difficulty={difficultyLevel})");
         }
     }
@@ -92,6 +95,7 @@ public sealed class RustEngineBridge : IDisposable
         {
             ThrowIfDisposed();
             IntPtr ptr = NativeMethods.compute_ai_move_ms_json(_handle, timeBudgetMs);
+            GC.KeepAlive(this);
             return MarshalAndFree(ptr, $"{nameof(ComputeAiMoveMsJson)}(ms={timeBudgetMs})");
         }
     }

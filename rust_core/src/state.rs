@@ -54,7 +54,7 @@ pub struct AdvantageState {
     pub owner: Option<Faction>,
     /// `false` while unowned on the board pentagon, `true` once earned onto a player mat.
     pub is_face_up: bool,
-    /// `true` on the turn earned so it cannot be activated until the next turn's Reset Phase.
+    /// `true` on the turn earned ("Cannot be used during the turn it was acquired").
     pub acquired_this_turn: bool,
     /// `true` once activated until Reset Phase (persists even if lost/returned to board mid-turn).
     pub is_exhausted: bool,
@@ -216,6 +216,14 @@ pub struct GameState {
     pub removed_ministries: Vec<bool>,
     /// Ministries already selected during the current Era (to track refresh/availability).
     pub ministries_exhausted_prev_turn: Vec<bool>,
+    /// Tracks whether each faction (`[Britain, France]`) has completed the current turn's
+    /// Ministry Phase (Step 7a selection on Turns 1/3/5 or Step 7b optional exchange on Turns 2/4/6).
+    #[serde(default)]
+    pub ministry_phase_done: [bool; 2],
+    /// Tracks whether each Ministry slot `[faction][slot]` has already been exchanged during
+    /// Step 7b (Turns 2/4/6) so a face-down slot can be swapped at most once per turn.
+    #[serde(default)]
+    pub ministry_slot_exchanged: [[bool; 2]; 2],
 
     /// Pending War to resolve if `phase == Phase::WarResolution`.
     pub pending_war: Option<WarCode>,
@@ -309,6 +317,8 @@ impl GameState {
             draw_deck_order,
             removed_ministries: vec![false; data.ministry_cards.len()],
             ministries_exhausted_prev_turn: vec![false; data.ministry_cards.len()],
+            ministry_phase_done: [false, false],
+            ministry_slot_exchanged: [[false, false], [false, false]],
             pending_war: None,
             last_war_vp_swing: 0,
             rng,

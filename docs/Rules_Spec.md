@@ -1,93 +1,95 @@
-# Imperial Struggle — Rules & State Specification
+# Imperial Struggle — Rules & State Specification (2nd Printing)
 
-> **Purpose:** This document is the single source of truth for Antigravity when building and testing the headless Rust rules engine (`rust_core/`). Fill in or verify any `[VERIFY]` items directly against the official GMT *Imperial Struggle* rulebook.
+> **Purpose:** Single source of truth for the headless Rust rules engine (`rust_core/`) and WPF UI (`frontend_wpf/`), verified against the GMT *Imperial Struggle* **2nd Printing** rulebook & Sequence of Play.
 
 ---
 
 ## 1. Game Overview & Win Conditions
 * **Factions:** Britain (`Britain`) vs. France (`France`).
-* **Structure:** 6 Turns across 3 Eras:
-  * **Era 1 (Succession):** Turns 1 & 2, followed by the War of the Spanish Succession.
-  * **Era 2 (Empire):** Turns 3 & 4, followed by the War of the Austrian Succession / Seven Years' War `[VERIFY exact war sequence per turn]`.
-  * **Era 3 (Revolution):** Turns 5 & 6, followed by the American Revolutionary War.
-* **Victory Point (VP) Track:**
+* **Structure:** 6 Peace Turns across 3 Eras interspersed with 4 War Turns:
+  * **Era 1 (Succession):** Turn 1 → **War of the Spanish Succession (WSS)** → Turn 2.
+  * **Era 2 (Empire):** Turn 3 → **War of the Austrian Succession (WAS)** → Turn 4 → **Seven Years' War (7YW)**.
+  * **Era 3 (Revolution):** Turn 5 → **American War of Independence (AWI)** → Turn 6.
+* **Victory Point (VP) Track (`rust_core` polarity):**
   * Starts at **15 VP** (neutral midpoint).
   * **0 VP** = Immediate French Sudden Death Victory.
   * **30 VP** = Immediate British Sudden Death Victory.
-  * If neither reaches 0 or 30 by the end of Turn 6 (after final War & Scoring): **< 15 VP** = France wins; **> 15 VP** = Britain wins; **15 VP** = `[VERIFY tie-breaker rule]`.
+  * *(Note: On the physical GMT board track, 0 is Britain's end and 30 is France's end; `rust_core` encodes `0..=30` symmetrically with `30 = Britain` and `0 = France` so `+VP` always favors Britain.)*
+* **Instant-Victory Checks (2nd Printing):**
+  * **Peace Turn Step 13 (Victory Check Phase):**
+    1. If either player reached the sudden-death VP threshold (**0 VP** for France or **30 VP** for Britain), that player wins immediately.
+    2. **Peace Sweep Victory:** If one player won **all 4 Regional Awards AND all 3 Global Demand** commodities during Step 12 Scoring, that player wins an instant victory immediately.
+  * **War Turn Step 2 (Victory Check Phase):**
+    1. Immediately after Step 1 War Resolution resolves all theaters, check whether either player reached the sudden-death VP threshold (**0 VP** for France or **30 VP** for Britain) for an immediate victory before War cleanup / next turn setup.
+  * **End of Turn 6 (Final Scoring):** If neither player achieved an instant victory by the end of Turn 6, **> 15 VP** = Britain wins, **< 15 VP** = France wins; exact tie at **15 VP** goes to the faction with **lower Debt** (Britain wins an exact Debt tie).
 
 ---
 
 ## 2. Core Board Entities & Tracks
 * **Map Regions (4):** Europe, North America, Caribbean, India.
 * **Space Types:**
-  * **Political Spaces (Alliances / Capitals):** Flagged using **Diplomacy AP**; determine Region Prestige & Political Control.
-  * **Economic Spaces (Markets):** Flagged using **Economic AP**; connected to Global Demand commodities (Cotton, Fur, Spice, Sugar, Tobacco) and Naval/Trade boxes.
-  * **Naval Spaces & Squadrons:** Flagged/deployed using **Military AP**; control sea lanes and provide War theater bonuses.
-  * **Forts:** Built on designated fort spaces using **Military AP**; protect adjacent spaces and add War theater strength.
-* **Faction Tracks & Pools:**
-  * **Victory Points (VP):** `0..=30` (start `15`).
-  * **Treaty Points (TP):** Accumulated per faction; spent to play Event cards for their faction event or trigger special actions.
-  * **Debt Limit & Current Debt:** Each faction has a current Debt level and a Debt Limit (`[VERIFY starting values per faction]`). Exceeding the Debt Limit incurs VP penalties and restricts spending.
-  * **Available Flags / Forts / Squadrons:** Finite counter pools (`[VERIFY exact component limits]`).
+  * **Political Spaces (Alliances / Capitals / Prestige):** Flagged using **Diplomacy AP**; determine Region Awards & Prestige control.
+  * **Economic Spaces (Markets):** Flagged using **Economic AP**; supply Global Demand commodities (Cotton, Furs, Fish, Spice, Sugar, Tobacco).
+  * **Naval Spaces & Squadrons:** Deployed from the Navy Box for **1 Military AP**; construct new Squadrons for **4 Military AP** (**2 Military AP** with qualifying Ministries / Slaving Contracts).
+  * **Forts & Territories:** Built/repaired using **Military AP**; undamaged Forts and deployed Squadrons add `+1 AP` protection cost to adjacent/dashed-linked spaces and contribute War Theater strength.
+* **Starting Tracks & Pools (Turn 1 Setup):**
+  * **VP:** `15`, **Initiative:** France.
+  * **Debt / Debt Limit:** `0 / 6` for both Britain and France. Exceeding Debt Limit awards `+1 VP` per excess Debt to the opponent (unless prevented by M-19 James Watt).
+  * **Squadrons:** Britain starts with `2` in Navy Box (`4` unbuilt, max `6`); France starts with `1` in Navy Box (`6` unbuilt, max `7`).
+  * **Starting Advantage Tiles:** Britain starts with **Wheat** face-up and ready on its player mat; France starts with **Algonquin Raids** face-up and ready on its player mat. All other 20 Advantages begin face-down on their board pentagons.
+  * **Advantage Tile Lifecycle:**
+    * Unowned on board pentagon: `is_face_up = false`.
+    * Claimed onto a player mat: `is_face_up = true`, `acquired_this_turn = true` (*"Cannot be used during the turn it was acquired"*).
+    * Activated during an Action Round: `is_exhausted = true` (persists until the Reset Phase even if lost/returned to its board pentagon mid-turn).
 
 ---
 
-## 3. Turn Sequence (Peace Turns 1–6)
-Each Peace Turn executes the following phases in strict order:
+## 3. Peace Turn Sequence of Play (2nd Printing — Turns 1–6)
+Each Peace Turn executes in strict 2nd Printing order:
 
-1. **Setup / Turn Start Phase:**
-   * Advance Turn marker; if entering a new Era, shuffle the new Era's Event Cards into the Event Deck `[VERIFY whether previous Era deck is reshuffled or replaced]` and update available Ministry Cards / Investment Tiles.
-   * Reveal **Global Demand** tiles for the turn (awarding bonus VP/TP to the faction controlling the most un-exhausted Markets of each demanded resource).
-   * Deal Event Cards up to hand limit (`[VERIFY hand size, e.g., 4 cards]`).
-   * Place the **Investment Tile** pool face-up (`[VERIFY tile count per turn, e.g., 7 tiles]`).
-2. **Ministry Selection Phase:**
-   * Each player secretly selects **2 Ministry Cards** from their Era pool and reveals them simultaneously.
-   * Exhausted Ministry cards from the prior turn are refreshed/discarded per Era rules `[VERIFY exact Ministry refresh rule]`.
-3. **Action Rounds (4 Rounds per Player = 8 Alternating Turns):**
-   * Determine Initiative (faction with lower VP or `[VERIFY initiative rule]` chooses who goes first).
-   * On each Action Round, the active player:
-     1. **Drafts 1 Investment Tile** from the remaining face-up pool.
-     2. **Optionally Plays 1 Event Card** from hand (either for its printed Event effect—paying TP if required—or discarding for `[VERIFY base bonus if applicable]`).
-     3. **Spends Action Points (AP)** printed on the drafted Investment Tile (`Diplomacy`, `Military`, `Economic`) plus any bonus AP from Ministry Cards or Events:
-        * Shift/Flag Political spaces (Diplomacy AP; extra cost if protected by opponent Fort or adjacent control).
-        * Shift/Flag Markets (Economic AP; extra cost if protected).
-        * Build/Repair Forts, deploy/redeploy Naval Squadrons, or shift Conflict markers (Military AP).
-        * Reduce Debt (`[VERIFY AP-to-Debt conversion rate]`).
-4. **End-of-Turn Scoring & Housekeeping Phase:**
-   * Score **Region Awards** (Prestige & Economic dominance in Europe, North America, Caribbean, India).
-   * Score **Global Demand** (`[VERIFY if scored at start or end of turn]`).
-   * Reset exhausted tiles/markers and check for Sudden Death VP (`0` or `30`).
-
----
-
-## 4. War Turns (Resolved After Designated Turns)
-When a War occurs (`[VERIFY exact War turns: after Turn 2, Turn 4, Turn 6]`):
-1. **Reveal War Tiles / Bonus Cards:** Both players reveal hidden War tiles/cards assigned to each **War Theater** (e.g., Europe, North America, Caribbean, India, Naval).
-2. **Calculate Theater Strength:**
-   * Sum basic War Tile strength + bonus modifiers from controlled spaces, Forts, and Naval Squadrons in that theater.
-3. **Resolve Each Theater:**
-   * Compare Britain vs. France total strength in each theater.
-   * Winner claims the **Theater Spoils** (VP swing, Treaty Points, and/or free space flips/flag shifts).
-   * Ties are resolved by `[VERIFY War tie-breaker rule]`.
-4. **War Cleanup:** Remove used War tiles/cards from play per Era rules.
+1. **Step 1–5 — Era Deck, Debt Limit, Awards & Global Demand Setup:**
+   * Advance Turn marker; when entering a new Era (Turns 3 & 5), shuffle that Era's Event Cards into the draw deck and refresh the Era Ministry pool.
+   * Reveal **3 Global Demand** tiles for the turn (displayed at the 3 Global Demand board header slots).
+   * Place **9 Investment Tiles** face-up in the Available Investment Tile pool (5 + 4 grid).
+2. **Step 6b — Deal Event Cards Phase (2nd Printing 4.1.6):**
+   * Deal **3 Event Cards** to each player (reshuffling the Discard Pile if the Draw Deck runs dry).
+   * If a player holds **more than 3 Event Cards** in hand after dealing, they **discard down to 3 cards** (to the Discard Pile).
+3. **Step 7 — Ministry Phase (2nd Printing 4.1.7):**
+   * **Step 7a (First Peace Turn of an Era — Turns 1, 3, 5):** Both players secretly select **2** eligible Ministry Cards for the current Era and place them **face-down** (`is_revealed = false`) on their player mats.
+   * **Step 7b (Second Peace Turn of an Era — Turns 2, 4, 6):** Players **retain** their active Ministries from the previous turn (any **face-up / revealed** Ministry card remains locked in play for the rest of the Era). Each player may **optionally exchange** any still **face-down** (`is_revealed = false`) Ministry card for another eligible unused Era Ministry card (placed face-down), or keep their current face-down cards.
+   * Whenever a Ministry card's ability or keyword bonus is triggered during play, it automatically flips **face-up** (`is_revealed = true`).
+4. **Step 8–9 — Action Phase (8 Alternating Action Rounds = 4 per Player):**
+   * Turn 1 Initiative starts with **France**; on subsequent turns, Initiative goes to the player trailing in VP (alternating on exact 15 VP tie).
+   * Each Action Round:
+     1. **Draft 1 Investment Tile** from the remaining face-up pool (tracking per-faction draft order `1..=4`).
+     2. **Optionally Play 1 Event Card** from hand (matching the tile's Major Action icon if the tile has the Event icon, or spending **1 TP** to play a non-matching Event Card), or Skip Event.
+     3. **Spend Action Points (AP)** (`Diplomacy`, `Military`, `Economic`): Shift/Flag spaces, Build/Repair Forts, Deploy/Construct Squadrons, Remove Conflict markers, Buy Bonus War Tiles, Reduce Debt (`2 AP -> -1 Debt`), Take Debt for AP (`+1 Debt -> +1 AP`, max 2 per AR within Debt Limit), or Activate 1 ready Advantage Tile per AR.
+5. **Step 10 — Reduce Treaty Points Phase (2nd Printing 4.1.10):**
+   * **Before Scoring**, each player **forfeits all Treaty Points in excess of 4** (capping carried-over TP at `4`).
+6. **Step 11–12 — Remaining Powers & Scoring Phase:**
+   * Score all **4 Region Awards** (Europe, North America, Caribbean, India) for the faction controlling the most flags in each region.
+   * Score all **3 Global Demand** commodities for the faction controlling the most Markets of each commodity (awarding Era-scaled VP, TP, and Debt reduction; TP earned during Scoring is kept).
+   * Resolve end-of-turn Ministry scoring passives (e.g., M-2 John Law, M-7 East India Company).
+7. **Step 13 — Victory Check Phase (2nd Printing 4.1.13):**
+   * Check for immediate **VP sudden-death victory** (`0 VP` France / `30 VP` Britain).
+   * Check for immediate **Peace Sweep instant victory** (one faction won **all 4 Regional Awards AND all 3 Global Demand** commodities this turn).
+8. **Step 14 — Reset Phase:**
+   * Refresh all Advantage Tiles (`is_exhausted = false`, `acquired_this_turn = false`) and reset once-per-turn Ministry usage flags.
+   * Proceed to the scheduled **War Turn** (after Turns 1, 3, 4, 5), next **Peace Turn** (after Turn 2), or **Final Victory Check** (after Turn 6).
 
 ---
 
-## 5. Card Tracking & Hidden Information States (For Rust AI)
-To power the card-aware IS-MCTS AI (`rust_core/src/ai/tracker.rs`), every card in `cards.json` must exist in one of five mutually exclusive zones:
-* `InDrawDeck`: Face-down cards remaining in the current Era draw pile.
-* `InBritainHand`: Known to Britain (and determinized/sampled when AI plays as France).
-* `InFranceHand`: Known to France (and determinized/sampled when AI plays as Britain).
-* `InDiscardPile`: Played cards eligible for reshuffle (visible to both players).
-* `RemovedFromGame`: One-time Event cards marked `remove_after_play: true` (visible to both players, permanently out of pool).
+## 4. War Turn Sequence of Play (2nd Printing — After Turns 1, 3, 4, 5)
+1. **Step 1 — War Resolution Phase:**
+   * Reveal each faction's Basic War Tiles (1 per theater) and assigned Bonus War Tiles across all theaters of the active War (WSS, WAS, 7YW, AWI).
+   * Sum controlled theater spaces (undamaged Forts `+2`, other spaces `+1`), War Tile strength, War Tile bonus effects, and Byng marker (`+1` to first theater).
+   * Award Theater Spoils (`+2 VP`, `+1 TP`) to the winner of each theater (ties award `0 VP`).
+2. **Step 2 — Victory Check Phase (2nd Printing 4.2.2):**
+   * Immediately check for **instant VP sudden-death victory** (`0 VP` France / `30 VP` Britain) after resolving War theaters before performing War cleanup or advancing turns.
+3. **Step 3–4 — War Cleanup & Advance Turn:**
+   * Clear Byng marker and Bonus War Tile allocations, advance Turn counter, and transition to `TurnSetup` (or Final Victory Check if Turn 6 completed).
 
 ---
 
-## 6. Edge Cases & Rulebook Verification Checklist
-Use this checklist with Antigravity to confirm exact numbers from your physical rulebook or Vassal module before finalizing Milestone 2:
-* [ ] **Space Shifting Costs:** Exact AP cost to place a flag on an unflagged space vs. removing an opponent's flag vs. flipping an isolated space.
-* [ ] **Fort & Squadron Protection:** Exact AP penalty (`+1` or `+2`) when targeting a space protected by an enemy Fort or Squadron.
-* [ ] **Exhausted vs. Unflagged Spaces:** Rules governing when a space becomes exhausted (flipped/damaged) vs. removed, and how repairs work.
-* [ ] **Ministry Card Triggers:** Exact timing windows (`Once per turn`, `Once per Era`, `Action Round`) for all 18 Ministry cards.
-* [ ] **Event Card Conditions:** Prerequisite checks (e.g., *"Requires Britain controls at least 2 Markets in India"*) encoded as structured predicates in `cards.json`.
+## 5. Card & Ministry Tracking (Zero-Leakage IS-MCTS AI)
+To power the card-aware IS-MCTS AI (`rust_core/src/ai/tracker.rs`), every Event Card in `cards.json` exists in one of six mutually exclusive zones (`FutureEraPool`, `InDrawDeck`, `InBritainHand`, `InFranceHand`, `InDiscardPile`, `RemovedFromGame`), and opponent Ministry slots with `is_revealed == false` remain hidden and are freshly sampled from plausible Era-available opponent Ministries on every MCTS determinization.

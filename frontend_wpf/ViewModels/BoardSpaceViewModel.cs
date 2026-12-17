@@ -28,6 +28,7 @@ public sealed class BoardSpaceViewModel : ViewModelBase
     private string _alignment = "Neutral";
     private bool _isExhausted;
     private bool _isAdvantageFaceUp;
+    private bool _isAdvantageAcquiredThisTurn;
     private bool _isFortDamaged;
     private int _conflictMarkers;
     private string? _squadronOwner;
@@ -351,6 +352,16 @@ public sealed class BoardSpaceViewModel : ViewModelBase
         }
     }
 
+    public bool IsAdvantageAcquiredThisTurn
+    {
+        get => _isAdvantageAcquiredThisTurn;
+        set
+        {
+            if (SetProperty(ref _isAdvantageAcquiredThisTurn, value))
+                OnPropertyChanged(nameof(ToolTipText));
+        }
+    }
+
     public bool IsFortDamaged
     {
         get => _isFortDamaged;
@@ -468,7 +479,9 @@ public sealed class BoardSpaceViewModel : ViewModelBase
                 string statusLine = IsAdvantageFaceUp && !IsNeutral
                     ? (IsExhausted
                         ? $"Status: Held by {Alignment} \u2013 Exhausted Until Reset Phase"
-                        : $"Status: Held by {Alignment} (see Advantage Tray)")
+                        : IsAdvantageAcquiredThisTurn
+                            ? $"Status: Held by {Alignment} \u2013 Cannot be used during the turn it was acquired"
+                            : $"Status: Held by {Alignment} (see Advantage Tray)")
                     : IsExhausted
                         ? "Status: On Board \u2013 Exhausted Until Reset Phase"
                         : "Status: Available on Board (Flag linked spaces to claim)";

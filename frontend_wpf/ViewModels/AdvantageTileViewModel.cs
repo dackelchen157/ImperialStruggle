@@ -6,7 +6,7 @@ namespace ImperialStruggle.WPF.ViewModels;
 /// <summary>
 /// ViewModel for a single slot inside the 2 x 6 Advantage Tiles tray in the Left or Right Sidebar.
 /// Renders face-up "b" artwork, a red border (<c>#D9383A</c>) when newly acquired this turn,
-/// a grayscale <see cref="FormatConvertedBitmap"/> when exhausted until the Reset Phase,
+/// a frozen grayscale <see cref="BitmapSource"/> when exhausted until the Reset Phase,
 /// and official Advantage Tile Guide rules + live status in its tooltip.
 /// </summary>
 public sealed class AdvantageTileViewModel : ViewModelBase
@@ -30,7 +30,7 @@ public sealed class AdvantageTileViewModel : ViewModelBase
     public bool IsReady => IsOccupied && !AcquiredThisTurn && !IsExhausted;
     public bool ShowRedAcquiredBorder => IsOccupied && AcquiredThisTurn;
 
-    /// <summary>Color face-up "b" artwork when unexhausted; frozen Gray8 FormatConvertedBitmap when exhausted.</summary>
+    /// <summary>Color face-up "b" artwork when unexhausted; frozen grayscale BitmapSource when exhausted.</summary>
     public BitmapSource? TileImage { get; init; }
     public bool HasTileImage => IsOccupied && TileImage is not null;
     public bool ShowFallbackText => IsOccupied && TileImage is null;
@@ -46,7 +46,7 @@ public sealed class AdvantageTileViewModel : ViewModelBase
             string statusLine = IsExhausted
                 ? "Status: Exhausted Until Reset Phase"
                 : AcquiredThisTurn
-                    ? "Status: Acquired This Turn \u2013 Available Next Turn"
+                    ? "Status: Cannot be used during the turn it was acquired"
                     : CanActivate
                         ? "Status: Ready to Activate (Click to use)"
                         : "Status: Ready to Activate";
