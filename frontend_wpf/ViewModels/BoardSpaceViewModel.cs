@@ -31,6 +31,7 @@ public sealed class BoardSpaceViewModel : ViewModelBase
     private bool _isAdvantageAcquiredThisTurn;
     private bool _isFortDamaged;
     private int _conflictMarkers;
+    private string? _conflictSource;
     private string? _squadronOwner;
     private bool _isLegalTarget;
     private string _legalActionHint = string.Empty;
@@ -450,6 +451,16 @@ public sealed class BoardSpaceViewModel : ViewModelBase
     public bool HasConflict => _conflictMarkers > 0;
     public bool IsConflicted => _conflictMarkers > 0;
 
+    public string? ConflictSource
+    {
+        get => _conflictSource;
+        set
+        {
+            if (SetProperty(ref _conflictSource, value))
+                OnPropertyChanged(nameof(ToolTipText));
+        }
+    }
+
     public string? SquadronOwner
     {
         get => _squadronOwner;
@@ -570,9 +581,20 @@ public sealed class BoardSpaceViewModel : ViewModelBase
             var costStr = ControlCost.HasValue ? $" | Cost: {ControlCost.Value}" : "";
             var commStr = !string.IsNullOrEmpty(Commodity) ? $" | {Commodity}" : "";
             var sqStr = HasSquadron ? $" | Squadron: {SquadronOwner}" : "";
-            var cfStr = IsConflicted
-                ? (ConflictMarkers > 1 ? $" | CONFLICTED ({ConflictMarkers})" : " | CONFLICTED")
-                : "";
+            string conflictDetail = string.Empty;
+            if (IsConflicted)
+            {
+                string srcTag = string.Empty;
+                if (!string.IsNullOrWhiteSpace(ConflictSource) &&
+                    ConflictSource.StartsWith("Markers_Conflict_", StringComparison.OrdinalIgnoreCase))
+                {
+                    srcTag = ConflictSource["Markers_Conflict_".Length..].Replace(".png", "", StringComparison.OrdinalIgnoreCase).Trim();
+                }
+                conflictDetail = !string.IsNullOrEmpty(srcTag)
+                    ? (ConflictMarkers > 1 ? $" | CONFLICTED ({srcTag} x{ConflictMarkers})" : $" | CONFLICTED ({srcTag})")
+                    : (ConflictMarkers > 1 ? $" | CONFLICTED ({ConflictMarkers})" : " | CONFLICTED");
+            }
+            var cfStr = conflictDetail;
             var dmgStr = IsFortDamaged ? " | DAMAGED" : "";
             var exStr = IsExhausted ? " | Exhausted" : "";
             var hintStr = IsLegalTarget && !string.IsNullOrEmpty(LegalActionHint)

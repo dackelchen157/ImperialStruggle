@@ -92,8 +92,8 @@ public partial class App : Application
                     throw new Exception("Design-time Region Award boxes must render stacked Top (face-up) and Bottom (Award_Back) tiles for Blend preview.");
                 if (!designVm.HasPendingWarBox || designVm.PendingWarAbbreviation != "WSS" || designVm.PendingWarTheaters.Count != 4)
                     throw new Exception("Design-time Pending War Theater Box (WSS, 4 rows) missing for Blend preview.");
-                if (!designVm.BoardSpaces.Any(s => s.IsConflicted && s.HasConflictImage && s.ToolTipText.Contains("CONFLICTED")))
-                    throw new Exception("Design-time sample Conflicted space with Conflict.png and CONFLICTED tooltip missing.");
+                if (!designVm.BoardSpaces.Any(s => s.IsConflicted && s.HasConflictImage && s.ConflictImage!.PixelWidth > 0 && s.ConflictImage.PixelHeight > 0 && s.ToolTipText.Contains("CONFLICTED")))
+                    throw new Exception("Design-time sample Conflicted space with Markers_Conflict_Algonquin.png and CONFLICTED tooltip missing.");
                 if (designVm.AiApAuditRounds.Count == 0 || designVm.AiApAuditRounds[0].Steps.Count < 3)
                     throw new Exception("Design-time AiApAuditRounds sample ledger missing for AiApAuditWindow Blend preview.");
             }
@@ -444,9 +444,32 @@ public partial class App : Application
                 AssertLoads($"WarTile/{wt.Id}", wt.ImageFile);
         }
 
-        // 3. Core Counters + 22 Advantage Tiles (Active + Exhausted)
+        // 3. Core Counters + All 12 Vassal Markers_Conflict*.png + 22 Advantage Tiles (Active + Exhausted)
         foreach (var kv in catalog.Spaces.CounterImages)
             AssertLoads($"Counter/{kv.Key}", kv.Value);
+        string[] conflictMarkers =
+        {
+            "Markers_Conflict.png",
+            "Markers_Conflict_Algonquin.png",
+            "Markers_Conflict_Iroquois.png",
+            "Markers_Conflict_Sons of Liberty.png",
+            "Markers_Conflict_Privateers.png",
+            "Markers_Conflict_Buccaneers.png",
+            "Markers_Conflict_Med Intrigue.png",
+            "Markers_Conflict_German States.png",
+            "Markers_Conflict_Maratha.png",
+            "Markers_Conflict_Mysore.png",
+            "Markers_Conflict_Nizam.png",
+            "Markers_Conflict_Haitian Rev.png"
+        };
+        foreach (string cm in conflictMarkers)
+        {
+            string resolved = AssetImageLoader.ResolveConflictCounterPath(cm);
+            var bmp = AssetImageLoader.TryLoad(resolved);
+            if (bmp is null || bmp.PixelWidth <= 0 || bmp.PixelHeight <= 0)
+                missing.Add($"ConflictMarker/{cm}: '{resolved}'");
+            checkedCount++;
+        }
         foreach (var adv in catalog.Spaces.MissingVassalSpaces.Where(m => m.Type == "Advantage_Pentagon"))
         {
             AssertLoads($"AdvantageFaceDown/{adv.Name}", adv.ImageFile);

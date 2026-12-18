@@ -29,12 +29,44 @@ pub enum Phase {
     GameOver,
 }
 
+/// Exact Vassal counter filename for a Conflict Marker placed on a board space.
+/// `Copy` (1-byte enum) so `SpaceState` stays zero-allocation across IS-MCTS clones.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ConflictSource {
+    #[serde(rename = "Markers_Conflict.png")]
+    Generic,
+    #[serde(rename = "Markers_Conflict_Algonquin.png")]
+    Algonquin,
+    #[serde(rename = "Markers_Conflict_Iroquois.png")]
+    Iroquois,
+    #[serde(rename = "Markers_Conflict_Sons of Liberty.png")]
+    SonsOfLiberty,
+    #[serde(rename = "Markers_Conflict_Privateers.png")]
+    Privateers,
+    #[serde(rename = "Markers_Conflict_Buccaneers.png")]
+    Buccaneers,
+    #[serde(rename = "Markers_Conflict_Med Intrigue.png")]
+    MedIntrigue,
+    #[serde(rename = "Markers_Conflict_German States.png")]
+    GermanStates,
+    #[serde(rename = "Markers_Conflict_Maratha.png")]
+    Maratha,
+    #[serde(rename = "Markers_Conflict_Mysore.png")]
+    Mysore,
+    #[serde(rename = "Markers_Conflict_Nizam.png")]
+    Nizam,
+    #[serde(rename = "Markers_Conflict_Haitian Rev.png")]
+    HaitianRev,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SpaceState {
     pub alignment: Alignment,
     pub exhausted: bool,
     pub fort_damaged: bool,
     pub conflict_markers: u8,
+    #[serde(default)]
+    pub conflict_source: Option<ConflictSource>,
     pub squadron: Option<Faction>,
     pub huguenot_marker: bool,
 }
@@ -46,6 +78,7 @@ impl Default for SpaceState {
             exhausted: false,
             fort_damaged: false,
             conflict_markers: 0,
+            conflict_source: None,
             squadron: None,
             huguenot_marker: false,
         }
@@ -309,6 +342,7 @@ impl GameState {
                 exhausted: false,
                 fort_damaged: false,
                 conflict_markers: 0,
+                conflict_source: None,
                 squadron: None,
                 huguenot_marker: false,
             });

@@ -8431,7 +8431,7 @@
                            "fort_damaged":  "Assets/Counters/Fort_Damaged.png",
                            "squadron_britain":  "Assets/Counters/Squadron_Britain.png",
                            "squadron_france":  "Assets/Counters/Squadron_France.png",
-                           "conflict":  "Assets/Counters/Conflict.png",
+                           "conflict":  "Assets/Counters/Markers_Conflict.png",
                            "exhausted":  "Assets/Counters/Exhausted.png",
                            "huguenot":  "Assets/Counters/Huguenot.png",
                            "vp":  "Assets/Counters/Markers_VictoryPoints.png",

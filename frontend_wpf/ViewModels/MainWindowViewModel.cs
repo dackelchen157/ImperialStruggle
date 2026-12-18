@@ -412,8 +412,9 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             Id = "Space_003", Name = "York Factory", Region = "North_America", Category = "Market", Shape = "Circle",
             Commodity = "Furs", ControlCost = 2, Left = 514, Top = 314, Width = 148, Height = 148,
             Alignment = "Britain", ConflictMarkers = 1,
+            ConflictSource = "Markers_Conflict_Algonquin.png",
             ControlFlagImage = AssetImageLoader.TryLoad("Assets/Counters/Control_Britain.png"),
-            ConflictImage = AssetImageLoader.TryLoad("Assets/Counters/Conflict.png")
+            ConflictImage = AssetImageLoader.TryLoad("Assets/Counters/Markers_Conflict_Algonquin.png")
         });
         BoardSpaces.Add(new BoardSpaceViewModel
         {
@@ -1395,6 +1396,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                 vm.IsExhausted = ss.Exhausted;
                 vm.IsFortDamaged = ss.FortDamaged;
                 vm.ConflictMarkers = ss.ConflictMarkers;
+                vm.ConflictSource = ss.ConflictMarkers > 0 ? ss.ConflictSource : null;
                 vm.SquadronOwner = ss.Squadron;
 
                 vm.ControlFlagImage = ss.Alignment switch
@@ -1411,7 +1413,17 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                     "France" => sqFr,
                     _ => null
                 };
-                vm.ConflictImage = ss.ConflictMarkers > 0 ? conflictImg : null;
+                if (ss.ConflictMarkers > 0)
+                {
+                    string conflictPath = AssetImageLoader.ResolveConflictCounterPath(ss.ConflictSource);
+                    vm.ConflictImage = AssetImageLoader.TryLoad(conflictPath)
+                        ?? conflictImg
+                        ?? AssetImageLoader.TryLoad("Assets/Counters/Markers_Conflict.png");
+                }
+                else
+                {
+                    vm.ConflictImage = null;
+                }
 
                 bool legal = _legalSpaceActions.TryGetValue(sIdx, out var acts) && acts.Count > 0;
                 vm.IsLegalTarget = legal;

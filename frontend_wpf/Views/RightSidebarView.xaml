@@ -408,6 +408,21 @@
                 </StackPanel>
             </Border>
 
+            <!-- Prominent Floating AI Action Point Audit Toggle (always visible above Action & Combat Log) -->
+            <Button DockPanel.Dock="Top"
+                    Content="AI AP Audit Ledger"
+                    Command="{Binding ToggleAiApAuditCommand}"
+                    ToolTip="Open/close the floating AI Action Point Accounting Ledger window"
+                    Style="{StaticResource RoyalButtonStyle}"
+                    Background="#592266"
+                    BorderBrush="#FFD700"
+                    BorderThickness="1.2"
+                    Foreground="#FFE8A3"
+                    FontSize="12"
+                    FontWeight="Bold"
+                    Padding="10,7"
+                    Margin="0,0,0,10" />
+
             <!-- Remaining Vertical Space: Full-Height Scrollable Action & Combat Log -->
             <Border Style="{StaticResource SectionCardStyle}">
                 <DockPanel LastChildFill="True">

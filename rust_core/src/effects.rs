@@ -1,5 +1,5 @@
 use crate::data::{Alignment, ApType, Commodity, Faction, GameData, Region, SpaceCategory};
-use crate::state::GameState;
+use crate::state::{ConflictSource, GameState};
 use serde::{Deserialize, Serialize};
 
 /// Conditions required to trigger the "Bonus:" clause of an Event Card.
@@ -706,6 +706,13 @@ pub fn execute_card_effect(
                 }
                 if state.spaces[idx].conflict_markers == 0 {
                     state.spaces[idx].conflict_markers = 1;
+                    state.spaces[idx].conflict_source = Some(
+                        if *region == Some(Region::Caribbean) && *commodity == Some(Commodity::Sugar) {
+                            ConflictSource::HaitianRev
+                        } else {
+                            ConflictSource::Generic
+                        },
+                    );
                     placed += 1;
                 }
             }

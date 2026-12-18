@@ -1904,4 +1904,46 @@ fn test_graph_connectivity_antichain_isolation_protection_conflict_and_conquest_
     assert_eq!(ledger[0].start_dip, aud_st.dip_ap);
     assert_eq!(ledger[0].start_mil, aud_st.mil_ap);
     assert_eq!(ledger[0].start_econ, aud_st.econ_ap);
+
+    // --- 6. Real Vassal ConflictSource Tracking (Algonquin Raids -> Markers_Conflict_Algonquin.png) ---
+    let mut cf_st = GameState::new(&data, 7074);
+    let algonquin_adv = *data.advantage_by_name.get("Algonquin Raids").unwrap();
+    cf_st.active_player = Faction::France;
+    cf_st.phase = Phase::ActionRoundSpendAp;
+    cf_st.econ_ap = 2;
+    assert_eq!(cf_st.advantages[algonquin_adv].owner, Some(Faction::France));
+    apply_action(
+        &mut cf_st,
+        &data,
+        &Action::ActivateAdvantage { advantage_idx: algonquin_adv },
+    )
+    .unwrap();
+    let conflicted_fur = data
+        .map_space_indices
+        .iter()
+        .copied()
+        .find(|&idx| cf_st.spaces[idx].conflict_markers > 0)
+        .expect("Algonquin Raids must place a Conflict Marker on an eligible Fur Market!");
+    assert_eq!(data.spaces[conflicted_fur].commodity, Some(crate::data::Commodity::Furs));
+    assert_eq!(
+        cf_st.spaces[conflicted_fur].conflict_source,
+        Some(crate::state::ConflictSource::Algonquin)
+    );
+    let json = serde_json::to_string(&cf_st.spaces[conflicted_fur]).unwrap();
+    assert!(
+        json.contains("Markers_Conflict_Algonquin.png"),
+        "Serialized SpaceState must contain exact Vassal filename, got: {}",
+        json
+    );
+    apply_action(
+        &mut cf_st,
+        &data,
+        &Action::RemoveConflict {
+            space_idx: conflicted_fur,
+            ap_type: Some(crate::data::ApType::Economic),
+        },
+    )
+    .unwrap();
+    assert_eq!(cf_st.spaces[conflicted_fur].conflict_markers, 0);
+    assert_eq!(cf_st.spaces[conflicted_fur].conflict_source, None);
 }

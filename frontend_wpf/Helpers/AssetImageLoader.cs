@@ -45,6 +45,23 @@ public static class AssetImageLoader
         return stem + "b" + ext;
     }
 
+    /// <summary>
+    /// Converts a Rust <c>conflict_source</c> filename (e.g. <c>Markers_Conflict_Algonquin.png</c>)
+    /// into a relative WPF asset path under <c>Assets/Counters/</c>, defaulting to
+    /// <c>Assets/Counters/Markers_Conflict.png</c>.
+    /// </summary>
+    public static string ResolveConflictCounterPath(string? conflictSource)
+    {
+        if (string.IsNullOrWhiteSpace(conflictSource))
+            return "Assets/Counters/Markers_Conflict.png";
+
+        string trimmed = conflictSource.Replace('\\', '/').TrimStart('/');
+        if (trimmed.StartsWith("Assets/", StringComparison.OrdinalIgnoreCase))
+            return trimmed;
+
+        return $"Assets/Counters/{trimmed}";
+    }
+
     public static BitmapImage? TryLoad(string? relativeAssetPath)
     {
         if (string.IsNullOrWhiteSpace(relativeAssetPath))
@@ -120,14 +137,24 @@ public static class AssetImageLoader
         });
     }
 
+    private static string EscapePackPath(string normalizedPath)
+    {
+        string[] segments = normalizedPath.Split('/');
+        for (int i = 0; i < segments.Length; i++)
+            segments[i] = Uri.EscapeDataString(segments[i]);
+        return string.Join("/", segments);
+    }
+
     private static BitmapImage? LoadUncached(string normalizedPath)
     {
+        string escapedPath = EscapePackPath(normalizedPath);
+
         // 1. Embedded WPF Resource via explicit assembly component pack URI (works in Runtime AND Blend for Visual Studio)
-        if (TryLoadFromPackUri(ComponentPackPrefix + normalizedPath) is { } componentBmp)
+        if (TryLoadFromPackUri(ComponentPackPrefix + escapedPath) is { } componentBmp)
             return componentBmp;
 
         // 2. Embedded WPF Resource via default application pack URI
-        if (TryLoadFromPackUri(AppPackPrefix + normalizedPath) is { } appBmp)
+        if (TryLoadFromPackUri(AppPackPrefix + escapedPath) is { } appBmp)
             return appBmp;
 
         // 3. Local disk fallback (next to executable or repo frontend_wpf/ folder)
@@ -150,8 +177,11 @@ public static class AssetImageLoader
                     bmp.CacheOption = BitmapCacheOption.OnLoad;
                     bmp.StreamSource = fs;
                     bmp.EndInit();
-                    bmp.Freeze();
-                    return bmp;
+                    if (bmp.PixelWidth > 0 && bmp.PixelHeight > 0)
+                    {
+                        bmp.Freeze();
+                        return bmp;
+                    }
                 }
             }
         }
@@ -173,6 +203,8 @@ public static class AssetImageLoader
             bmp.CacheOption = BitmapCacheOption.OnLoad;
             bmp.UriSource = uri;
             bmp.EndInit();
+            if (bmp.PixelWidth <= 0 || bmp.PixelHeight <= 0)
+                return null;
             bmp.Freeze();
             return bmp;
         }

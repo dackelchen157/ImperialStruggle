@@ -334,6 +334,9 @@ public sealed class SpaceStateDto
     [JsonPropertyName("conflict_markers")]
     public int ConflictMarkers { get; set; }
 
+    [JsonPropertyName("conflict_source")]
+    public string? ConflictSource { get; set; }
+
     [JsonPropertyName("squadron")]
     public string? Squadron { get; set; }
 
