@@ -76,6 +76,8 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     private bool _hasPendingWarBox;
     private bool _isHandDrawerOpen = true;
     private bool _isHandPoppedOut;
+    private bool _isAiApAuditOpen;
+    private bool _showAllFactionsInApAudit;
     private int _requiredMinistrySelections = 2;
     private bool _isMinistryExchangeStep;
     private readonly List<(int SlotIdx, int CurrentMinistryIdx)> _exchangeableMinistrySlots = new();
@@ -108,6 +110,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         CloseWarTileModalCommand = new RelayCommand(() => IsWarTileModalOpen = false);
         ToggleHandDrawerCommand = new RelayCommand(() => IsHandDrawerOpen = !IsHandDrawerOpen);
         ToggleHandPopoutCommand = new RelayCommand(() => IsHandPoppedOut = !IsHandPoppedOut);
+        ToggleAiApAuditCommand = new RelayCommand(() => IsAiApAuditOpen = !IsAiApAuditOpen);
         ConfirmMinistrySelectionCommand = new AsyncRelayCommand(ConfirmMinistrySelectionAsync, () => CanConfirmMinistrySelection);
 
         BoardMapImage = AssetImageLoader.TryLoad("Assets/board_map.png");
@@ -406,6 +409,14 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         });
         BoardSpaces.Add(new BoardSpaceViewModel
         {
+            Id = "Space_003", Name = "York Factory", Region = "North_America", Category = "Market", Shape = "Circle",
+            Commodity = "Furs", ControlCost = 2, Left = 514, Top = 314, Width = 148, Height = 148,
+            Alignment = "Britain", ConflictMarkers = 1,
+            ControlFlagImage = AssetImageLoader.TryLoad("Assets/Counters/Control_Britain.png"),
+            ConflictImage = AssetImageLoader.TryLoad("Assets/Counters/Conflict.png")
+        });
+        BoardSpaces.Add(new BoardSpaceViewModel
+        {
             Id = "Navy_Box", IsNavyBox = true, Name = "Navy Box", Region = "Global", Category = "Naval", Shape = "Square",
             Left = 1752, Top = 1646, Width = 607, Height = 320
         });
@@ -560,6 +571,30 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         ActionLog.Add("[T2 AR1] Britain: Deployed Squadron to Gulf of Maine");
         ActionLog.Add("[T2 AR0] France selects 2 hidden Ministry cards");
         ActionLog.Add("[T2 AR0] Britain draws 3 Event cards; France draws 3 Event cards");
+
+        // Sample AI AP Accounting Ledger rounds for Blend Designer preview of AiApAuditWindow.xaml
+        AiApAuditRounds.Add(new AiApAuditRoundViewModel
+        {
+            Turn = 2,
+            ActionRound = 2,
+            Faction = "France",
+            TileSummary = "Economic 3 / Military 2 + Event",
+            AccruedSummary = "Tile Base: 0 DP / 2 MP / 3 EP + Event Icon => Start: 0 DP / 2 MP / 3 EP",
+            StartDip = 0,
+            StartMil = 2,
+            StartEcon = 3,
+            Steps = new ObservableCollection<AiApAuditStepViewModel>
+            {
+                new() { StepNo = 1, ActionLabel = "Draft Tile [Economic 3 / Military 2 + Event]", CostBreakdown = "+0 DP, +2 MP, +3 EP accrued", DeltaMil = 2, DeltaEcon = 3, RemDip = 0, RemMil = 2, RemEcon = 3 },
+                new() { StepNo = 2, ActionLabel = "Skip Event", CostBreakdown = "0 AP", RemDip = 0, RemMil = 2, RemEcon = 3 },
+                new() { StepNo = 3, ActionLabel = "Unflag York Factory", CostBreakdown = "Base 2 • Conflicted (->1) • Protected (+1) = 2 EP", DeltaEcon = -2, RemDip = 0, RemMil = 2, RemEcon = 1 },
+                new() { StepNo = 4, ActionLabel = "Unflag New Orleans", CostBreakdown = "Base 2 • Isolated (->1) = 1 EP", DeltaEcon = -1, RemDip = 0, RemMil = 2, RemEcon = 0 },
+                new() { StepNo = 5, ActionLabel = "Deploy Squadron -> Gulf of Maine", CostBreakdown = "Displace Enemy Squadron = 2 MP", DeltaMil = -2, RemDip = 0, RemMil = 0, RemEcon = 0 },
+                new() { StepNo = 6, ActionLabel = "End Action Round 2", CostBreakdown = "Unspent discarded: 0 DP / 0 MP / 0 EP", RemDip = 0, RemMil = 0, RemEcon = 0 }
+            }
+        });
+        OnPropertyChanged(nameof(AiApAuditCountSummary));
+        OnPropertyChanged(nameof(HasNoAiApAuditRounds));
     }
 
     public static string ResolveDataDir()
@@ -771,6 +806,27 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     public string HandPopoutButtonText => _isHandPoppedOut ? "Dock" : "Pop Out";
     public string HandPopoutToolTip => _isHandPoppedOut ? "Dock Event Hand back into the main window" : "Pop Event Hand out into a floating window";
 
+    public bool IsAiApAuditOpen
+    {
+        get => _isAiApAuditOpen;
+        set => SetProperty(ref _isAiApAuditOpen, value);
+    }
+
+    public bool ShowAllFactionsInApAudit
+    {
+        get => _showAllFactionsInApAudit;
+        set
+        {
+            if (SetProperty(ref _showAllFactionsInApAudit, value))
+                RebuildAiApAuditRounds();
+        }
+    }
+
+    public string AiApAuditCountSummary => AiApAuditRounds.Count == 1
+        ? "1 Round"
+        : $"{AiApAuditRounds.Count} Rounds";
+    public bool HasNoAiApAuditRounds => AiApAuditRounds.Count == 0;
+
     public BitmapImage? BoardMapImage
     {
         get => _boardMapImage;
@@ -817,6 +873,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     public ObservableCollection<CardViewModel> PileModalCards { get; } = new();
     public ObservableCollection<WarTheaterSlotViewModel> PendingWarTheaters { get; } = new();
     public ObservableCollection<WarTileVisualViewModel> WarTileModalItems { get; } = new();
+    public ObservableCollection<AiApAuditRoundViewModel> AiApAuditRounds { get; } = new();
     public ObservableCollection<string> ActionLog { get; } = new();
 
     // --- Commands ---
@@ -833,6 +890,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     public RelayCommand CloseWarTileModalCommand { get; }
     public RelayCommand ToggleHandDrawerCommand { get; }
     public RelayCommand ToggleHandPopoutCommand { get; }
+    public RelayCommand ToggleAiApAuditCommand { get; }
     public AsyncRelayCommand ConfirmMinistrySelectionCommand { get; }
 
     public bool CanEndActionRound => !_isAiThinking && HasLegalAction("EndActionRound");
@@ -1402,11 +1460,12 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         // Rebuild 2 x 6 (12-slot) Advantage Tile Trays for Human (Left Sidebar) and AI Opponent (Right Sidebar)
         RebuildAdvantageTrays(st);
 
-        // Update live markers on General Records (0-30), Turn Track, Initiative Box, Navy Box, Regional Awards, and Pending War Box
+        // Update live markers on General Records (0-30), Turn Track, Initiative Box, Navy Box, Regional Awards, Pending War Box, and AI AP Audit Ledger
         UpdateGeneralRecordsTrackMarkers();
         UpdateTurnInitiativeAndNavyMarkers();
         UpdateRegionalAwardTiles(st);
         RebuildPendingWarTheaters(st);
+        RebuildAiApAuditRounds();
 
         // Rebuild Investment Tiles lists (unified fixed-order 5 + 4 grid + legacy Available/Used collections)
         AvailableTiles.Clear();
@@ -1673,6 +1732,58 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         }
         while (target.Count < AdvantageTraySlotCount)
             target.Add(new AdvantageTileViewModel { IsEmptySlot = true, IsOpponentTile = isOpponent });
+    }
+
+    private void RebuildAiApAuditRounds()
+    {
+        if (IsInDesignMode)
+            return;
+
+        AiApAuditRounds.Clear();
+        var src = _snapshot.ApAuditRounds;
+        if (src is not null)
+        {
+            // Display newest Action Round at top for quick live inspection
+            for (int i = src.Count - 1; i >= 0; i--)
+            {
+                var r = src[i];
+                if (!ShowAllFactionsInApAudit && r.Faction != OpponentFaction)
+                    continue;
+
+                var steps = new ObservableCollection<AiApAuditStepViewModel>();
+                foreach (var s in r.Steps)
+                {
+                    steps.Add(new AiApAuditStepViewModel
+                    {
+                        StepNo = s.StepNo,
+                        ActionLabel = s.ActionLabel,
+                        CostBreakdown = s.CostBreakdown,
+                        DeltaDip = s.DeltaDip,
+                        DeltaMil = s.DeltaMil,
+                        DeltaEcon = s.DeltaEcon,
+                        RemDip = s.RemDip,
+                        RemMil = s.RemMil,
+                        RemEcon = s.RemEcon
+                    });
+                }
+
+                AiApAuditRounds.Add(new AiApAuditRoundViewModel
+                {
+                    Turn = r.Turn,
+                    ActionRound = r.ActionRound,
+                    Faction = r.Faction,
+                    TileSummary = r.TileSummary,
+                    AccruedSummary = r.AccruedSummary,
+                    StartDip = r.StartDip,
+                    StartMil = r.StartMil,
+                    StartEcon = r.StartEcon,
+                    Steps = steps
+                });
+            }
+        }
+
+        OnPropertyChanged(nameof(AiApAuditCountSummary));
+        OnPropertyChanged(nameof(HasNoAiApAuditRounds));
     }
 
     private void RebuildAdvantageTrays(GameStateDto st)

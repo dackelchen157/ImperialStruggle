@@ -441,12 +441,14 @@ public sealed class BoardSpaceViewModel : ViewModelBase
             if (SetProperty(ref _conflictMarkers, value))
             {
                 OnPropertyChanged(nameof(HasConflict));
+                OnPropertyChanged(nameof(IsConflicted));
                 OnPropertyChanged(nameof(ToolTipText));
             }
         }
     }
 
     public bool HasConflict => _conflictMarkers > 0;
+    public bool IsConflicted => _conflictMarkers > 0;
 
     public string? SquadronOwner
     {
@@ -568,7 +570,9 @@ public sealed class BoardSpaceViewModel : ViewModelBase
             var costStr = ControlCost.HasValue ? $" | Cost: {ControlCost.Value}" : "";
             var commStr = !string.IsNullOrEmpty(Commodity) ? $" | {Commodity}" : "";
             var sqStr = HasSquadron ? $" | Squadron: {SquadronOwner}" : "";
-            var cfStr = HasConflict ? $" | Conflict: {ConflictMarkers}" : "";
+            var cfStr = IsConflicted
+                ? (ConflictMarkers > 1 ? $" | CONFLICTED ({ConflictMarkers})" : " | CONFLICTED")
+                : "";
             var dmgStr = IsFortDamaged ? " | DAMAGED" : "";
             var exStr = IsExhausted ? " | Exhausted" : "";
             var hintStr = IsLegalTarget && !string.IsNullOrEmpty(LegalActionHint)

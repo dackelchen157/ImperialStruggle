@@ -92,6 +92,10 @@ public partial class App : Application
                     throw new Exception("Design-time Region Award boxes must render stacked Top (face-up) and Bottom (Award_Back) tiles for Blend preview.");
                 if (!designVm.HasPendingWarBox || designVm.PendingWarAbbreviation != "WSS" || designVm.PendingWarTheaters.Count != 4)
                     throw new Exception("Design-time Pending War Theater Box (WSS, 4 rows) missing for Blend preview.");
+                if (!designVm.BoardSpaces.Any(s => s.IsConflicted && s.HasConflictImage && s.ToolTipText.Contains("CONFLICTED")))
+                    throw new Exception("Design-time sample Conflicted space with Conflict.png and CONFLICTED tooltip missing.");
+                if (designVm.AiApAuditRounds.Count == 0 || designVm.AiApAuditRounds[0].Steps.Count < 3)
+                    throw new Exception("Design-time AiApAuditRounds sample ledger missing for AiApAuditWindow Blend preview.");
             }
 
             using var vm = new MainWindowViewModel(dataDir);
@@ -169,6 +173,16 @@ public partial class App : Application
                 if (vm.IsHandPoppedOut || !vm.IsHandDocked || !vm.IsHandDrawerOpen || vm.HandPopoutButtonText != "Pop Out")
                     throw new Exception("ToggleHandPopoutCommand failed to dock HandPopoutWindow back.");
                 Console.WriteLine("[SmokeTest] Verified horizontal flyout drawer toggle and responsive HandPopoutWindow (Viewbox + 0.6x-2.5x zoom + reset + Dock)!");
+
+                // Verify floating AI AP Audit Window toggle opens & closes cleanly
+                vm.ToggleAiApAuditCommand.Execute(null);
+                await Task.Delay(120);
+                if (!vm.IsAiApAuditOpen)
+                    throw new Exception("ToggleAiApAuditCommand failed to open AiApAuditWindow.");
+                vm.ToggleAiApAuditCommand.Execute(null);
+                await Task.Delay(100);
+                if (vm.IsAiApAuditOpen)
+                    throw new Exception("ToggleAiApAuditCommand failed to close AiApAuditWindow.");
             }
 
             await vm.StartNewGameAsync(seedOverride: 2026);
@@ -279,6 +293,9 @@ public partial class App : Application
                     throw new Exception("Unrevealed AI Ministry must show Card_Back and disable hover-zoom until revealed.");
             }
             Console.WriteLine($"[SmokeTest] After Modal Ministry Selection + AI AR1: AR={vm.ActionRound} Phase={vm.Phase} Active={vm.ActivePlayer} VP={vm.Vp}");
+            if (vm.AiApAuditRounds.Count == 0 || vm.AiApAuditRounds[0].Steps.Count < 2)
+                throw new Exception("Expected AI AP Audit Ledger to record AI AR1 steps with cost breakdown and remaining balance.");
+            Console.WriteLine($"[SmokeTest] AI AP Audit Ledger recorded {vm.AiApAuditRounds.Count} AI round(s) ({vm.AiApAuditRounds[0].Steps.Count} itemized steps)!");
 
             // Execute one full human Action Round (Draft tile -> Skip or Play Event -> Spend 1 AP -> End AR -> triggers AI AR!)
             if (vm.TurnTilesTopRow.Count != 5 || vm.TurnTilesBottomRow.Count != 4)

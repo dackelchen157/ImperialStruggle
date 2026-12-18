@@ -19,6 +19,69 @@ public sealed class UiStateSnapshotDto
 
     [JsonPropertyName("public_log")]
     public List<string> PublicLog { get; set; } = new();
+
+    [JsonPropertyName("ap_audit_rounds")]
+    public List<ApAuditRoundDto> ApAuditRounds { get; set; } = new();
+}
+
+public sealed class ApAuditStepDto
+{
+    [JsonPropertyName("step_no")]
+    public int StepNo { get; set; }
+
+    [JsonPropertyName("action_label")]
+    public string ActionLabel { get; set; } = string.Empty;
+
+    [JsonPropertyName("cost_breakdown")]
+    public string CostBreakdown { get; set; } = string.Empty;
+
+    [JsonPropertyName("delta_dip")]
+    public int DeltaDip { get; set; }
+
+    [JsonPropertyName("delta_mil")]
+    public int DeltaMil { get; set; }
+
+    [JsonPropertyName("delta_econ")]
+    public int DeltaEcon { get; set; }
+
+    [JsonPropertyName("rem_dip")]
+    public int RemDip { get; set; }
+
+    [JsonPropertyName("rem_mil")]
+    public int RemMil { get; set; }
+
+    [JsonPropertyName("rem_econ")]
+    public int RemEcon { get; set; }
+}
+
+public sealed class ApAuditRoundDto
+{
+    [JsonPropertyName("turn")]
+    public int Turn { get; set; }
+
+    [JsonPropertyName("action_round")]
+    public int ActionRound { get; set; }
+
+    [JsonPropertyName("faction")]
+    public string Faction { get; set; } = string.Empty;
+
+    [JsonPropertyName("tile_summary")]
+    public string TileSummary { get; set; } = string.Empty;
+
+    [JsonPropertyName("accrued_summary")]
+    public string AccruedSummary { get; set; } = string.Empty;
+
+    [JsonPropertyName("start_dip")]
+    public int StartDip { get; set; }
+
+    [JsonPropertyName("start_mil")]
+    public int StartMil { get; set; }
+
+    [JsonPropertyName("start_econ")]
+    public int StartEcon { get; set; }
+
+    [JsonPropertyName("steps")]
+    public List<ApAuditStepDto> Steps { get; set; } = new();
 }
 
 public sealed class GameStateDto

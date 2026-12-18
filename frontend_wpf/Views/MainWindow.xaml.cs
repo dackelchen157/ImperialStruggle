@@ -11,6 +11,8 @@ public partial class MainWindow : Window
     private MainWindowViewModel? _boundViewModel;
     private HandPopoutWindow? _handPopoutWindow;
     private bool _isClosingPopoutProgrammatically;
+    private AiApAuditWindow? _aiApAuditWindow;
+    private bool _isClosingAuditProgrammatically;
 
     /// <summary>
     /// Disabled for off-screen automated smoke tests so test runs never overwrite user settings.
@@ -50,17 +52,25 @@ public partial class MainWindow : Window
         {
             _boundViewModel.PropertyChanged += OnViewModelPropertyChanged;
             if (!DesignerProperties.GetIsInDesignMode(this))
+            {
                 SyncHandPopoutWindow(_boundViewModel.IsHandPoppedOut);
+                SyncAiApAuditWindow(_boundViewModel.IsAiApAuditOpen);
+            }
         }
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(MainWindowViewModel.IsHandPoppedOut) &&
-            _boundViewModel is not null &&
-            !DesignerProperties.GetIsInDesignMode(this))
+        if (_boundViewModel is null || DesignerProperties.GetIsInDesignMode(this))
+            return;
+
+        if (e.PropertyName == nameof(MainWindowViewModel.IsHandPoppedOut))
         {
             Dispatcher.BeginInvoke(() => SyncHandPopoutWindow(_boundViewModel.IsHandPoppedOut));
+        }
+        else if (e.PropertyName == nameof(MainWindowViewModel.IsAiApAuditOpen))
+        {
+            Dispatcher.BeginInvoke(() => SyncAiApAuditWindow(_boundViewModel.IsAiApAuditOpen));
         }
     }
 
@@ -128,6 +138,68 @@ public partial class MainWindow : Window
         }
     }
 
+    private void SyncAiApAuditWindow(bool shouldOpen)
+    {
+        if (shouldOpen)
+        {
+            if (_aiApAuditWindow is not null)
+            {
+                _aiApAuditWindow.Activate();
+                return;
+            }
+
+            if (_boundViewModel is null)
+                return;
+
+            var auditWin = new AiApAuditWindow
+            {
+                DataContext = _boundViewModel
+            };
+
+            if (IsLoaded && IsVisible)
+                auditWin.Owner = this;
+
+            if (!PersistWindowBounds || Left <= -10000 || Top <= -10000)
+            {
+                auditWin.ShowInTaskbar = false;
+                auditWin.WindowStartupLocation = WindowStartupLocation.Manual;
+                auditWin.Left = -32000;
+                auditWin.Top = -32000;
+            }
+
+            auditWin.Closed += OnAiApAuditWindowClosed;
+            _aiApAuditWindow = auditWin;
+            auditWin.Show();
+        }
+        else if (_aiApAuditWindow is not null)
+        {
+            _isClosingAuditProgrammatically = true;
+            try
+            {
+                _aiApAuditWindow.Close();
+            }
+            finally
+            {
+                _aiApAuditWindow = null;
+                _isClosingAuditProgrammatically = false;
+            }
+        }
+    }
+
+    private void OnAiApAuditWindowClosed(object? sender, EventArgs e)
+    {
+        if (_aiApAuditWindow is not null)
+        {
+            _aiApAuditWindow.Closed -= OnAiApAuditWindowClosed;
+            _aiApAuditWindow = null;
+        }
+
+        if (!_isClosingAuditProgrammatically && _boundViewModel is not null && _boundViewModel.IsAiApAuditOpen)
+        {
+            _boundViewModel.IsAiApAuditOpen = false;
+        }
+    }
+
     private void OnMainWindowClosed(object? sender, EventArgs e)
     {
         if (_boundViewModel is not null)
@@ -144,6 +216,20 @@ public partial class MainWindow : Window
             {
                 _handPopoutWindow = null;
                 _isClosingPopoutProgrammatically = false;
+            }
+        }
+
+        if (_aiApAuditWindow is not null)
+        {
+            _isClosingAuditProgrammatically = true;
+            try
+            {
+                _aiApAuditWindow.Close();
+            }
+            finally
+            {
+                _aiApAuditWindow = null;
+                _isClosingAuditProgrammatically = false;
             }
         }
     }

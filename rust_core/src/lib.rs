@@ -9,7 +9,10 @@ mod tests;
 
 use ai::{choose_action_with_difficulty, choose_best_action, Difficulty};
 use data::GameData;
-use rules::{apply_action, collect_public_action_logs, get_legal_actions, Action};
+use rules::{
+    apply_action, collect_public_action_logs, get_legal_actions, record_ap_audit_action, Action,
+    ApAuditRound,
+};
 use serde::Serialize;
 use state::GameState;
 use std::ffi::{CStr, CString};
@@ -22,6 +25,8 @@ pub struct EngineHandle {
     pub state: GameState,
     /// Strictly sanitized public action log (never leaks hidden Ministry, Event hand, or War Tile identities).
     pub public_log: Vec<String>,
+    /// Authoritative itemized Action Point accounting ledger per Action Round (used by AI AP Audit window).
+    pub ap_audit_rounds: Vec<ApAuditRound>,
 }
 
 #[derive(Serialize)]
@@ -29,6 +34,7 @@ struct UiStateSnapshot<'a> {
     state: &'a GameState,
     legal_actions: Vec<Action>,
     public_log: &'a [String],
+    ap_audit_rounds: &'a [ApAuditRound],
 }
 
 /// Initializes a new Imperial Struggle game engine from the JSON `data/` directory.
@@ -50,6 +56,7 @@ pub unsafe extern "C" fn init_game(data_dir_path: *const c_char, seed: u64) -> *
             data,
             state,
             public_log: Vec::new(),
+            ap_audit_rounds: Vec::new(),
         }))
     }))
     .unwrap_or(std::ptr::null_mut())
@@ -69,6 +76,7 @@ pub unsafe extern "C" fn get_ui_state_json(handle: *const EngineHandle) -> *mut 
             state: &engine.state,
             legal_actions,
             public_log: &engine.public_log,
+            ap_audit_rounds: &engine.ap_audit_rounds,
         };
         match serde_json::to_string(&snapshot) {
             Ok(json) => CString::new(json).map_or(std::ptr::null_mut(), CString::into_raw),
@@ -101,6 +109,13 @@ pub unsafe extern "C" fn apply_action_json(
         }
         let mut new_logs = collect_public_action_logs(&before, &engine.state, &action, &engine.data);
         engine.public_log.append(&mut new_logs);
+        record_ap_audit_action(
+            &mut engine.ap_audit_rounds,
+            &before,
+            &engine.state,
+            &action,
+            &engine.data,
+        );
         get_ui_state_json(handle)
     }))
     .unwrap_or(std::ptr::null_mut())

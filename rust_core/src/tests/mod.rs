@@ -116,18 +116,29 @@ fn test_protection_conflict_and_ministry_cost_modifiers() {
     let data = load_repo_data();
     let mut state = GameState::new(&data, 7);
 
-    // York Factory (Space_003, Market, base cost 2) adjacent to Hudson Bay (Space_001, Territory/Fort)
-    let york = data.space_idx("Space_003").unwrap();
-    let hudson = data.space_idx("Space_001").unwrap();
-    assert_eq!(shift_space_cost(&state, Faction::Britain, york, &data), 2);
+    // Gulf of St. Lawrence (Space_005, Market, base cost 3) adjacent to Louisbourg (Space_011, Fort) & Cabot Strait (Space_009, Naval)
+    let st_lawrence = data.space_idx("Space_005").unwrap();
+    let louisbourg = data.space_idx("Space_011").unwrap();
+    let cabot = data.space_idx("Space_009").unwrap();
+    assert_eq!(shift_space_cost(&state, Faction::Britain, st_lawrence, &data), 3);
 
-    // French controls adjacent Hudson Bay -> +1 protection modifier
-    state.spaces[hudson].alignment = Alignment::France;
-    assert_eq!(shift_space_cost(&state, Faction::Britain, york, &data), 3);
+    // Undamaged French Fort adjacent via solid_black_line -> +1 Protection modifier (3 -> 4)
+    state.spaces[louisbourg].alignment = Alignment::France;
+    state.spaces[louisbourg].fort_damaged = false;
+    assert_eq!(shift_space_cost(&state, Faction::Britain, st_lawrence, &data), 4);
 
-    // Add Conflict marker on York Factory -> +1 more
-    state.spaces[york].conflict_markers = 1;
-    assert_eq!(shift_space_cost(&state, Faction::Britain, york, &data), 4);
+    // Damaged French Fort does NOT protect (back to 3); enemy Squadron DOES protect (+1 -> 4)
+    state.spaces[louisbourg].fort_damaged = true;
+    assert_eq!(shift_space_cost(&state, Faction::Britain, st_lawrence, &data), 3);
+    state.spaces[cabot].squadron = Some(Faction::France);
+    assert_eq!(shift_space_cost(&state, Faction::Britain, st_lawrence, &data), 4);
+
+    // Conflict marker on target Market reduces base cost to 1 AP, AND Protection still adds +1 -> 2 AP!
+    state.spaces[st_lawrence].conflict_markers = 1;
+    assert_eq!(shift_space_cost(&state, Faction::Britain, st_lawrence, &data), 2);
+    // Without Protection, Conflicted Market costs 1 AP
+    state.spaces[cabot].squadron = None;
+    assert_eq!(shift_space_cost(&state, Faction::Britain, st_lawrence, &data), 1);
 
     // Jonathan Swift (M-6) discounts Scotland/Ireland flagging by 1 Diplomacy AP for Britain
     let scot = data.space_idx("Space_032").unwrap(); // Scotland Alliance cost 2
@@ -1700,4 +1711,197 @@ fn test_2nd_printing_war_bonus_strength_spoils_and_scoped_effects() {
         !scope_st.spaces[na_fort].fort_damaged,
         "India-theater Fort/Fleet War Tile must NOT damage a North America Fort!"
     );
+}
+
+#[test]
+fn test_graph_connectivity_antichain_isolation_protection_conflict_and_conquest_chaining() {
+    use crate::rules::{
+        apply_conquest_points, can_conquer_space_via_cp, capture_ar_start_snapshot,
+        compute_shift_cost_breakdown, deploy_squadron_cost, fort_action_cost,
+        has_valid_market_connection, is_market_isolated, record_ap_audit_action, ApAuditRound,
+    };
+
+    let data = load_repo_data();
+    let mut state = GameState::new(&data, 7070);
+    for sp in &mut state.spaces {
+        sp.alignment = Alignment::Neutral;
+        sp.fort_damaged = false;
+        sp.squadron = None;
+        sp.conflict_markers = 0;
+    }
+
+    let hudson = data.space_idx("Space_001").unwrap();       // Territory, adj=[York Factory]
+    let york = data.space_idx("Space_003").unwrap();         // Market (cost 2), adj=[Hudson Bay, Cataraqui, Niagara]
+    let quebec = data.space_idx("Space_004").unwrap();       // Territory, dashed=[Champlain Valley, Halifax]
+    let st_lawrence = data.space_idx("Space_005").unwrap();  // Market (cost 3), adj=[Quebec, Cabot Strait, Louisbourg]
+    let cataraqui = data.space_idx("Space_007").unwrap();    // Market (cost 2), adj=[York, Quebec, Ile-aux-Noix, Niagara]
+    let champlain = data.space_idx("Space_008").unwrap();    // Fort (cost 4), dashed=[Quebec, Northern Colonies]
+    let cabot = data.space_idx("Space_009").unwrap();        // Naval, adj=[Gulf of St. Lawrence, Louisbourg]
+    let louisbourg = data.space_idx("Space_011").unwrap();   // Fort (cost 3), adj=[Gulf of St. Lawrence, Cabot Strait, ...]
+    let n_colonies = data.space_idx("Space_028").unwrap();   // Territory, dashed=[Champlain Valley, Halifax, Ohio Forks]
+
+    // --- 1. Market 1-Hop Adjacency + Start-of-AR Anti-Chaining + Conflict Blocking ---
+    state.spaces[hudson].alignment = Alignment::Britain;
+    state.active_player = Faction::Britain;
+    state.phase = Phase::ActionRoundSpendAp;
+    state.action_round = 1;
+    state.econ_ap = 6;
+    state.mil_ap = 6;
+    state.tracks_mut(Faction::Britain).navy_box_squadrons = 2;
+    capture_ar_start_snapshot(&mut state, &data);
+
+    // York Factory IS 1-hop adjacent to British Hudson Bay; Cataraqui is NOT yet adjacent to any British anchor!
+    assert!(has_valid_market_connection(&state, Faction::Britain, york, &data));
+    assert!(!has_valid_market_connection(&state, Faction::Britain, cataraqui, &data));
+
+    // Conflict marker on anchor Hudson Bay blocks York Factory connection!
+    state.spaces[hudson].conflict_markers = 1;
+    assert!(!has_valid_market_connection(&state, Faction::Britain, york, &data));
+    assert!(apply_action(
+        &mut state,
+        &data,
+        &Action::ShiftSpace { space_idx: york, ap_type: crate::data::ApType::Economic }
+    )
+    .is_err());
+
+    // Clear Conflict on Hudson Bay, then flag York Factory
+    state.spaces[hudson].conflict_markers = 0;
+    apply_action(
+        &mut state,
+        &data,
+        &Action::ShiftSpace { space_idx: york, ap_type: crate::data::ApType::Economic },
+    )
+    .unwrap();
+    assert_eq!(state.spaces[york].alignment, Alignment::Britain);
+
+    // ANTI-CHAINING: York Factory was NOT British at Start of AR -> CANNOT chain to Cataraqui this round!
+    assert!(
+        !has_valid_market_connection(&state, Faction::Britain, cataraqui, &data),
+        "Newly flagged Market must NOT allow daisy-chaining to adjacent Market within the same AR!"
+    );
+    assert!(apply_action(
+        &mut state,
+        &data,
+        &Action::ShiftSpace { space_idx: cataraqui, ap_type: crate::data::ApType::Economic }
+    )
+    .is_err());
+
+    // Newly deployed Naval Squadron DOES immediately unlock adjacent Market in the SAME Action Round!
+    assert!(!has_valid_market_connection(&state, Faction::Britain, st_lawrence, &data));
+    assert_eq!(deploy_squadron_cost(&state, Faction::Britain, cabot), 1);
+    apply_action(&mut state, &data, &Action::DeploySquadron { space_idx: cabot }).unwrap();
+    assert!(
+        has_valid_market_connection(&state, Faction::Britain, st_lawrence, &data),
+        "Newly deployed Naval Squadron must immediately provide Market connectivity in the same AR!"
+    );
+
+    // Displacing enemy Squadron costs 2 MP globally (no adjacency required)
+    let biscay = data.space_idx("Space_044").unwrap();
+    state.spaces[biscay].squadron = Some(Faction::France);
+    assert_eq!(deploy_squadron_cost(&state, Faction::Britain, biscay), 2);
+    let mil_before = state.mil_ap;
+    apply_action(&mut state, &data, &Action::DeploySquadron { space_idx: biscay }).unwrap();
+    assert_eq!(mil_before - state.mil_ap, 2);
+    assert_eq!(state.spaces[biscay].squadron, Some(Faction::Britain));
+
+    // --- 2. Start-of-AR Isolation BFS + Protection (+1 AP even when Isolated or Conflicted) ---
+    let mut iso_st = GameState::new(&data, 7071);
+    for sp in &mut iso_st.spaces {
+        sp.alignment = Alignment::Neutral;
+        sp.fort_damaged = false;
+        sp.squadron = None;
+        sp.conflict_markers = 0;
+    }
+    // France controls Cataraqui (base 2) + York Factory (base 2), connected to French Quebec via Cataraqui -> NOT isolated!
+    iso_st.spaces[quebec].alignment = Alignment::France;
+    iso_st.spaces[cataraqui].alignment = Alignment::France;
+    iso_st.spaces[york].alignment = Alignment::France;
+    iso_st.spaces[hudson].alignment = Alignment::Britain; // Britain's anchor to shift York Factory
+    assert!(!is_market_isolated(&iso_st, york, &data));
+    assert_eq!(shift_space_cost(&iso_st, Faction::Britain, york, &data), 2);
+
+    // Place a Conflict Marker on Cataraqui -> severs York Factory's BFS supply chain to Quebec -> York Factory is ISOLATED (1 AP)!
+    iso_st.spaces[cataraqui].conflict_markers = 1;
+    assert!(is_market_isolated(&iso_st, york, &data));
+    let bd_iso = compute_shift_cost_breakdown(&iso_st, Faction::Britain, york, &data);
+    assert!(bd_iso.is_isolated_discount);
+    assert_eq!(bd_iso.total_cost, 1);
+
+    // Test Isolated + Protected (+1 AP -> 2 AP total) on Gulf of St. Lawrence (base 3)
+    iso_st.spaces[st_lawrence].alignment = Alignment::France;
+    iso_st.spaces[quebec].alignment = Alignment::Neutral; // no French Territory/Fort/Squadron supply
+    iso_st.spaces[cabot].squadron = Some(Faction::Britain); // Britain anchor
+    assert!(is_market_isolated(&iso_st, st_lawrence, &data));
+    assert_eq!(shift_space_cost(&iso_st, Faction::Britain, st_lawrence, &data), 1);
+
+    // Add undamaged French Fort at Louisbourg -> NOT isolated anymore (connected to Fort!) AND Protected (+1 -> 4 AP!)
+    iso_st.spaces[louisbourg].alignment = Alignment::France;
+    iso_st.spaces[louisbourg].fort_damaged = false;
+    assert!(!is_market_isolated(&iso_st, st_lawrence, &data));
+    assert_eq!(shift_space_cost(&iso_st, Faction::Britain, st_lawrence, &data), 4);
+
+    // Now test Start-of-AR Isolation snapshot + Conflicted + Protected:
+    // Mark Gulf of St. Lawrence conflicted while Louisbourg (undamaged French Fort) protects it -> Base 3 -> Conflicted (1) + Protected (+1) = 2 AP!
+    iso_st.spaces[st_lawrence].conflict_markers = 1;
+    let bd_conf_prot = compute_shift_cost_breakdown(&iso_st, Faction::Britain, st_lawrence, &data);
+    assert!(bd_conf_prot.is_conflicted_discount && bd_conf_prot.is_protected);
+    assert_eq!(bd_conf_prot.total_cost, 2);
+
+    // --- 3. Fort 1-Hop Adjacency & Seizing Opponent's Damaged Fort (1 MP repair + build cost) ---
+    iso_st.spaces[louisbourg].fort_damaged = true;
+    iso_st.spaces[cabot].squadron = Some(Faction::Britain);
+    capture_ar_start_snapshot(&mut iso_st, &data); // Britain holds Cabot Strait at Start of AR
+    assert_eq!(
+        fort_action_cost(&iso_st, Faction::Britain, louisbourg, &data),
+        Some(1 + 3),
+        "Seizing opponent's damaged Louisbourg (build 3) requires 1 MP repair + 3 MP build = 4 MP"
+    );
+
+    // --- 4. War Turn Conquest Line Connectivity & Multi-Hop Chaining ---
+    let mut conq_st = GameState::new(&data, 7072);
+    for sp in &mut conq_st.spaces {
+        sp.alignment = Alignment::Neutral;
+        sp.fort_damaged = false;
+        sp.squadron = None;
+        sp.conflict_markers = 0;
+    }
+    conq_st.spaces[n_colonies].alignment = Alignment::Britain;
+    conq_st.spaces[champlain].alignment = Alignment::France;
+    conq_st.spaces[quebec].alignment = Alignment::France;
+
+    // Before CP: Champlain Valley IS reachable from Northern Colonies via dashed line; Quebec is NOT!
+    assert!(can_conquer_space_via_cp(&conq_st, Faction::Britain, champlain, &data));
+    assert!(!can_conquer_space_via_cp(&conq_st, Faction::Britain, quebec, &data));
+
+    // Conflict marker on Northern Colonies blocks dashed Conquest Line out of it!
+    conq_st.spaces[n_colonies].conflict_markers = 1;
+    assert!(!can_conquer_space_via_cp(&conq_st, Faction::Britain, champlain, &data));
+    conq_st.spaces[n_colonies].conflict_markers = 0;
+
+    // Spending 2 CP in 7YW3 conquers Champlain Valley with CP #1 AND chains into Quebec with CP #2!
+    apply_conquest_points(&mut conq_st, Faction::Britain, 2, "7YW3", &data);
+    assert_eq!(conq_st.spaces[champlain].alignment, Alignment::Britain);
+    assert_eq!(
+        conq_st.spaces[quebec].alignment,
+        Alignment::Britain,
+        "2nd CP must chain across newly conquered Champlain Valley into Quebec & Montreal!"
+    );
+
+    // --- 5. Authoritative AP Audit Ledger Verification ---
+    let mut ledger: Vec<ApAuditRound> = Vec::new();
+    let mut aud_st = GameState::new(&data, 7073);
+    apply_action(&mut aud_st, &data, &Action::SetupTurn).unwrap();
+    // Pick 2 Ministries for each player
+    for _ in 0..4 {
+        let act = get_legal_actions(&aud_st, &data)[0].clone();
+        apply_action(&mut aud_st, &data, &act).unwrap();
+    }
+    let draft_act = get_legal_actions(&aud_st, &data)[0].clone();
+    let before_draft = aud_st.clone();
+    apply_action(&mut aud_st, &data, &draft_act).unwrap();
+    record_ap_audit_action(&mut ledger, &before_draft, &aud_st, &draft_act, &data);
+    assert_eq!(ledger.len(), 1);
+    assert_eq!(ledger[0].start_dip, aud_st.dip_ap);
+    assert_eq!(ledger[0].start_mil, aud_st.mil_ap);
+    assert_eq!(ledger[0].start_econ, aud_st.econ_ap);
 }

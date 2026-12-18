@@ -74,6 +74,16 @@
                                 FontWeight="SemiBold"
                                 Padding="12,5"
                                 Margin="0,0,8,0" />
+                        <Button Content="AI AP Audit"
+                                Command="{Binding ToggleAiApAuditCommand}"
+                                ToolTip="Open/close the floating AI Action Point Accounting Ledger window"
+                                Style="{StaticResource RoyalButtonStyle}"
+                                Background="#4E1C5A"
+                                BorderBrush="#D8BC7E"
+                                Foreground="#FFE8A3"
+                                FontWeight="SemiBold"
+                                Padding="10,5"
+                                Margin="0,0,8,0" />
                         <Border Visibility="{Binding IsAiThinking, Converter={StaticResource BoolToVis}}"
                                 Background="#9E6B15"
                                 BorderBrush="#FFD700"

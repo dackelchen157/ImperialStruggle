@@ -38,8 +38,12 @@ pub enum Action {
     DeploySquadron { space_idx: usize },
     /// Constructs a new Squadron from the unbuilt pool into the Navy Box (4 Mil AP; 2 with Ministry).
     ConstructSquadron,
-    /// Removes 1 Conflict marker from a space (1 Military AP).
-    RemoveConflict { space_idx: usize },
+    /// Removes 1 Conflict marker from a space (1 matching AP, or 1 Military AP).
+    RemoveConflict {
+        space_idx: usize,
+        #[serde(default)]
+        ap_type: Option<ApType>,
+    },
     /// Buys/assigns 1 Bonus War Tile for the next War (1 Military AP or Military Upgrade).
     BuyBonusWarTile,
     /// Spends 2 AP of `ap_type` to reduce Debt by 1.
@@ -56,51 +60,339 @@ pub enum Action {
     ResolveWar,
 }
 
-/// Computes the exact AP cost for `faction` to shift/flag/unflag `space_idx`,
-/// including Fort/Squadron protection modifiers, Conflict markers, Huguenots,
-/// and active Ministry discounts.
-pub fn shift_space_cost(
+/// Itemized AP cost breakdown for shifting a space, shared by rules enforcement
+/// and the AI Action Point Accounting Ledger.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ShiftCostBreakdown {
+    pub base_cost: u8,
+    pub is_conflicted_discount: bool,
+    pub is_isolated_discount: bool,
+    pub is_protected: bool,
+    pub huguenot_penalty: bool,
+    pub ministry_discount: bool,
+    pub total_cost: u8,
+}
+
+impl ShiftCostBreakdown {
+    pub fn format_explanation(&self, ap_label: &str) -> String {
+        let mut parts = Vec::new();
+        parts.push(format!("Base {}", self.base_cost));
+        if self.is_conflicted_discount && self.is_isolated_discount {
+            parts.push("Conflicted & Isolated (->1)".into());
+        } else if self.is_conflicted_discount {
+            parts.push("Conflicted (->1)".into());
+        } else if self.is_isolated_discount {
+            parts.push("Isolated (->1)".into());
+        }
+        if self.is_protected {
+            parts.push("Protected (+1)".into());
+        }
+        if self.huguenot_penalty {
+            parts.push("Huguenot (+1)".into());
+        }
+        if self.ministry_discount {
+            parts.push("Ministry (-1)".into());
+        }
+        format!("{} = {} {}", parts.join(" • "), self.total_cost, ap_label)
+    }
+}
+
+/// Returns the alignment of `space_idx` at the start of the current Action Round
+/// (falling back to current alignment if no AR snapshot is active).
+#[inline]
+fn ar_start_alignment(state: &GameState, space_idx: usize) -> Alignment {
+    state
+        .ar_start_alignments
+        .as_ref()
+        .and_then(|v| v.get(space_idx).copied())
+        .unwrap_or_else(|| state.spaces[space_idx].alignment)
+}
+
+/// Returns the Squadron owner on `space_idx` at the start of the current Action Round
+/// (falling back to current Squadron if no AR snapshot is active).
+#[inline]
+fn ar_start_squadron(state: &GameState, space_idx: usize) -> Option<Faction> {
+    state
+        .ar_start_squadrons
+        .as_ref()
+        .and_then(|v| v.get(space_idx).copied())
+        .unwrap_or_else(|| state.spaces[space_idx].squadron)
+}
+
+/// Evaluates Isolation BFS on `state` for a single Market space:
+/// Runs BFS across un-conflicted same-owner Markets along `solid_black_line` (`adjacent`) edges;
+/// if it cannot reach an un-conflicted Territory, undamaged Fort, or Naval Squadron controlled
+/// by that owner, the Market is Isolated (`true`).
+pub fn compute_market_isolated(state: &GameState, space_idx: usize, data: &GameData) -> bool {
+    let sdef = &data.spaces[space_idx];
+    if sdef.category != SpaceCategory::Market {
+        return false;
+    }
+    let Some(owner) = state.spaces[space_idx].alignment.to_faction() else {
+        return false;
+    };
+    let owner_align = Alignment::from_faction(owner);
+
+    // If the Market itself is conflicted, it cannot traverse through itself; check if any
+    // directly adjacent un-conflicted supply anchor exists, else treat as isolated as well.
+    let mut visited = vec![false; state.spaces.len()];
+    let mut queue = std::collections::VecDeque::new();
+    visited[space_idx] = true;
+    queue.push_back(space_idx);
+
+    while let Some(u) = queue.pop_front() {
+        for &nb in &data.spaces[u].adjacent {
+            let nb_st = &state.spaces[nb];
+            // Conflict markers block supply lines and anchors
+            if nb_st.conflict_markers > 0 {
+                continue;
+            }
+            let nb_def = &data.spaces[nb];
+            let is_supply_anchor =
+                (nb_def.sub_category == SpaceSubCategory::Territory && nb_st.alignment == owner_align)
+                    || (nb_def.sub_category == SpaceSubCategory::Fort
+                        && nb_st.alignment == owner_align
+                        && !nb_st.fort_damaged)
+                    || (nb_def.category == SpaceCategory::Naval && nb_st.squadron == Some(owner));
+            if is_supply_anchor {
+                return false;
+            }
+            if nb_def.category == SpaceCategory::Market
+                && nb_st.alignment == owner_align
+                && !visited[nb]
+            {
+                visited[nb] = true;
+                queue.push_back(nb);
+            }
+        }
+    }
+
+    true
+}
+
+/// Returns whether `space_idx` (a Market) is Isolated as evaluated at the Start of the Action Round
+/// (falling back to live BFS when called outside an active Action Round, e.g., in direct unit tests).
+pub fn is_market_isolated(state: &GameState, space_idx: usize, data: &GameData) -> bool {
+    if data.spaces[space_idx].category != SpaceCategory::Market {
+        return false;
+    }
+    if state.spaces[space_idx].alignment.to_faction().is_none() {
+        return false;
+    }
+    if let Some(ref snap) = state.ar_start_isolated {
+        if let Some(&iso) = snap.get(space_idx) {
+            return iso;
+        }
+    }
+    compute_market_isolated(state, space_idx, data)
+}
+
+/// Captures the Start-of-Action-Round snapshot of alignments, squadrons, and Market Isolation BFS.
+pub fn capture_ar_start_snapshot(state: &mut GameState, data: &GameData) {
+    let alignments: Vec<Alignment> = state.spaces.iter().map(|s| s.alignment).collect();
+    let squadrons: Vec<Option<Faction>> = state.spaces.iter().map(|s| s.squadron).collect();
+    let isolated: Vec<bool> = (0..state.spaces.len())
+        .map(|idx| compute_market_isolated(state, idx, data))
+        .collect();
+    state.ar_start_alignments = Some(alignments);
+    state.ar_start_squadrons = Some(squadrons);
+    state.ar_start_isolated = Some(isolated);
+}
+
+/// Checks 1-hop `solid_black_line` Market connectivity with Start-of-AR anti-chaining:
+/// requires a directly adjacent un-conflicted Territory, undamaged Fort, Naval Space with
+/// friendly Squadron, or friendly Market ALREADY controlled at the Start of the Action Round.
+/// Political spaces never provide Market connections.
+pub fn has_valid_market_connection(
     state: &GameState,
     faction: Faction,
     space_idx: usize,
     data: &GameData,
-) -> u8 {
+) -> bool {
+    let own_align = Alignment::from_faction(faction);
+    data.spaces[space_idx].adjacent.iter().any(|&nb| {
+        let nb_st = &state.spaces[nb];
+        if nb_st.conflict_markers > 0 {
+            return false;
+        }
+        let nb_def = &data.spaces[nb];
+        match nb_def.category {
+            SpaceCategory::Political | SpaceCategory::Track => false,
+            SpaceCategory::Naval => nb_st.squadron == Some(faction),
+            SpaceCategory::Fort => match nb_def.sub_category {
+                SpaceSubCategory::Territory => nb_st.alignment == own_align,
+                SpaceSubCategory::Fort => nb_st.alignment == own_align && !nb_st.fort_damaged,
+                _ => false,
+            },
+            SpaceCategory::Market => {
+                nb_st.alignment == own_align && ar_start_alignment(state, nb) == own_align
+            }
+        }
+    })
+}
+
+/// Checks 1-hop `solid_black_line` adjacency for building a neutral Fort or repairing a friendly damaged Fort:
+/// requires a directly adjacent un-conflicted friendly Market (even just flagged this round),
+/// Naval Space with friendly Squadron, or friendly Territory.
+pub fn has_valid_fort_build_or_repair_connection(
+    state: &GameState,
+    faction: Faction,
+    space_idx: usize,
+    data: &GameData,
+) -> bool {
+    let own_align = Alignment::from_faction(faction);
+    data.spaces[space_idx].adjacent.iter().any(|&nb| {
+        let nb_st = &state.spaces[nb];
+        if nb_st.conflict_markers > 0 {
+            return false;
+        }
+        let nb_def = &data.spaces[nb];
+        (nb_def.category == SpaceCategory::Market && nb_st.alignment == own_align)
+            || (nb_def.category == SpaceCategory::Naval && nb_st.squadron == Some(faction))
+            || (nb_def.sub_category == SpaceSubCategory::Territory && nb_st.alignment == own_align)
+    })
+}
+
+/// Checks 1-hop `solid_black_line` adjacency for seizing an opponent's damaged Fort:
+/// requires controlling an adjacent un-conflicted Naval Space (Squadron) or Market
+/// at the Start of the Action Round (and still controlling it now).
+pub fn has_valid_damaged_fort_seize_connection(
+    state: &GameState,
+    faction: Faction,
+    space_idx: usize,
+    data: &GameData,
+) -> bool {
+    let own_align = Alignment::from_faction(faction);
+    data.spaces[space_idx].adjacent.iter().any(|&nb| {
+        let nb_st = &state.spaces[nb];
+        if nb_st.conflict_markers > 0 {
+            return false;
+        }
+        let nb_def = &data.spaces[nb];
+        (nb_def.category == SpaceCategory::Market
+            && nb_st.alignment == own_align
+            && ar_start_alignment(state, nb) == own_align)
+            || (nb_def.category == SpaceCategory::Naval
+                && nb_st.squadron == Some(faction)
+                && ar_start_squadron(state, nb) == Some(faction))
+    })
+}
+
+/// Returns the Military AP cost for `faction` to build, repair, or seize a damaged Fort at `space_idx`,
+/// or `None` if no Fort action is legally available there.
+pub fn fort_action_cost(
+    state: &GameState,
+    faction: Faction,
+    space_idx: usize,
+    data: &GameData,
+) -> Option<u8> {
+    let sdef = &data.spaces[space_idx];
+    if sdef.category != SpaceCategory::Fort || sdef.sub_category != SpaceSubCategory::Fort {
+        return None;
+    }
+    let sstate = &state.spaces[space_idx];
+    let own_align = Alignment::from_faction(faction);
+    let opp_align = Alignment::from_faction(faction.opponent());
+    let build_cost = sdef.control_cost.max(1);
+
+    if sstate.alignment == Alignment::Neutral {
+        if has_valid_fort_build_or_repair_connection(state, faction, space_idx, data) {
+            Some(build_cost)
+        } else {
+            None
+        }
+    } else if sstate.alignment == own_align && sstate.fort_damaged {
+        if has_valid_fort_build_or_repair_connection(state, faction, space_idx, data) {
+            Some(1)
+        } else {
+            None
+        }
+    } else if sstate.alignment == opp_align && sstate.fort_damaged {
+        if has_valid_damaged_fort_seize_connection(state, faction, space_idx, data) {
+            Some(1u8.saturating_add(build_cost))
+        } else {
+            None
+        }
+    } else {
+        None
+    }
+}
+
+/// Returns the Military AP cost to deploy a Squadron to `space_idx` (1 MP empty, 2 MP to displace opponent).
+#[inline]
+pub fn deploy_squadron_cost(state: &GameState, faction: Faction, space_idx: usize) -> u8 {
+    match state.spaces[space_idx].squadron {
+        Some(owner) if owner != faction => 2,
+        _ => 1,
+    }
+}
+
+/// Returns the matching AP type for clearing a Conflict Marker on `space_idx`.
+#[inline]
+pub fn matching_ap_for_space(sdef: &crate::data::SpaceDef) -> ApType {
+    match sdef.category {
+        SpaceCategory::Political => ApType::Diplomacy,
+        SpaceCategory::Market => ApType::Economic,
+        SpaceCategory::Fort | SpaceCategory::Naval | SpaceCategory::Track => ApType::Military,
+    }
+}
+
+/// Computes the full AP cost breakdown for `faction` to shift/flag/unflag `space_idx`,
+/// enforcing Conflicted (base 1 AP), Start-of-AR Isolation BFS (base 1 AP),
+/// 1-hop `solid_black_line` Fort/Squadron Protection (+1 AP even if Conflicted or Isolated),
+/// Huguenots, and active Ministry discounts.
+pub fn compute_shift_cost_breakdown(
+    state: &GameState,
+    faction: Faction,
+    space_idx: usize,
+    data: &GameData,
+) -> ShiftCostBreakdown {
     let sdef = &data.spaces[space_idx];
     let sstate = &state.spaces[space_idx];
     let opp = faction.opponent();
     let opp_align = Alignment::from_faction(opp);
 
-    let mut cost = sdef.control_cost.max(1);
+    let base_cost = sdef.control_cost.max(1);
+    let mut cost = base_cost;
 
-    // Protection modifier (+1 AP): adjacent or dashed-linked undamaged enemy Fort or enemy Squadron
-    let protected_by_enemy = sdef
-        .adjacent
-        .iter()
-        .chain(sdef.dashed.iter())
-        .any(|&nb| {
+    // 1. Conflicted Target reduces base shift cost to 1 AP
+    let is_conflicted_discount = sstate.conflict_markers > 0;
+    if is_conflicted_discount {
+        cost = 1;
+    }
+
+    // 2. Isolation BFS (evaluated at Start of Action Round) reduces opponent Market base cost to 1 AP
+    let is_isolated_discount = sdef.category == SpaceCategory::Market
+        && sstate.alignment == opp_align
+        && is_market_isolated(state, space_idx, data);
+    if is_isolated_discount {
+        cost = 1;
+    }
+
+    // 3. Protection (1-hop `solid_black_line` check): adjacent undamaged enemy Fort or enemy Squadron
+    //    adds +1 AP to Market shift cost (even if Conflicted or Isolated!)
+    let is_protected = sdef.category == SpaceCategory::Market
+        && sdef.adjacent.iter().any(|&nb| {
             let nb_def = &data.spaces[nb];
             let nb_st = &state.spaces[nb];
-            let enemy_fort = nb_def.category == SpaceCategory::Fort
+            let enemy_fort = nb_def.sub_category == SpaceSubCategory::Fort
                 && nb_st.alignment == opp_align
                 && !nb_st.fort_damaged;
             let enemy_sq = nb_def.category == SpaceCategory::Naval && nb_st.squadron == Some(opp);
             enemy_fort || enemy_sq
         });
-    if protected_by_enemy {
+    if is_protected {
         cost = cost.saturating_add(1);
     }
 
-    // Conflict marker adds +1 AP to shift
-    if sstate.conflict_markers > 0 {
+    // 4. Huguenot marker adds +1 AP cost for Britain
+    let huguenot_penalty = sstate.huguenot_marker && faction == Faction::Britain;
+    if huguenot_penalty {
         cost = cost.saturating_add(1);
     }
 
-    // Huguenot marker adds +1 CP cost for Britain
-    if sstate.huguenot_marker && faction == Faction::Britain {
-        cost = cost.saturating_add(1);
-    }
-
-    // Ministry discounts
+    // 5. Ministry discounts
+    let mut ministry_discount = false;
     if faction == Faction::Britain {
         // M-6 Jonathan Swift: Scotland/Ireland cost -1 Dip AP to flag
         if state.has_active_ministry(Faction::Britain, "M-6", data)
@@ -108,16 +400,36 @@ pub fn shift_space_cost(
             && (sdef.name.starts_with("Scotland") || sdef.name.starts_with("Ireland"))
         {
             cost = cost.saturating_sub(1).max(1);
+            ministry_discount = true;
         }
         // M-22 Edmund Burke: Sons of Liberty & USA spaces cost -1 Dip AP
         if state.has_active_ministry(Faction::Britain, "M-22", data)
             && (sdef.name.starts_with("Sons of Liberty") || sdef.name.starts_with("USA"))
         {
             cost = cost.saturating_sub(1).max(1);
+            ministry_discount = true;
         }
     }
 
-    cost
+    ShiftCostBreakdown {
+        base_cost,
+        is_conflicted_discount,
+        is_isolated_discount,
+        is_protected,
+        huguenot_penalty,
+        ministry_discount,
+        total_cost: cost,
+    }
+}
+
+/// Computes the exact AP cost for `faction` to shift/flag/unflag `space_idx`.
+pub fn shift_space_cost(
+    state: &GameState,
+    faction: Faction,
+    space_idx: usize,
+    data: &GameData,
+) -> u8 {
+    compute_shift_cost_breakdown(state, faction, space_idx, data).total_cost
 }
 
 /// Checks whether a space is currently unlocked in the active Era.
@@ -304,7 +616,9 @@ pub fn get_legal_actions(state: &GameState, data: &GameData) -> Vec<Action> {
                         }
                     }
                     SpaceCategory::Market => {
-                        if sstate.alignment != own_align {
+                        if sstate.alignment != own_align
+                            && has_valid_market_connection(state, p, s_idx, data)
+                        {
                             let cost = shift_space_cost(state, p, s_idx, data);
                             if state.econ_ap >= cost {
                                 actions.push(Action::ShiftSpace {
@@ -315,46 +629,21 @@ pub fn get_legal_actions(state: &GameState, data: &GameData) -> Vec<Action> {
                         }
                     }
                     SpaceCategory::Fort => {
-                        if sdef.sub_category == SpaceSubCategory::Territory {
-                            // Territories can be shifted with Diplomacy or Military AP
-                            if sstate.alignment != own_align {
-                                let cost = shift_space_cost(state, p, s_idx, data);
+                        if sdef.sub_category == SpaceSubCategory::Fort {
+                            // Fort hex: build (if neutral), repair (if friendly & damaged),
+                            // or seize (if opponent's damaged Fort with Start-of-AR Naval/Market anchor)
+                            if let Some(cost) = fort_action_cost(state, p, s_idx, data) {
                                 if state.mil_ap >= cost {
-                                    actions.push(Action::ShiftSpace {
-                                        space_idx: s_idx,
-                                        ap_type: ApType::Military,
-                                    });
-                                } else if state.dip_ap >= cost {
-                                    actions.push(Action::ShiftSpace {
-                                        space_idx: s_idx,
-                                        ap_type: ApType::Diplomacy,
-                                    });
+                                    actions.push(Action::BuildOrRepairFort { space_idx: s_idx });
                                 }
                             }
-                        } else {
-                            // Fort hex: build (if unbuilt) or repair (if friendly & damaged)
-                            let cost = shift_space_cost(state, p, s_idx, data);
-                            if sstate.alignment == Alignment::Neutral && state.mil_ap >= cost {
-                                actions.push(Action::BuildOrRepairFort { space_idx: s_idx });
-                            } else if sstate.alignment == own_align
-                                && sstate.fort_damaged
-                                && state.mil_ap >= 2
-                            {
-                                actions.push(Action::BuildOrRepairFort { space_idx: s_idx });
-                            } else if sstate.alignment != own_align
-                                && sstate.alignment != Alignment::Neutral
-                                && state.mil_ap >= cost
-                            {
-                                actions.push(Action::ShiftSpace {
-                                    space_idx: s_idx,
-                                    ap_type: ApType::Military,
-                                });
-                            }
                         }
+                        // Territories are conquered via Conquest Points during War Turns (or Events), not Peace AP.
                     }
                     SpaceCategory::Naval => {
+                        let deploy_cost = deploy_squadron_cost(state, p, s_idx);
                         if state.tracks(p).navy_box_squadrons > 0
-                            && state.mil_ap >= 1
+                            && state.mil_ap >= deploy_cost
                             && sstate.squadron != Some(p)
                         {
                             actions.push(Action::DeploySquadron { space_idx: s_idx });
@@ -363,9 +652,20 @@ pub fn get_legal_actions(state: &GameState, data: &GameData) -> Vec<Action> {
                     SpaceCategory::Track => {}
                 }
 
-                // Remove Conflict marker (1 Military AP)
-                if sstate.conflict_markers > 0 && state.mil_ap >= 1 {
-                    actions.push(Action::RemoveConflict { space_idx: s_idx });
+                // Remove Conflict marker (1 matching AP for Political/Market/Fort/Naval)
+                if sstate.conflict_markers > 0 {
+                    let match_ap = matching_ap_for_space(sdef);
+                    let has_ap = match match_ap {
+                        ApType::Diplomacy => state.dip_ap >= 1,
+                        ApType::Economic => state.econ_ap >= 1,
+                        ApType::Military => state.mil_ap >= 1,
+                    };
+                    if has_ap {
+                        actions.push(Action::RemoveConflict {
+                            space_idx: s_idx,
+                            ap_type: Some(match_ap),
+                        });
+                    }
                 }
             }
 
@@ -610,6 +910,9 @@ pub fn apply_action(
             state.advantage_used_this_ar = false;
             state.debt_taken_this_ar = 0;
 
+            // Snapshot Start-of-AR alignments, squadrons, and Market Isolation BFS
+            capture_ar_start_snapshot(state, data);
+
             // Ministry start-of-AR passive AP bonuses
             if p == Faction::France && state.has_active_ministry(Faction::France, "M-24", data) {
                 let (br_fur, fr_fur) = count_commodity_markets(state, Commodity::Furs, data);
@@ -699,6 +1002,34 @@ pub fn apply_action(
             if *space_idx >= state.spaces.len() || !is_space_unlocked(state, *space_idx, data) {
                 return Err("Space is invalid or locked in current Era.".into());
             }
+            let sdef = &data.spaces[*space_idx];
+            match sdef.category {
+                SpaceCategory::Political => {
+                    if *ap_type != ApType::Diplomacy {
+                        return Err("Political spaces require Diplomacy AP.".into());
+                    }
+                }
+                SpaceCategory::Market => {
+                    if *ap_type != ApType::Economic {
+                        return Err("Market spaces require Economic AP.".into());
+                    }
+                    if !has_valid_market_connection(state, p, *space_idx, data) {
+                        return Err(
+                            "Market requires an adjacent un-conflicted Territory, undamaged Fort, Squadron, or Start-of-AR Market."
+                                .into(),
+                        );
+                    }
+                }
+                SpaceCategory::Fort => {
+                    return Err(
+                        "Territories and Forts cannot be shifted via Peace-turn ShiftSpace (use BuildOrRepairFort or War Conquest Points)."
+                            .into(),
+                    );
+                }
+                SpaceCategory::Naval | SpaceCategory::Track => {
+                    return Err("Naval and Track spaces cannot be shifted via ShiftSpace.".into());
+                }
+            }
             let cost = shift_space_cost(state, p, *space_idx, data);
             spend_ap(state, *ap_type, cost)?;
 
@@ -734,40 +1065,38 @@ pub fn apply_action(
             if state.phase != Phase::ActionRoundSpendAp {
                 return Err("BuildOrRepairFort only valid in ActionRoundSpendAp.".into());
             }
+            if *space_idx >= state.spaces.len() || !is_space_unlocked(state, *space_idx, data) {
+                return Err("Fort space is invalid or locked in current Era.".into());
+            }
             let p = state.active_player;
             let own_align = Alignment::from_faction(p);
-            let sstate = state.spaces[*space_idx];
-            if sstate.alignment == own_align && sstate.fort_damaged {
-                spend_ap(state, ApType::Military, 2)?;
-                state.spaces[*space_idx].fort_damaged = false;
-            } else {
-                let cost = shift_space_cost(state, p, *space_idx, data);
-                spend_ap(state, ApType::Military, cost)?;
-            if cost < 4 {
-                match p {
-                    Faction::Britain => {
-                        if !state.reveal_ministry(Faction::Britain, "M-10", data) {
-                            state.reveal_ministry(Faction::Britain, "M-15", data);
-                        }
-                    }
-                    Faction::France => {
-                        state.reveal_ministry(Faction::France, "M-11", data);
-                    }
-                }
-            }
-                state.spaces[*space_idx].alignment = own_align;
-                state.spaces[*space_idx].fort_damaged = false;
-            }
+            let cost = fort_action_cost(state, p, *space_idx, data).ok_or_else(|| {
+                "Fort cannot be built, repaired, or seized without a valid adjacent un-conflicted connection."
+                    .to_string()
+            })?;
+            spend_ap(state, ApType::Military, cost)?;
+            state.spaces[*space_idx].alignment = own_align;
+            state.spaces[*space_idx].fort_damaged = false;
+            state.recompute_advantage_owners(data);
         }
         Action::DeploySquadron { space_idx } => {
             if state.phase != Phase::ActionRoundSpendAp {
                 return Err("DeploySquadron only valid in ActionRoundSpendAp.".into());
             }
+            if *space_idx >= state.spaces.len()
+                || data.spaces[*space_idx].category != SpaceCategory::Naval
+            {
+                return Err("DeploySquadron target must be a Naval space.".into());
+            }
             let p = state.active_player;
             if state.tracks(p).navy_box_squadrons == 0 {
                 return Err("No Squadrons available in Navy Box.".into());
             }
-            spend_ap(state, ApType::Military, 1)?;
+            if state.spaces[*space_idx].squadron == Some(p) {
+                return Err("Naval space already holds a friendly Squadron.".into());
+            }
+            let cost = deploy_squadron_cost(state, p, *space_idx);
+            spend_ap(state, ApType::Military, cost)?;
             state.tracks_mut(p).navy_box_squadrons -= 1;
 
             // If enemy Squadron was there, return it to enemy's Navy Box
@@ -804,14 +1133,19 @@ pub fn apply_action(
             t.unbuilt_squadrons -= 1;
             t.navy_box_squadrons += 1;
         }
-        Action::RemoveConflict { space_idx } => {
+        Action::RemoveConflict { space_idx, ap_type } => {
             if state.phase != Phase::ActionRoundSpendAp {
                 return Err("RemoveConflict only valid in ActionRoundSpendAp.".into());
             }
-            if state.spaces[*space_idx].conflict_markers == 0 {
+            if *space_idx >= state.spaces.len() || state.spaces[*space_idx].conflict_markers == 0 {
                 return Err("No Conflict marker present on space.".into());
             }
-            spend_ap(state, ApType::Military, 1)?;
+            let expected_ap = matching_ap_for_space(&data.spaces[*space_idx]);
+            let spend_kind = ap_type.unwrap_or(expected_ap);
+            if spend_kind != expected_ap && spend_kind != ApType::Military {
+                return Err("Clearing a Conflict Marker requires 1 matching AP.".into());
+            }
+            spend_ap(state, spend_kind, 1)?;
             state.spaces[*space_idx].conflict_markers -= 1;
         }
         Action::BuyBonusWarTile => {
@@ -929,6 +1263,9 @@ pub fn apply_action(
             state.active_major_action = None;
             state.can_play_event = false;
             state.can_mil_upgrade = false;
+            state.ar_start_alignments = None;
+            state.ar_start_squadrons = None;
+            state.ar_start_isolated = None;
 
             // End after 8 Action Rounds (4 per player) or if Investment Tile pool is empty
             if state.action_round >= 8 || state.available_tiles.is_empty() {
@@ -1637,7 +1974,55 @@ fn compute_theater_spoils(
     s
 }
 
-fn apply_conquest_points(state: &mut GameState, winner: Faction, cp: u8, tag: &str, data: &GameData) {
+/// Returns whether `winner` can legally spend 1 Conquest Point to seize Territory/Fort `space_idx`.
+/// - If the target has `dashed` Conquest Lines on the board, requires adjacency via a `dashed` line
+///   to at least one un-conflicted space controlled by `winner` (Territory, Fort, or Naval Squadron).
+/// - Standalone maritime/regional Territories with no `dashed` lines on the map (e.g., Gibraltar,
+///   Minorca, Asiento, Hudson Bay, Acadia) are directly conquerable when eligible in the War Theater.
+pub fn can_conquer_space_via_cp(
+    state: &GameState,
+    winner: Faction,
+    space_idx: usize,
+    data: &GameData,
+) -> bool {
+    let sdef = &data.spaces[space_idx];
+    if !matches!(
+        sdef.sub_category,
+        SpaceSubCategory::Territory | SpaceSubCategory::Fort
+    ) {
+        return false;
+    }
+    let own_align = Alignment::from_faction(winner);
+    if state.spaces[space_idx].alignment == own_align {
+        return false;
+    }
+    if sdef.dashed.is_empty() {
+        return sdef.sub_category == SpaceSubCategory::Territory;
+    }
+    sdef.dashed.iter().any(|&nb| {
+        let nb_st = &state.spaces[nb];
+        if nb_st.conflict_markers > 0 {
+            return false;
+        }
+        let nb_def = &data.spaces[nb];
+        if nb_def.category == SpaceCategory::Naval {
+            nb_st.squadron == Some(winner)
+        } else {
+            nb_st.alignment == own_align
+        }
+    })
+}
+
+/// Applies `cp` Conquest Points won in regional conflict `tag`, enforcing `dashed_conquest_line`
+/// connectivity and allowing multi-hop chaining across newly conquered Territories/Forts within
+/// the same War Resolution.
+pub fn apply_conquest_points(
+    state: &mut GameState,
+    winner: Faction,
+    cp: u8,
+    tag: &str,
+    data: &GameData,
+) {
     if cp == 0 {
         return;
     }
@@ -1647,17 +2032,33 @@ fn apply_conquest_points(state: &mut GameState, winner: Faction, cp: u8, tag: &s
         return;
     };
 
-    // Prioritize conquering opponent-controlled Territories first, then Spanish, then Neutral
-    for _ in 0..cp {
+    for remaining_cp in (1..=cp).rev() {
         let best = sp_list
             .iter()
             .copied()
             .filter(|&idx| {
-                data.spaces[idx].sub_category == SpaceSubCategory::Territory
-                    && state.spaces[idx].alignment != own_align
+                if !can_conquer_space_via_cp(state, winner, idx, data) {
+                    return false;
+                }
+                let sd = &data.spaces[idx];
+                if sd.sub_category == SpaceSubCategory::Territory {
+                    true
+                } else {
+                    // For a Fort hex: seize an opponent Fort, or seize a neutral Fort if we have >=2 CP
+                    // and it chains via dashed_connections into an unconquered Territory in this theater.
+                    state.spaces[idx].alignment == opp_align
+                        || (remaining_cp >= 2
+                            && sd.dashed.iter().any(|&next| {
+                                sp_list.contains(&next)
+                                    && data.spaces[next].sub_category == SpaceSubCategory::Territory
+                                    && state.spaces[next].alignment != own_align
+                            }))
+                }
             })
             .max_by_key(|&idx| {
                 let st = state.spaces[idx];
+                let sd = &data.spaces[idx];
+                let is_territory: u8 = u8::from(sd.sub_category == SpaceSubCategory::Territory);
                 let align_prio: u8 = if st.alignment == opp_align {
                     3
                 } else if st.alignment == Alignment::Spain {
@@ -1665,13 +2066,32 @@ fn apply_conquest_points(state: &mut GameState, winner: Faction, cp: u8, tag: &s
                 } else {
                     1
                 };
-                let adv_bonus: u8 = u8::from(data.spaces[idx].connected_advantage.is_some());
-                (align_prio, adv_bonus, usize::MAX - idx)
+                // Bonus if this Fort/Territory unlocks a dashed-linked enemy Territory for remaining CP!
+                let unlocks_enemy_terr: u8 = u8::from(
+                    remaining_cp >= 2
+                        && sd.dashed.iter().any(|&next| {
+                            sp_list.contains(&next)
+                                && data.spaces[next].sub_category == SpaceSubCategory::Territory
+                                && state.spaces[next].alignment == opp_align
+                        }),
+                );
+                let adv_bonus: u8 = u8::from(sd.connected_advantage.is_some());
+                (
+                    // Prefer directly seizing an enemy Territory, or chaining via a Fort that unlocks one
+                    if is_territory == 1 && align_prio == 3 { 4 }
+                    else if unlocks_enemy_terr == 1 { 3 }
+                    else if is_territory == 1 { 2 }
+                    else { 1 },
+                    align_prio,
+                    adv_bonus,
+                    usize::MAX - idx,
+                )
             });
 
         if let Some(target_idx) = best {
             state.spaces[target_idx].alignment = own_align;
             state.spaces[target_idx].fort_damaged = false;
+            state.spaces[target_idx].conflict_markers = 0;
             state.recompute_advantage_owners(data);
         } else {
             break;
@@ -2133,7 +2553,7 @@ pub fn collect_public_action_logs(
         Action::ConstructSquadron => {
             entries.push(format!("{} constructs a new Naval Squadron", actor_name));
         }
-        Action::RemoveConflict { space_idx } => {
+        Action::RemoveConflict { space_idx, .. } => {
             if let Some(s) = data.spaces.get(*space_idx) {
                 entries.push(format!("{} removes Conflict marker at {}", actor_name, s.name));
             }
@@ -2250,4 +2670,311 @@ pub fn collect_public_action_logs(
     }
 
     entries
+}
+
+/// One itemized step inside an Action Round's AP Accounting Ledger.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ApAuditStep {
+    pub step_no: u32,
+    pub action_label: String,
+    pub cost_breakdown: String,
+    pub delta_dip: i8,
+    pub delta_mil: i8,
+    pub delta_econ: i8,
+    pub rem_dip: u8,
+    pub rem_mil: u8,
+    pub rem_econ: u8,
+}
+
+/// Complete AP Accounting Ledger for a single Action Round (Tile base AP + Event/Ministry/TP modifiers,
+/// every action taken with exact Protection/Isolation/Conflict cost breakdown, and running balance).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ApAuditRound {
+    pub turn: u8,
+    pub action_round: u8,
+    pub faction: Faction,
+    pub tile_summary: String,
+    pub accrued_summary: String,
+    pub start_dip: u8,
+    pub start_mil: u8,
+    pub start_econ: u8,
+    pub steps: Vec<ApAuditStep>,
+}
+
+fn ap_short(ap: ApType) -> &'static str {
+    match ap {
+        ApType::Diplomacy => "DP",
+        ApType::Military => "MP",
+        ApType::Economic => "EP",
+    }
+}
+
+/// Records an Action Round AP ledger entry comparing `before` and `after` states.
+/// Strictly uses publicly observable information (no unrevealed Ministry or War Tile leakage).
+pub fn record_ap_audit_action(
+    rounds: &mut Vec<ApAuditRound>,
+    before: &GameState,
+    after: &GameState,
+    action: &Action,
+    data: &GameData,
+) {
+    let actor = before.active_player;
+    let delta_dip = (after.dip_ap as i16 - before.dip_ap as i16).clamp(-128, 127) as i8;
+    let delta_mil = (after.mil_ap as i16 - before.mil_ap as i16).clamp(-128, 127) as i8;
+    let delta_econ = (after.econ_ap as i16 - before.econ_ap as i16).clamp(-128, 127) as i8;
+
+    match action {
+        Action::DraftInvestmentTile { tile_idx } => {
+            let Some(tdef) = data.investment_tiles.get(*tile_idx) else {
+                return;
+            };
+            let mut accrued_parts = vec![format!(
+                "Tile Base: {} DP / {} MP / {} EP",
+                tdef.diplomacy_ap, tdef.military_ap, tdef.economic_ap
+            )];
+            let extra_ep = after.econ_ap.saturating_sub(tdef.economic_ap);
+            if extra_ep > 0 {
+                accrued_parts.push(format!("Ministry M-24 (+{} EP)", extra_ep));
+            }
+            if tdef.allows_military_upgrade {
+                accrued_parts.push("Free Mil Upgrade Icon".into());
+            }
+            if tdef.major_event {
+                accrued_parts.push("Event Icon".into());
+            }
+            let accrued_summary = format!(
+                "{} => Start: {} DP / {} MP / {} EP",
+                accrued_parts.join(" + "),
+                after.dip_ap,
+                after.mil_ap,
+                after.econ_ap
+            );
+            rounds.push(ApAuditRound {
+                turn: before.turn,
+                action_round: before.action_round,
+                faction: actor,
+                tile_summary: tdef.name.clone(),
+                accrued_summary,
+                start_dip: after.dip_ap,
+                start_mil: after.mil_ap,
+                start_econ: after.econ_ap,
+                steps: vec![ApAuditStep {
+                    step_no: 1,
+                    action_label: format!("Draft Tile [{}]", tdef.name),
+                    cost_breakdown: format!(
+                        "+{} DP, +{} MP, +{} EP accrued",
+                        after.dip_ap, after.mil_ap, after.econ_ap
+                    ),
+                    delta_dip: after.dip_ap as i8,
+                    delta_mil: after.mil_ap as i8,
+                    delta_econ: after.econ_ap as i8,
+                    rem_dip: after.dip_ap,
+                    rem_mil: after.mil_ap,
+                    rem_econ: after.econ_ap,
+                }],
+            });
+            return;
+        }
+        Action::SetupTurn
+        | Action::SelectMinistry { .. }
+        | Action::ExchangeMinistry { .. }
+        | Action::FinishMinistryPhase
+        | Action::ResolveScoring
+        | Action::ResolveWar => return,
+        _ => {}
+    }
+
+    let Some(round) = rounds.last_mut() else {
+        return;
+    };
+    if round.turn != before.turn || round.action_round != before.action_round || round.faction != actor {
+        return;
+    }
+
+    let step_no = (round.steps.len() as u32) + 1;
+    let (action_label, cost_breakdown) = match action {
+        Action::PlayEventCard { card_idx, pay_tp } => {
+            let title = data
+                .event_cards
+                .get(*card_idx)
+                .map_or("Event", |c| c.title.as_str());
+            let mut notes = Vec::new();
+            if *pay_tp {
+                notes.push("Paid 1 TP".into());
+            } else {
+                notes.push("Free via Tile/Ministry".into());
+            }
+            if delta_dip != 0 || delta_mil != 0 || delta_econ != 0 {
+                let mut gains = Vec::new();
+                if delta_dip != 0 {
+                    gains.push(format!("{:+} DP", delta_dip));
+                }
+                if delta_mil != 0 {
+                    gains.push(format!("{:+} MP", delta_mil));
+                }
+                if delta_econ != 0 {
+                    gains.push(format!("{:+} EP", delta_econ));
+                }
+                let gain_str = gains.join(", ");
+                notes.push(format!("Event/Ministry AP: {}", gain_str));
+                round.accrued_summary.push_str(&format!(" | Event [{}]: {}", title, gain_str));
+            }
+            (format!("Play Event [{}]", title), notes.join(" • "))
+        }
+        Action::SkipEvent => ("Skip Event".into(), "0 AP".into()),
+        Action::ShiftSpace { space_idx, ap_type } => {
+            let sname = data
+                .spaces
+                .get(*space_idx)
+                .map_or("Space", |s| s.name.as_str());
+            let was_enemy = before
+                .spaces
+                .get(*space_idx)
+                .map_or(false, |s| s.alignment == Alignment::from_faction(actor.opponent()));
+            let verb = if was_enemy { "Unflag" } else { "Flag" };
+            let bd = compute_shift_cost_breakdown(before, actor, *space_idx, data);
+            (
+                format!("{} {}", verb, sname),
+                bd.format_explanation(ap_short(*ap_type)),
+            )
+        }
+        Action::BuildOrRepairFort { space_idx } => {
+            let sdef = &data.spaces[*space_idx];
+            let bst = before.spaces[*space_idx];
+            let own_align = Alignment::from_faction(actor);
+            let (label, detail) = if bst.alignment == Alignment::Neutral {
+                (
+                    format!("Build Fort: {}", sdef.name),
+                    format!("Base {} MP = {} MP", sdef.control_cost.max(1), -delta_mil),
+                )
+            } else if bst.alignment == own_align {
+                (
+                    format!("Repair Fort: {}", sdef.name),
+                    format!("Repair Friendly Fort = {} MP", -delta_mil),
+                )
+            } else {
+                (
+                    format!("Seize Damaged Fort: {}", sdef.name),
+                    format!(
+                        "1 MP Repair + {} MP Build = {} MP",
+                        sdef.control_cost.max(1),
+                        -delta_mil
+                    ),
+                )
+            };
+            (label, detail)
+        }
+        Action::DeploySquadron { space_idx } => {
+            let sname = data
+                .spaces
+                .get(*space_idx)
+                .map_or("Naval", |s| s.name.as_str());
+            let displaced = before
+                .spaces
+                .get(*space_idx)
+                .and_then(|s| s.squadron)
+                .map_or(false, |sq| sq != actor);
+            let detail = if displaced {
+                "Displace Enemy Squadron = 2 MP".into()
+            } else {
+                "Empty Naval Space = 1 MP".into()
+            };
+            (format!("Deploy Squadron -> {}", sname), detail)
+        }
+        Action::ConstructSquadron => {
+            let cost = squadron_construct_cost(before, actor, data);
+            let detail = if cost < 4 {
+                format!("Base 4 MP • Ministry Discount = {} MP", cost)
+            } else {
+                "Base 4 MP = 4 MP".into()
+            };
+            ("Construct Squadron".into(), detail)
+        }
+        Action::RemoveConflict { space_idx, ap_type } => {
+            let sdef = &data.spaces[*space_idx];
+            let used = ap_type.unwrap_or_else(|| matching_ap_for_space(sdef));
+            (
+                format!("Clear Conflict: {}", sdef.name),
+                format!("1 {} (matching AP)", ap_short(used)),
+            )
+        }
+        Action::BuyBonusWarTile => {
+            let detail = if before.can_mil_upgrade {
+                "Free via Tile Military Upgrade Icon (0 MP)".into()
+            } else {
+                "1 MP".into()
+            };
+            ("Place Hidden Bonus War Tile".into(), detail)
+        }
+        Action::ReduceDebt { ap_type } => (
+            "Reduce Debt (-1)".into(),
+            format!("2 {}", ap_short(*ap_type)),
+        ),
+        Action::TakeDebtForAp { ap_type } => {
+            let gained = match ap_type {
+                ApType::Diplomacy => delta_dip,
+                ApType::Military => delta_mil,
+                ApType::Economic => delta_econ,
+            };
+            let note = if gained >= 2 {
+                format!("+1 Debt -> +{} {} (M-23 Turgot)", gained, ap_short(*ap_type))
+            } else {
+                format!("+1 Debt -> +{} {}", gained, ap_short(*ap_type))
+            };
+            round.accrued_summary.push_str(&format!(" | Debt: +{} {}", gained, ap_short(*ap_type)));
+            (format!("Take Debt (+{} {})", gained, ap_short(*ap_type)), note)
+        }
+        Action::ActivateAdvantage { advantage_idx } => {
+            let aname = data
+                .advantages
+                .get(*advantage_idx)
+                .map_or("Advantage", |a| a.name.as_str());
+            let mut gains = Vec::new();
+            if delta_dip > 0 {
+                gains.push(format!("+{} DP", delta_dip));
+            }
+            if delta_mil > 0 {
+                gains.push(format!("+{} MP", delta_mil));
+            }
+            if delta_econ > 0 {
+                gains.push(format!("+{} EP", delta_econ));
+            }
+            let tp_gain = after
+                .tracks(actor)
+                .treaty_points
+                .saturating_sub(before.tracks(actor).treaty_points);
+            if tp_gain > 0 {
+                gains.push(format!("+{} TP", tp_gain));
+            }
+            let gain_str = if gains.is_empty() {
+                "Activated (0 AP)".into()
+            } else {
+                gains.join(", ")
+            };
+            if delta_dip > 0 || delta_mil > 0 || delta_econ > 0 {
+                round.accrued_summary.push_str(&format!(" | Adv [{}]: {}", aname, gain_str));
+            }
+            (format!("Activate Advantage [{}]", aname), gain_str)
+        }
+        Action::EndActionRound => (
+            format!("End Action Round {}", before.action_round),
+            format!(
+                "Unspent discarded: {} DP / {} MP / {} EP",
+                before.dip_ap, before.mil_ap, before.econ_ap
+            ),
+        ),
+        _ => return,
+    };
+
+    round.steps.push(ApAuditStep {
+        step_no,
+        action_label,
+        cost_breakdown,
+        delta_dip,
+        delta_mil,
+        delta_econ,
+        rem_dip: after.dip_ap,
+        rem_mil: after.mil_ap,
+        rem_econ: after.econ_ap,
+    });
 }

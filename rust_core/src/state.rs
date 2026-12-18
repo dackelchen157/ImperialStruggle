@@ -260,6 +260,15 @@ pub struct GameState {
     pub advantage_used_this_ar: bool,
     pub debt_taken_this_ar: u8,
 
+    /// Start-of-Action-Round snapshots for Market anti-chaining, damaged enemy Fort capture,
+    /// and Start-of-AR Isolation BFS evaluation.
+    #[serde(default)]
+    pub ar_start_alignments: Option<Vec<Alignment>>,
+    #[serde(default)]
+    pub ar_start_squadrons: Option<Vec<Option<Faction>>>,
+    #[serde(default)]
+    pub ar_start_isolated: Option<Vec<bool>>,
+
     /// 5-zone Event Card tracker (indexed by `EventCardDef.idx`, 0..41).
     pub card_zones: Vec<CardZone>,
     /// Ordered draw deck (top = last element) for deterministic shuffling/dealing.
@@ -371,6 +380,9 @@ impl GameState {
             event_played_this_ar: false,
             advantage_used_this_ar: false,
             debt_taken_this_ar: 0,
+            ar_start_alignments: None,
+            ar_start_squadrons: None,
+            ar_start_isolated: None,
             card_zones,
             draw_deck_order,
             removed_ministries: vec![false; data.ministry_cards.len()],
