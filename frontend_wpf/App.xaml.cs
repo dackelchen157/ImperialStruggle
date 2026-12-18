@@ -53,6 +53,7 @@ public partial class App : Application
             var dataDir = MainWindowViewModel.ResolveDataDir();
             var catalog = StaticGameCatalog.Load(dataDir);
             VerifyAllMappedArtwork(catalog);
+            VerifyWindowBoundsPersistence();
 
             // Verify Blend design-time sample data path (null dataDir -> LoadDesignTimeSampleData)
             using (var designVm = new MainWindowViewModel(dataDir: null))
@@ -111,6 +112,7 @@ public partial class App : Application
                 testWindow = new MainWindow
                 {
                     DataContext = vm,
+                    PersistWindowBounds = false,
                     ShowInTaskbar = false,
                     WindowStartupLocation = WindowStartupLocation.Manual,
                     Left = -32000,
@@ -438,5 +440,62 @@ public partial class App : Application
             throw new Exception($"Missing or undecodable artwork ({missing.Count}/{checkedCount}):\n  " + string.Join("\n  ", missing.Take(20)));
 
         Console.WriteLine($"[SmokeTest] Verified ALL {checkedCount} mapped artwork BitmapImages decoded cleanly (0 missing)!");
+    }
+
+    private static void VerifyWindowBoundsPersistence()
+    {
+        string tempFile = System.IO.Path.Combine(
+            System.IO.Path.GetTempPath(),
+            $"imperial_struggle_window_test_{Guid.NewGuid():N}.json");
+        try
+        {
+            var initial = new WindowSettingsFile
+            {
+                MainWindow = new WindowBoundsState
+                {
+                    Left = 120,
+                    Top = 80,
+                    Width = 1600,
+                    Height = 960,
+                    WindowState = nameof(WindowState.Maximized)
+                },
+                HandPopoutWindow = new WindowBoundsState
+                {
+                    Left = -1500,
+                    Top = 200,
+                    Width = 1080,
+                    Height = 460,
+                    WindowState = nameof(WindowState.Normal)
+                }
+            };
+            WindowSettingsStore.Save(initial, tempFile);
+            var reloaded = WindowSettingsStore.Load(tempFile);
+            if (reloaded.MainWindow is null || reloaded.HandPopoutWindow is null ||
+                reloaded.MainWindow.Width != 1600 || reloaded.MainWindow.WindowState != nameof(WindowState.Maximized) ||
+                reloaded.HandPopoutWindow.Left != -1500)
+                throw new Exception("WindowSettingsStore failed JSON round-trip for MainWindow/HandPopoutWindow.");
+
+            // Multi-monitor case: left monitor [-1920..0) + primary [0..1920) -> preserves negative-X second monitor coordinates
+            var dualMonitor = new Rect(-1920, 0, 3840, 1080);
+            var primary = new Rect(0, 0, 1920, 1040);
+            var keptOnLeftMonitor = WindowSettingsStore.ClampToVisibleVirtualScreen(
+                reloaded.HandPopoutWindow, dualMonitor, primary, 520, 260);
+            if (keptOnLeftMonitor is null || keptOnLeftMonitor.Left != -1500 || keptOnLeftMonitor.Top != 200)
+                throw new Exception("WindowSettingsStore unexpectedly moved a valid second-monitor window.");
+
+            // Disconnected monitor case: virtual screen is now only primary [0..1920) -> must pull back onto primary screen
+            var singleMonitor = new Rect(0, 0, 1920, 1080);
+            var rescued = WindowSettingsStore.ClampToVisibleVirtualScreen(
+                reloaded.HandPopoutWindow, singleMonitor, primary, 520, 260);
+            if (rescued is null || rescued.Left < 0 || rescued.Top < 0 || rescued.Left + rescued.Width > primary.Right)
+                throw new Exception($"WindowSettingsStore failed to rescue off-screen window: {rescued?.Left},{rescued?.Top}");
+
+            Console.WriteLine("[SmokeTest] Verified WindowSettingsStore JSON persistence + multi-monitor bounds safety!");
+        }
+        finally
+        {
+            if (System.IO.File.Exists(tempFile))
+                System.IO.File.Delete(tempFile);
+        }
     }
 }

@@ -1,6 +1,7 @@
 using System;
 using System.ComponentModel;
 using System.Windows;
+using ImperialStruggle.WPF.Helpers;
 using ImperialStruggle.WPF.ViewModels;
 
 namespace ImperialStruggle.WPF.Views;
@@ -11,11 +12,32 @@ public partial class MainWindow : Window
     private HandPopoutWindow? _handPopoutWindow;
     private bool _isClosingPopoutProgrammatically;
 
+    /// <summary>
+    /// Disabled for off-screen automated smoke tests so test runs never overwrite user settings.
+    /// </summary>
+    internal bool PersistWindowBounds { get; set; } = true;
+
     public MainWindow()
     {
         InitializeComponent();
         DataContextChanged += OnMainWindowDataContextChanged;
         Closed += OnMainWindowClosed;
+    }
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+
+        if (!DesignerProperties.GetIsInDesignMode(this) && PersistWindowBounds)
+            WindowSettingsStore.RestoreMainWindow(this);
+    }
+
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        base.OnClosing(e);
+
+        if (!e.Cancel && !DesignerProperties.GetIsInDesignMode(this) && PersistWindowBounds)
+            WindowSettingsStore.SaveMainWindow(this);
     }
 
     private void OnMainWindowDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
@@ -64,8 +86,9 @@ public partial class MainWindow : Window
                 popout.Owner = this;
 
             // Keep test/offscreen smoke-test windows offscreen if MainWindow is intentionally offscreen
-            if (Left <= -10000 || Top <= -10000)
+            if (!PersistWindowBounds || Left <= -10000 || Top <= -10000)
             {
+                popout.PersistWindowBounds = false;
                 popout.ShowInTaskbar = false;
                 popout.WindowStartupLocation = WindowStartupLocation.Manual;
                 popout.Left = -32000;
