@@ -22,6 +22,9 @@ public sealed class UiStateSnapshotDto
 
     [JsonPropertyName("ap_audit_rounds")]
     public List<ApAuditRoundDto> ApAuditRounds { get; set; } = new();
+
+    [JsonPropertyName("event_card_targets")]
+    public Dictionary<int, List<int>> EventCardTargets { get; set; } = new();
 }
 
 public sealed class ApAuditStepDto
@@ -386,6 +389,10 @@ public sealed class ActionDto
     [JsonPropertyName("pay_tp")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? PayTp { get; set; }
+
+    [JsonPropertyName("target_space_idx")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? TargetSpaceIdx { get; set; }
 
     [JsonPropertyName("space_idx")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

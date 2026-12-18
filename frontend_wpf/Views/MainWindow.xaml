@@ -329,5 +329,70 @@
             </Border>
         </Border>
 
+        <!-- Modal Overlay: Interactive Event Card Target Space Picker (Human Play) -->
+        <Border Grid.RowSpan="2"
+                Visibility="{Binding IsEventTargetModalOpen, Converter={StaticResource BoolToVis}}"
+                Background="#C8160619"
+                Panel.ZIndex="530">
+            <Border Width="540"
+                    MaxHeight="520"
+                    Background="#401449"
+                    BorderBrush="#FFD700"
+                    BorderThickness="2"
+                    CornerRadius="8"
+                    Padding="16"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                        <Button Content="Cancel"
+                                DockPanel.Dock="Right"
+                                Command="{Binding CloseEventTargetModalCommand}"
+                                Style="{StaticResource RoyalButtonStyle}"
+                                Background="#5A2266"
+                                BorderBrush="#8A4899"
+                                Foreground="#FFFFFF"
+                                Padding="14,5" />
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="{Binding EventTargetModalTitle}"
+                                       FontSize="15"
+                                       FontWeight="Bold"
+                                       Foreground="#FFD700" />
+                            <TextBlock Text="{Binding EventTargetModalSubtitle}"
+                                       FontSize="11.5"
+                                       Foreground="#DEC9E8"
+                                       Margin="0,2,0,0" />
+                        </StackPanel>
+                    </DockPanel>
+
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <ItemsControl ItemsSource="{Binding EventTargetChoices}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:EventTargetChoiceViewModel}">
+                                    <Button Command="{Binding SelectCommand}"
+                                            Style="{StaticResource RoyalButtonStyle}"
+                                            HorizontalContentAlignment="Left"
+                                            Background="#2D0F34"
+                                            BorderBrush="#9E7D4E"
+                                            Padding="12,8"
+                                            Margin="0,0,0,6">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding SpaceName}"
+                                                       FontSize="12.5"
+                                                       FontWeight="Bold"
+                                                       Foreground="#FFF4D1" />
+                                            <TextBlock Text="{Binding Detail}"
+                                                       FontSize="10.5"
+                                                       Foreground="#D4BFE0" />
+                                        </StackPanel>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+        </Border>
+
     </Grid>
 </Window>

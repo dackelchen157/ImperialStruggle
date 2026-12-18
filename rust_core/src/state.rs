@@ -292,6 +292,15 @@ pub struct GameState {
     pub event_played_this_ar: bool,
     pub advantage_used_this_ar: bool,
     pub debt_taken_this_ar: u8,
+    /// Temporary AR-scoped Squadron construction discount (EV_04 South Sea Speculation Bonus: -2 MP).
+    #[serde(default)]
+    pub ar_squadron_cost_discount: u8,
+    /// Temporary AR-scoped -1 DP discount for Britain unflagging FR spaces in Spain/Austria (EV_17 Pacte de Famille).
+    #[serde(default)]
+    pub ar_spain_austria_unflag_discount: bool,
+    /// Squadrons parked on the Turn Track (`[Britain, France]`) returning to Navy Box on next Reset Phase (EV_18, EV_25).
+    #[serde(default)]
+    pub turn_track_squadrons: [u8; 2],
 
     /// Start-of-Action-Round snapshots for Market anti-chaining, damaged enemy Fort capture,
     /// and Start-of-AR Isolation BFS evaluation.
@@ -414,6 +423,9 @@ impl GameState {
             event_played_this_ar: false,
             advantage_used_this_ar: false,
             debt_taken_this_ar: 0,
+            ar_squadron_cost_discount: 0,
+            ar_spain_austria_unflag_discount: false,
+            turn_track_squadrons: [0, 0],
             ar_start_alignments: None,
             ar_start_squadrons: None,
             ar_start_isolated: None,

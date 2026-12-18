@@ -1947,3 +1947,133 @@ fn test_graph_connectivity_antichain_isolation_protection_conflict_and_conquest_
     assert_eq!(cf_st.spaces[conflicted_fur].conflict_markers, 0);
     assert_eq!(cf_st.spaces[conflicted_fur].conflict_source, None);
 }
+
+#[test]
+fn test_rule_5_6_1_bonus_war_tile_cost_and_event_cards_audit() {
+    use crate::effects::{execute_card_effect_with_target, get_event_card_valid_targets};
+    use crate::rules::squadron_construct_cost;
+
+    let data = load_repo_data();
+
+    // --- 1. Rule 5.6.1: Buying a Bonus War Tile costs 2 MP (1 MP is insufficient; free with Mil Upgrade icon) ---
+    let mut state = GameState::new(&data, 8080);
+    state.active_player = Faction::Britain;
+    state.phase = Phase::ActionRoundSpendAp;
+    state.can_mil_upgrade = false;
+    state.mil_ap = 1;
+    assert!(
+        !get_legal_actions(&state, &data).contains(&Action::BuyBonusWarTile),
+        "Rule 5.6.1: 1 MP must NOT be enough to buy a Bonus War Tile!"
+    );
+    assert!(
+        apply_action(&mut state, &data, &Action::BuyBonusWarTile).is_err(),
+        "Rule 5.6.1: apply_action(BuyBonusWarTile) with 1 MP must fail!"
+    );
+
+    state.mil_ap = 2;
+    assert!(get_legal_actions(&state, &data).contains(&Action::BuyBonusWarTile));
+    let before_tiles = state.tracks(Faction::Britain).bonus_war_tiles_assigned;
+    apply_action(&mut state, &data, &Action::BuyBonusWarTile).unwrap();
+    assert_eq!(state.mil_ap, 0, "Buying Bonus War Tile must deduct exactly 2 MP");
+    assert_eq!(
+        state.tracks(Faction::Britain).bonus_war_tiles_assigned,
+        before_tiles + 1
+    );
+
+    // Free Military Upgrade icon allows 0 MP purchase
+    state.mil_ap = 0;
+    state.can_mil_upgrade = true;
+    assert!(get_legal_actions(&state, &data).contains(&Action::BuyBonusWarTile));
+    apply_action(&mut state, &data, &Action::BuyBonusWarTile).unwrap();
+    assert!(!state.can_mil_upgrade);
+
+    // --- 2. EV_06 Native American Alliances (Britain: Shift NA Local Alliance; France: +2 EP + Bonus Unflag NA Local Alliance) ---
+    let mut ev6 = GameState::new(&data, 8081);
+    let algonquin = data.space_idx("Space_002").unwrap(); // France at start
+    let iroquois = data.space_idx("Space_030").unwrap();  // Neutral at start
+    let sons_of_lib = data.space_idx("Space_024").unwrap(); // Revolution-only Local Alliance
+    ev6.spaces[iroquois].alignment = Alignment::Neutral;
+    ev6.spaces[algonquin].alignment = Alignment::France;
+
+    // Valid targets for Britain EV_06 in Succession Era must be strictly unlocked NA Local Alliances (Algonquin & Iroquois, NOT locked Sons of Liberty)
+    let br_targets = get_event_card_valid_targets(&ev6, Faction::Britain, 6, &data);
+    assert!(br_targets.contains(&iroquois) && br_targets.contains(&algonquin) && !br_targets.contains(&sons_of_lib));
+    assert!(br_targets.iter().all(|&i| data.spaces[i].sub_category == crate::data::SpaceSubCategory::LocalAlliance));
+
+    // Britain explicitly targets Iroquois -> shifts Neutral -> Britain!
+    execute_card_effect_with_target(&mut ev6, Faction::Britain, &event_card_effect(6), Some(iroquois), &data);
+    assert_eq!(ev6.spaces[iroquois].alignment, Alignment::Britain, "EV_06 Britain must shift targeted Neutral Iroquois -> Britain");
+
+    // Britain targets French Algonquin -> true 1-step shift (France -> Neutral, NOT jumping straight to Britain!)
+    execute_card_effect_with_target(&mut ev6, Faction::Britain, &event_card_effect(6), Some(algonquin), &data);
+    assert_eq!(ev6.spaces[algonquin].alignment, Alignment::Neutral, "EV_06 Shift on enemy Local Alliance must shift 1 step (France -> Neutral)");
+
+    // France playing EV_06 receives +2 Economic AP (and with Mercantilism unflags British Iroquois)
+    ev6.econ_ap = 0;
+    let fr_merc = data.ministry_cards.iter().find(|m| m.faction == Faction::France && m.keywords.iter().any(|k| k == "Mercantilism")).unwrap().idx;
+    ev6.tracks_mut(Faction::France).active_ministries[0] = Some(ActiveMinistrySlot { ministry_idx: fr_merc, is_revealed: false });
+    execute_card_effect_with_target(&mut ev6, Faction::France, &event_card_effect(6), Some(iroquois), &data);
+    assert_eq!(ev6.econ_ap, 2, "EV_06 France must gain +2 Economic AP");
+    assert_eq!(ev6.spaces[iroquois].alignment, Alignment::Neutral, "EV_06 France Mercantilism bonus must unflag British Iroquois");
+
+    // --- 3. EV_04 South Sea Speculation Bonus: -2 MP Squadron construction (down to 0 MP with M-10) ---
+    let mut ev4 = GameState::new(&data, 8082);
+    let m10 = data.ministry_cards.iter().find(|m| m.id == "M-10").unwrap().idx; // 2 MP Squadron
+    let br_fin = data.ministry_cards.iter().find(|m| m.faction == Faction::Britain && m.keywords.iter().any(|k| k == "Finance")).unwrap().idx;
+    ev4.tracks_mut(Faction::Britain).active_ministries = [
+        Some(ActiveMinistrySlot { ministry_idx: m10, is_revealed: true }),
+        Some(ActiveMinistrySlot { ministry_idx: br_fin, is_revealed: false }),
+    ];
+    assert_eq!(squadron_construct_cost(&ev4, Faction::Britain, &data), 2);
+    execute_card_effect(&mut ev4, Faction::Britain, &event_card_effect(4), &data);
+    assert_eq!(squadron_construct_cost(&ev4, Faction::Britain, &data), 0, "EV_04 Finance bonus must allow 0 MP Squadron construction!");
+
+    // --- 4. EV_07 Austro-Spanish Rivalry (Britain): Conflict specifically in Spain ---
+    let mut ev7 = GameState::new(&data, 8083);
+    execute_card_effect(&mut ev7, Faction::Britain, &event_card_effect(7), &data);
+    let spain_conf = data.map_space_indices.iter().copied().find(|&i| ev7.spaces[i].conflict_markers > 0).unwrap();
+    assert!(data.spaces[spain_conf].name.starts_with("Spain"), "EV_07 Britain must place Conflict in Spain, got {}", data.spaces[spain_conf].name);
+
+    // --- 5. EV_09 Great Northern War (France): If Russia already FR-flagged, score +2 VP instead ---
+    let mut ev9 = GameState::new(&data, 8084);
+    let russia = data.spaces.iter().find(|s| s.name.starts_with("Russia")).unwrap().idx;
+    ev9.spaces[russia].alignment = Alignment::France;
+    ev9.vp = 15;
+    execute_card_effect(&mut ev9, Faction::France, &event_card_effect(9), &data);
+    assert_eq!(ev9.vp, 13, "EV_09 France must score 2 VP (15 -> 13) when Russia is already FR-flagged");
+
+    // --- 6. EV_32 Haitian Revolution: Clearing HaitianRev Conflict costs 2 matching AP ---
+    let mut ev32 = GameState::new(&data, 8085);
+    ev32.active_player = Faction::Britain;
+    ev32.phase = Phase::ActionRoundSpendAp;
+    execute_card_effect(&mut ev32, Faction::France, &event_card_effect(32), &data);
+    let sugar_cf = data.map_space_indices.iter().copied().find(|&i| ev32.spaces[i].conflict_source == Some(crate::state::ConflictSource::HaitianRev)).unwrap();
+    ev32.econ_ap = 1;
+    assert!(apply_action(&mut ev32, &data, &Action::RemoveConflict { space_idx: sugar_cf, ap_type: Some(crate::data::ApType::Economic) }).is_err());
+    ev32.econ_ap = 2;
+    apply_action(&mut ev32, &data, &Action::RemoveConflict { space_idx: sugar_cf, ap_type: Some(crate::data::ApType::Economic) }).unwrap();
+    assert_eq!(ev32.econ_ap, 0);
+    assert_eq!(ev32.spaces[sugar_cf].conflict_markers, 0);
+
+    // --- 7. EV_37 Debt Crisis: +3 EP ONLY when having more Available Debt than opponent ---
+    let mut ev37 = GameState::new(&data, 8086);
+    ev37.econ_ap = 0;
+    // Equal available debt (6 vs 6) -> must NOT grant 3 EP!
+    execute_card_effect(&mut ev37, Faction::Britain, &event_card_effect(37), &data);
+    assert_eq!(ev37.econ_ap, 0, "EV_37 must NOT grant 3 EP when Available Debt is tied!");
+    // Opponent takes 1 Debt -> Britain now has more Available Debt (6 vs 5) -> grants 3 EP!
+    ev37.tracks_mut(Faction::France).debt = 1;
+    execute_card_effect(&mut ev37, Faction::Britain, &event_card_effect(37), &data);
+    assert_eq!(ev37.econ_ap, 3, "EV_37 must grant 3 EP when having strictly more Available Debt!");
+
+    // --- 8. EV_40 Falklands Crisis (Britain): flat +1 VP (not per flag) ---
+    let mut ev40 = GameState::new(&data, 8087);
+    ev40.vp = 15;
+    for &i in &data.map_space_indices {
+        if data.spaces[i].name.starts_with("Spain") {
+            ev40.spaces[i].alignment = Alignment::Britain;
+        }
+    }
+    execute_card_effect(&mut ev40, Faction::Britain, &event_card_effect(40), &data);
+    assert_eq!(ev40.vp, 16, "EV_40 Britain must score flat +1 VP (15 -> 16), not +1 per Spain space");
+}

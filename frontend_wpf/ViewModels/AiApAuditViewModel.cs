@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Windows.Input;
 
 namespace ImperialStruggle.WPF.ViewModels;
 
@@ -49,4 +50,12 @@ public sealed class AiApAuditRoundViewModel
     public string StartPoolBadge => $"Start: {StartDip} DP / {StartMil} MP / {StartEcon} EP";
     public bool IsBritain => Faction == "Britain";
     public bool IsFrance => Faction == "France";
+}
+
+public sealed class EventTargetChoiceViewModel
+{
+    public int SpaceIndex { get; init; }
+    public string SpaceName { get; init; } = string.Empty;
+    public string Detail { get; init; } = string.Empty;
+    public ICommand? SelectCommand { get; init; }
 }

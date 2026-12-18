@@ -3,7 +3,7 @@ use crate::data::{
     SpaceSubCategory, WarCode, WarTileBonusEffect,
 };
 use crate::effects::{
-    count_commodity_markets, count_region_flags, event_card_effect, execute_card_effect,
+    count_commodity_markets, count_region_flags, event_card_effect, execute_card_effect_with_target,
 };
 use crate::state::{
     ActiveMinistrySlot, CardZone, ConflictSource, GameState, Phase, RegionAwardBox,
@@ -26,8 +26,14 @@ pub enum Action {
     FinishMinistryPhase,
     /// Drafts one face-up Investment Tile to begin an Action Round.
     DraftInvestmentTile { tile_idx: usize },
-    /// Plays an Event Card from hand (optionally paying 1 TP when using a tile match).
-    PlayEventCard { card_idx: usize, pay_tp: bool },
+    /// Plays an Event Card from hand (optionally paying 1 TP when using a tile match,
+    /// and optionally specifying a human-chosen `target_space_idx`).
+    PlayEventCard {
+        card_idx: usize,
+        pay_tp: bool,
+        #[serde(default)]
+        target_space_idx: Option<usize>,
+    },
     /// Declines playing an Event Card this Action Round and moves to spending AP.
     SkipEvent,
     /// Flags a neutral/Spanish space or unflags an enemy space using the matching AP type.
@@ -44,7 +50,7 @@ pub enum Action {
         #[serde(default)]
         ap_type: Option<ApType>,
     },
-    /// Buys/assigns 1 Bonus War Tile for the next War (1 Military AP or Military Upgrade).
+    /// Buys/assigns 1 Bonus War Tile for the next War (Rule 5.6.1: 2 Military AP, or free with Military Upgrade icon).
     BuyBonusWarTile,
     /// Spends 2 AP of `ap_type` to reduce Debt by 1.
     ReduceDebt { ap_type: ApType },
@@ -409,6 +415,14 @@ pub fn compute_shift_cost_breakdown(
             cost = cost.saturating_sub(1).max(1);
             ministry_discount = true;
         }
+        // EV_17 Pacte de Famille (Britain): FR-flagged Spain/Austria spaces cost -1 Dip AP to unflag this AR
+        if state.ar_spain_austria_unflag_discount
+            && sstate.alignment == Alignment::France
+            && (sdef.name.starts_with("Spain") || sdef.name.starts_with("Austria"))
+        {
+            cost = cost.saturating_sub(1).max(1);
+            ministry_discount = true;
+        }
     }
 
     ShiftCostBreakdown {
@@ -451,9 +465,10 @@ pub fn is_space_unlocked(state: &GameState, space_idx: usize, data: &GameData) -
     }
 }
 
-/// Computes the Military AP cost for `faction` to construct a new Squadron.
+/// Computes the Military AP cost for `faction` to construct a new Squadron
+/// (including Ministry discounts and EV_04 South Sea Speculation AR discount, which can reach 0 MP).
 pub fn squadron_construct_cost(state: &GameState, faction: Faction, data: &GameData) -> u8 {
-    match faction {
+    let base: u8 = match faction {
         Faction::Britain => {
             if state.has_active_ministry(Faction::Britain, "M-10", data)
                 || state.has_active_ministry(Faction::Britain, "M-15", data)
@@ -472,7 +487,8 @@ pub fn squadron_construct_cost(state: &GameState, faction: Faction, data: &GameD
                 4
             }
         }
-    }
+    };
+    base.saturating_sub(state.ar_squadron_cost_discount)
 }
 
 /// Returns all legal actions available in the current `GameState`.
@@ -579,12 +595,14 @@ pub fn get_legal_actions(state: &GameState, data: &GameData) -> Vec<Action> {
                     actions.push(Action::PlayEventCard {
                         card_idx,
                         pay_tp: false,
+                        target_space_idx: None,
                     });
                 } else if state.can_play_event && tp >= 1 {
                     // Spend 1 TP to play an Event Card whose icon doesn't match the tile's Major Action
                     actions.push(Action::PlayEventCard {
                         card_idx,
                         pay_tp: true,
+                        target_space_idx: None,
                     });
                 }
             }
@@ -652,13 +670,18 @@ pub fn get_legal_actions(state: &GameState, data: &GameData) -> Vec<Action> {
                     SpaceCategory::Track => {}
                 }
 
-                // Remove Conflict marker (1 matching AP for Political/Market/Fort/Naval)
+                // Remove Conflict marker (1 matching AP; +1 extra AP for EV_32 Haitian Revolution markers)
                 if sstate.conflict_markers > 0 {
                     let match_ap = matching_ap_for_space(sdef);
+                    let req_ap: u8 = if sstate.conflict_source == Some(ConflictSource::HaitianRev) {
+                        2
+                    } else {
+                        1
+                    };
                     let has_ap = match match_ap {
-                        ApType::Diplomacy => state.dip_ap >= 1,
-                        ApType::Economic => state.econ_ap >= 1,
-                        ApType::Military => state.mil_ap >= 1,
+                        ApType::Diplomacy => state.dip_ap >= req_ap,
+                        ApType::Economic => state.econ_ap >= req_ap,
+                        ApType::Military => state.mil_ap >= req_ap,
                     };
                     if has_ap {
                         actions.push(Action::RemoveConflict {
@@ -675,8 +698,8 @@ pub fn get_legal_actions(state: &GameState, data: &GameData) -> Vec<Action> {
                 actions.push(Action::ConstructSquadron);
             }
 
-            // 3. Buy Bonus War Tile (1 Military AP or Military Upgrade icon; max 3 tiles per active theater)
-            if state.can_assign_bonus_war_tile(p) && (state.mil_ap >= 1 || state.can_mil_upgrade) {
+            // 3. Buy Bonus War Tile (Rule 5.6.1: 2 Military AP, or free with Military Upgrade icon; max 3 tiles per active theater)
+            if state.can_assign_bonus_war_tile(p) && (state.mil_ap >= 2 || state.can_mil_upgrade) {
                 actions.push(Action::BuyBonusWarTile);
             }
 
@@ -909,6 +932,8 @@ pub fn apply_action(
             state.event_played_this_ar = false;
             state.advantage_used_this_ar = false;
             state.debt_taken_this_ar = 0;
+            state.ar_squadron_cost_discount = 0;
+            state.ar_spain_austria_unflag_discount = false;
 
             // Snapshot Start-of-AR alignments, squadrons, and Market Isolation BFS
             capture_ar_start_snapshot(state, data);
@@ -925,7 +950,11 @@ pub fn apply_action(
 
             state.phase = Phase::ActionRoundPlayEvent;
         }
-        Action::PlayEventCard { card_idx, pay_tp } => {
+        Action::PlayEventCard {
+            card_idx,
+            pay_tp,
+            target_space_idx,
+        } => {
             if state.phase != Phase::ActionRoundPlayEvent {
                 return Err("PlayEventCard only valid in ActionRoundPlayEvent.".into());
             }
@@ -970,7 +999,7 @@ pub fn apply_action(
             state.event_played_this_ar = true;
 
             let eff = event_card_effect(cdef.number);
-            let bonus_hit = execute_card_effect(state, p, &eff, data);
+            let bonus_hit = execute_card_effect_with_target(state, p, &eff, *target_space_idx, data);
 
             // M-26 Lavoisier: +1 AP to Major/Minor action when Event bonus triggers
             if bonus_hit && state.has_active_ministry(p, "M-26", data) {
@@ -1143,9 +1172,14 @@ pub fn apply_action(
             let expected_ap = matching_ap_for_space(&data.spaces[*space_idx]);
             let spend_kind = ap_type.unwrap_or(expected_ap);
             if spend_kind != expected_ap && spend_kind != ApType::Military {
-                return Err("Clearing a Conflict Marker requires 1 matching AP.".into());
+                return Err("Clearing a Conflict Marker requires matching AP.".into());
             }
-            spend_ap(state, spend_kind, 1)?;
+            let req_ap: u8 = if state.spaces[*space_idx].conflict_source == Some(ConflictSource::HaitianRev) {
+                2
+            } else {
+                1
+            };
+            spend_ap(state, spend_kind, req_ap)?;
             state.spaces[*space_idx].conflict_markers -= 1;
             if state.spaces[*space_idx].conflict_markers == 0 {
                 state.spaces[*space_idx].conflict_source = None;
@@ -1162,7 +1196,7 @@ pub fn apply_action(
             if state.can_mil_upgrade {
                 state.can_mil_upgrade = false;
             } else {
-                spend_ap(state, ApType::Military, 1)?;
+                spend_ap(state, ApType::Military, 2)?;
             }
             state.assign_bonus_war_tile(p, None);
         }
@@ -1221,178 +1255,7 @@ pub fn apply_action(
             }
             state.advantages[*advantage_idx].is_exhausted = true;
             state.advantage_used_this_ar = true;
-
-            // Execute authentic Advantage effect (Conflict-placing Advantages set exact Vassal ConflictSource!)
-            let adv_def = &data.advantages[*advantage_idx];
-            let opp = p.opponent();
-            let opp_align = Alignment::from_faction(opp);
-            let is_unprotected_carib_market = |state: &GameState, idx: usize| -> bool {
-                let sd = &data.spaces[idx];
-                if sd.region != Region::Caribbean || sd.category != SpaceCategory::Market {
-                    return false;
-                }
-                !sd.adjacent.iter().any(|&nb| {
-                    let nb_def = &data.spaces[nb];
-                    let nb_st = &state.spaces[nb];
-                    (nb_def.sub_category == SpaceSubCategory::Fort
-                        && nb_st.alignment == opp_align
-                        && !nb_st.fort_damaged)
-                        || (nb_def.category == SpaceCategory::Naval && nb_st.squadron == Some(opp))
-                })
-            };
-
-            match adv_def.name.as_str() {
-                "Algonquin Raids" => {
-                    place_advantage_conflict(
-                        state,
-                        p,
-                        ConflictSource::Algonquin,
-                        |_, sd| sd.category == SpaceCategory::Market && sd.commodity == Some(Commodity::Furs),
-                        data,
-                    );
-                }
-                "Iroquois Raids" => {
-                    place_advantage_conflict(
-                        state,
-                        p,
-                        ConflictSource::Iroquois,
-                        |_, sd| sd.category == SpaceCategory::Market && sd.commodity == Some(Commodity::Furs),
-                        data,
-                    );
-                }
-                "Patriot Agitation" => {
-                    place_advantage_conflict(
-                        state,
-                        p,
-                        ConflictSource::SonsOfLiberty,
-                        |_, sd| {
-                            sd.region == Region::NorthAmerica
-                                && matches!(sd.category, SpaceCategory::Market | SpaceCategory::Political)
-                        },
-                        data,
-                    );
-                }
-                "Letters of Marque" => {
-                    place_advantage_conflict(
-                        state,
-                        p,
-                        ConflictSource::Privateers,
-                        |st, sd| is_unprotected_carib_market(st, sd.idx),
-                        data,
-                    );
-                }
-                "Pirate Havens" => {
-                    place_advantage_conflict(
-                        state,
-                        p,
-                        ConflictSource::Buccaneers,
-                        |st, sd| is_unprotected_carib_market(st, sd.idx),
-                        data,
-                    );
-                }
-                "Mediterranean Intrigue" => {
-                    place_advantage_conflict(
-                        state,
-                        p,
-                        ConflictSource::MedIntrigue,
-                        |_, sd| {
-                            sd.region == Region::Europe
-                                && (sd.name.starts_with("Spain")
-                                    || sd.name.starts_with("Sardinia")
-                                    || sd.name.starts_with("Austria"))
-                        },
-                        data,
-                    );
-                }
-                "Central Europe Conflict" => {
-                    place_advantage_conflict(
-                        state,
-                        p,
-                        ConflictSource::GermanStates,
-                        |_, sd| {
-                            sd.region == Region::Europe
-                                && matches!(
-                                    sd.sub_category,
-                                    SpaceSubCategory::Alliance | SpaceSubCategory::AlliancePrestige
-                                )
-                        },
-                        data,
-                    );
-                }
-                "Separatist Wars" => {
-                    place_advantage_conflict(
-                        state,
-                        p,
-                        ConflictSource::Maratha,
-                        |_, sd| sd.category == SpaceCategory::Market && sd.commodity == Some(Commodity::Cotton),
-                        data,
-                    );
-                }
-                "Raids and Incursions" => {
-                    place_advantage_conflict(
-                        state,
-                        p,
-                        ConflictSource::Mysore,
-                        |_, sd| sd.region == Region::India && sd.category == SpaceCategory::Market,
-                        data,
-                    );
-                }
-                "Power Struggle" => {
-                    let placed = place_advantage_conflict(
-                        state,
-                        p,
-                        ConflictSource::Nizam,
-                        |_, sd| {
-                            matches!(
-                                sd.id.as_str(),
-                                "Space_098" | "Space_103" | "Space_105" | "Space_111" | "Space_112"
-                            )
-                        },
-                        data,
-                    );
-                    if placed.is_none() {
-                        place_advantage_conflict(
-                            state,
-                            p,
-                            ConflictSource::Nizam,
-                            |_, sd| sd.region == Region::India && sd.category == SpaceCategory::Market,
-                            data,
-                        );
-                    }
-                }
-                "Baltic Trade" => {
-                    state.reduce_debt(p, 2);
-                }
-                _ => {
-                    // Grant region-appropriate immediate Advantage benefit (+1 AP or +1 TP)
-                    match adv_def.region {
-                        Region::Europe => {
-                            state.dip_ap = state.dip_ap.saturating_add(1);
-                        }
-                        Region::NorthAmerica | Region::Caribbean => {
-                            state.econ_ap = state.econ_ap.saturating_add(1);
-                        }
-                        Region::India => {
-                            state.tracks_mut(p).treaty_points += 1;
-                        }
-                        _ => {}
-                    }
-                }
-            }
-
-            // M-13 Pompadour & Du Barry: +1 TP on first Europe Advantage exhausted per AR
-            if adv_def.region == Region::Europe
-                && p == Faction::France
-                && state.has_active_ministry(Faction::France, "M-13", data)
-            {
-                state.tracks_mut(Faction::France).treaty_points += 1;
-                state.reveal_ministry(Faction::France, "M-13", data);
-            }
-            // M-19 James Watt: +1 TP when opponent exhausts an Advantage
-            if state.has_active_ministry(p.opponent(), "M-19", data) {
-                state.tracks_mut(p.opponent()).treaty_points += 1;
-                state.reveal_ministry(p.opponent(), "M-19", data);
-            }
+            execute_advantage_effect(state, p, *advantage_idx, data);
         }
         Action::EndActionRound => {
             if state.phase != Phase::ActionRoundSpendAp {
@@ -1413,6 +1276,8 @@ pub fn apply_action(
             state.active_major_action = None;
             state.can_play_event = false;
             state.can_mil_upgrade = false;
+            state.ar_squadron_cost_discount = 0;
+            state.ar_spain_austria_unflag_discount = false;
             state.ar_start_alignments = None;
             state.ar_start_squadrons = None;
             state.ar_start_isolated = None;
@@ -1479,6 +1344,183 @@ pub fn draw_event_cards(state: &mut GameState, faction: Faction, count: usize) {
         } else {
             break;
         }
+    }
+}
+
+/// Executes the immediate effect of activating Advantage `advantage_idx` for `p`
+/// (used by both `Action::ActivateAdvantage` and free-activation Event Cards EV_06 / EV_33).
+pub fn execute_advantage_effect(
+    state: &mut GameState,
+    p: Faction,
+    advantage_idx: usize,
+    data: &GameData,
+) {
+    let adv_def = &data.advantages[advantage_idx];
+    let opp = p.opponent();
+    let opp_align = Alignment::from_faction(opp);
+    let is_unprotected_carib_market = |state: &GameState, idx: usize| -> bool {
+        let sd = &data.spaces[idx];
+        if sd.region != Region::Caribbean || sd.category != SpaceCategory::Market {
+            return false;
+        }
+        !sd.adjacent.iter().any(|&nb| {
+            let nb_def = &data.spaces[nb];
+            let nb_st = &state.spaces[nb];
+            (nb_def.sub_category == SpaceSubCategory::Fort
+                && nb_st.alignment == opp_align
+                && !nb_st.fort_damaged)
+                || (nb_def.category == SpaceCategory::Naval && nb_st.squadron == Some(opp))
+        })
+    };
+
+    match adv_def.name.as_str() {
+        "Algonquin Raids" => {
+            place_advantage_conflict(
+                state,
+                p,
+                ConflictSource::Algonquin,
+                |_, sd| sd.category == SpaceCategory::Market && sd.commodity == Some(Commodity::Furs),
+                data,
+            );
+        }
+        "Iroquois Raids" => {
+            place_advantage_conflict(
+                state,
+                p,
+                ConflictSource::Iroquois,
+                |_, sd| sd.category == SpaceCategory::Market && sd.commodity == Some(Commodity::Furs),
+                data,
+            );
+        }
+        "Patriot Agitation" => {
+            place_advantage_conflict(
+                state,
+                p,
+                ConflictSource::SonsOfLiberty,
+                |_, sd| {
+                    sd.region == Region::NorthAmerica
+                        && matches!(sd.category, SpaceCategory::Market | SpaceCategory::Political)
+                },
+                data,
+            );
+        }
+        "Letters of Marque" => {
+            place_advantage_conflict(
+                state,
+                p,
+                ConflictSource::Privateers,
+                |st, sd| is_unprotected_carib_market(st, sd.idx),
+                data,
+            );
+        }
+        "Pirate Havens" => {
+            place_advantage_conflict(
+                state,
+                p,
+                ConflictSource::Buccaneers,
+                |st, sd| is_unprotected_carib_market(st, sd.idx),
+                data,
+            );
+        }
+        "Mediterranean Intrigue" => {
+            place_advantage_conflict(
+                state,
+                p,
+                ConflictSource::MedIntrigue,
+                |_, sd| {
+                    sd.region == Region::Europe
+                        && (sd.name.starts_with("Spain")
+                            || sd.name.starts_with("Sardinia")
+                            || sd.name.starts_with("Austria"))
+                },
+                data,
+            );
+        }
+        "Central Europe Conflict" => {
+            place_advantage_conflict(
+                state,
+                p,
+                ConflictSource::GermanStates,
+                |_, sd| {
+                    sd.region == Region::Europe
+                        && matches!(
+                            sd.sub_category,
+                            SpaceSubCategory::Alliance | SpaceSubCategory::AlliancePrestige
+                        )
+                },
+                data,
+            );
+        }
+        "Separatist Wars" => {
+            place_advantage_conflict(
+                state,
+                p,
+                ConflictSource::Maratha,
+                |_, sd| sd.category == SpaceCategory::Market && sd.commodity == Some(Commodity::Cotton),
+                data,
+            );
+        }
+        "Raids and Incursions" => {
+            place_advantage_conflict(
+                state,
+                p,
+                ConflictSource::Mysore,
+                |_, sd| sd.region == Region::India && sd.category == SpaceCategory::Market,
+                data,
+            );
+        }
+        "Power Struggle" => {
+            let placed = place_advantage_conflict(
+                state,
+                p,
+                ConflictSource::Nizam,
+                |_, sd| {
+                    matches!(
+                        sd.id.as_str(),
+                        "Space_098" | "Space_103" | "Space_105" | "Space_111" | "Space_112"
+                    )
+                },
+                data,
+            );
+            if placed.is_none() {
+                place_advantage_conflict(
+                    state,
+                    p,
+                    ConflictSource::Nizam,
+                    |_, sd| sd.region == Region::India && sd.category == SpaceCategory::Market,
+                    data,
+                );
+            }
+        }
+        "Baltic Trade" => {
+            state.reduce_debt(p, 2);
+        }
+        _ => match adv_def.region {
+            Region::Europe => {
+                state.dip_ap = state.dip_ap.saturating_add(1);
+            }
+            Region::NorthAmerica | Region::Caribbean => {
+                state.econ_ap = state.econ_ap.saturating_add(1);
+            }
+            Region::India => {
+                state.tracks_mut(p).treaty_points += 1;
+            }
+            _ => {}
+        },
+    }
+
+    // M-13 Pompadour & Du Barry: +1 TP on first Europe Advantage exhausted per AR
+    if adv_def.region == Region::Europe
+        && p == Faction::France
+        && state.has_active_ministry(Faction::France, "M-13", data)
+    {
+        state.tracks_mut(Faction::France).treaty_points += 1;
+        state.reveal_ministry(Faction::France, "M-13", data);
+    }
+    // M-19 James Watt: +1 TP when opponent exhausts an Advantage
+    if state.has_active_ministry(p.opponent(), "M-19", data) {
+        state.tracks_mut(p.opponent()).treaty_points += 1;
+        state.reveal_ministry(p.opponent(), "M-19", data);
     }
 }
 
@@ -1864,10 +1906,18 @@ fn apply_end_of_turn_scoring(state: &mut GameState, data: &GameData) {
         return;
     }
 
-    // Peace Step 14 (Reset Phase): refresh all Advantages (clear exhausted & acquired_this_turn)
+    // Peace Step 14 (Reset Phase): refresh all Advantages and return Turn Track Squadrons to Navy Box
     for adv in &mut state.advantages {
         adv.is_exhausted = false;
         adv.acquired_this_turn = false;
+    }
+    for f in [Faction::Britain, Faction::France] {
+        let returning = state.turn_track_squadrons[f.idx()];
+        if returning > 0 {
+            state.tracks_mut(f).navy_box_squadrons =
+                state.tracks(f).navy_box_squadrons.saturating_add(returning);
+            state.turn_track_squadrons[f.idx()] = 0;
+        }
     }
     state.ministries_exhausted_prev_turn.fill(false);
     for f in [Faction::Britain, Faction::France] {
@@ -2723,10 +2773,31 @@ pub fn collect_public_action_logs(
                 entries.push(format!("{} drafts Investment Tile [{}]", actor_name, t.name));
             }
         }
-        Action::PlayEventCard { card_idx, pay_tp } => {
+        Action::PlayEventCard { card_idx, pay_tp, .. } => {
             if let Some(c) = data.event_cards.get(*card_idx) {
                 let tp_note = if *pay_tp { " (paid 1 TP)" } else { "" };
-                entries.push(format!("{} plays Event [{}]{}", actor_name, c.title, tp_note));
+                let mut board_notes = Vec::new();
+                for &idx in &data.map_space_indices {
+                    if after.spaces[idx].alignment != before.spaces[idx].alignment {
+                        board_notes.push(format!(
+                            "{} -> {:?}",
+                            data.spaces[idx].name, after.spaces[idx].alignment
+                        ));
+                    } else if after.spaces[idx].conflict_markers > before.spaces[idx].conflict_markers {
+                        board_notes.push(format!("Conflict on {}", data.spaces[idx].name));
+                    }
+                }
+                if board_notes.is_empty() {
+                    entries.push(format!("{} plays Event [{}]{}", actor_name, c.title, tp_note));
+                } else {
+                    entries.push(format!(
+                        "{} plays Event [{}]{} ({})",
+                        actor_name,
+                        c.title,
+                        tp_note,
+                        board_notes.join(", ")
+                    ));
+                }
             }
         }
         Action::SkipEvent => {
@@ -3000,7 +3071,7 @@ pub fn record_ap_audit_action(
 
     let step_no = (round.steps.len() as u32) + 1;
     let (action_label, cost_breakdown) = match action {
-        Action::PlayEventCard { card_idx, pay_tp } => {
+        Action::PlayEventCard { card_idx, pay_tp, .. } => {
             let title = data
                 .event_cards
                 .get(*card_idx)
@@ -3109,7 +3180,7 @@ pub fn record_ap_audit_action(
             let detail = if before.can_mil_upgrade {
                 "Free via Tile Military Upgrade Icon (0 MP)".into()
             } else {
-                "1 MP".into()
+                "Rule 5.6.1 Base Cost = 2 MP".into()
             };
             ("Place Hidden Bonus War Tile".into(), detail)
         }

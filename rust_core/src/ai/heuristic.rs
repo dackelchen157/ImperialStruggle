@@ -286,9 +286,10 @@ pub fn score_action_prior(
             if state.can_mil_upgrade {
                 4.8
             } else if WarCode::after_turn(state.turn).is_some() {
-                3.2
+                // Rule 5.6.1: costs 2 MP without the free Military Upgrade icon
+                2.5
             } else {
-                1.2
+                1.0
             }
         }
         Action::ActivateAdvantage { .. } => 4.2,

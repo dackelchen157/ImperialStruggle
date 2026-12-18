@@ -9,12 +9,14 @@ mod tests;
 
 use ai::{choose_action_with_difficulty, choose_best_action, Difficulty};
 use data::GameData;
+use effects::get_event_card_valid_targets;
 use rules::{
     apply_action, collect_public_action_logs, get_legal_actions, record_ap_audit_action, Action,
     ApAuditRound,
 };
 use serde::Serialize;
 use state::GameState;
+use std::collections::HashMap;
 use std::ffi::{CStr, CString};
 use std::os::raw::c_char;
 use std::path::Path;
@@ -35,6 +37,8 @@ struct UiStateSnapshot<'a> {
     legal_actions: Vec<Action>,
     public_log: &'a [String],
     ap_audit_rounds: &'a [ApAuditRound],
+    /// Maps each playable Event Card's `card_idx` -> list of valid selectable board `space_idx` targets.
+    event_card_targets: HashMap<usize, Vec<usize>>,
 }
 
 /// Initializes a new Imperial Struggle game engine from the JSON `data/` directory.
@@ -72,11 +76,28 @@ pub unsafe extern "C" fn get_ui_state_json(handle: *const EngineHandle) -> *mut 
         }
         let engine = &*handle;
         let legal_actions = get_legal_actions(&engine.state, &engine.data);
+        let mut event_card_targets: HashMap<usize, Vec<usize>> = HashMap::new();
+        for act in &legal_actions {
+            if let Action::PlayEventCard { card_idx, .. } = act {
+                if let Some(cdef) = engine.data.event_cards.get(*card_idx) {
+                    let targets = get_event_card_valid_targets(
+                        &engine.state,
+                        engine.state.active_player,
+                        cdef.number,
+                        &engine.data,
+                    );
+                    if !targets.is_empty() {
+                        event_card_targets.insert(*card_idx, targets);
+                    }
+                }
+            }
+        }
         let snapshot = UiStateSnapshot {
             state: &engine.state,
             legal_actions,
             public_log: &engine.public_log,
             ap_audit_rounds: &engine.ap_audit_rounds,
+            event_card_targets,
         };
         match serde_json::to_string(&snapshot) {
             Ok(json) => CString::new(json).map_or(std::ptr::null_mut(), CString::into_raw),

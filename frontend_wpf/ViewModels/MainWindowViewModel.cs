@@ -71,6 +71,9 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     private bool _isWarTileModalOpen;
     private string _warTileModalTitle = string.Empty;
     private string _warTileModalSubtitle = string.Empty;
+    private bool _isEventTargetModalOpen;
+    private string _eventTargetModalTitle = string.Empty;
+    private string _eventTargetModalSubtitle = string.Empty;
     private string _pendingWarAbbreviation = "WSS";
     private string _pendingWarFullName = "War of the Spanish Succession";
     private bool _hasPendingWarBox;
@@ -108,6 +111,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         OpenRemovedPileCommand = new RelayCommand(() => OpenPileModal("Removed From Game", RemovedPileCards));
         ClosePileModalCommand = new RelayCommand(() => IsPileModalOpen = false);
         CloseWarTileModalCommand = new RelayCommand(() => IsWarTileModalOpen = false);
+        CloseEventTargetModalCommand = new RelayCommand(() => IsEventTargetModalOpen = false);
         ToggleHandDrawerCommand = new RelayCommand(() => IsHandDrawerOpen = !IsHandDrawerOpen);
         ToggleHandPopoutCommand = new RelayCommand(() => IsHandPoppedOut = !IsHandPoppedOut);
         ToggleAiApAuditCommand = new RelayCommand(() => IsAiApAuditOpen = !IsAiApAuditOpen);
@@ -776,6 +780,10 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     public string WarTileModalTitle { get => _warTileModalTitle; private set => SetProperty(ref _warTileModalTitle, value); }
     public string WarTileModalSubtitle { get => _warTileModalSubtitle; private set => SetProperty(ref _warTileModalSubtitle, value); }
 
+    public bool IsEventTargetModalOpen { get => _isEventTargetModalOpen; set => SetProperty(ref _isEventTargetModalOpen, value); }
+    public string EventTargetModalTitle { get => _eventTargetModalTitle; private set => SetProperty(ref _eventTargetModalTitle, value); }
+    public string EventTargetModalSubtitle { get => _eventTargetModalSubtitle; private set => SetProperty(ref _eventTargetModalSubtitle, value); }
+
     public bool IsHandDrawerOpen
     {
         get => _isHandDrawerOpen;
@@ -874,6 +882,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     public ObservableCollection<CardViewModel> PileModalCards { get; } = new();
     public ObservableCollection<WarTheaterSlotViewModel> PendingWarTheaters { get; } = new();
     public ObservableCollection<WarTileVisualViewModel> WarTileModalItems { get; } = new();
+    public ObservableCollection<EventTargetChoiceViewModel> EventTargetChoices { get; } = new();
     public ObservableCollection<AiApAuditRoundViewModel> AiApAuditRounds { get; } = new();
     public ObservableCollection<string> ActionLog { get; } = new();
 
@@ -889,6 +898,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     public RelayCommand OpenRemovedPileCommand { get; }
     public RelayCommand ClosePileModalCommand { get; }
     public RelayCommand CloseWarTileModalCommand { get; }
+    public RelayCommand CloseEventTargetModalCommand { get; }
     public RelayCommand ToggleHandDrawerCommand { get; }
     public RelayCommand ToggleHandPopoutCommand { get; }
     public RelayCommand ToggleAiApAuditCommand { get; }
@@ -2130,9 +2140,62 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             IsPlayable = isPlayable,
             RequiresTp = requiresTp,
             PlayCommand = new AsyncRelayCommand(
-                () => ExecuteHumanActionAsync(new ActionDto { Type = "PlayEventCard", CardIdx = cardIdx, PayTp = requiresTp }),
+                () => OnHumanPlayEventClickedAsync(cardIdx, requiresTp),
                 () => isPlayable && !_isAiThinking)
         };
+    }
+
+    private async Task OnHumanPlayEventClickedAsync(int cardIdx, bool requiresTp)
+    {
+        if (_catalog is null || _isAiThinking)
+            return;
+
+        if (_snapshot.EventCardTargets.TryGetValue(cardIdx, out var targets) && targets.Count >= 2)
+        {
+            var c = _catalog.Cards.EventCards[cardIdx];
+            EventTargetModalTitle = $"{c.Id} — {c.Title}";
+            EventTargetModalSubtitle = $"Select a target board space for {c.Title}:";
+            EventTargetChoices.Clear();
+            foreach (int sIdx in targets)
+            {
+                if (sIdx < 0 || sIdx >= _catalog.Spaces.Spaces.Count)
+                    continue;
+                var meta = _catalog.Spaces.Spaces[sIdx];
+                string control = sIdx < _snapshot.State.Spaces.Count ? _snapshot.State.Spaces[sIdx].Alignment : "Neutral";
+                string comm = !string.IsNullOrWhiteSpace(meta.Commodity) ? $" • {meta.Commodity}" : string.Empty;
+                int capturedTarget = sIdx;
+                EventTargetChoices.Add(new EventTargetChoiceViewModel
+                {
+                    SpaceIndex = sIdx,
+                    SpaceName = meta.Name,
+                    Detail = $"{meta.Region.Replace('_', ' ')} • {meta.SubCategory.Replace('_', ' ')}{comm} • Control: {control}",
+                    SelectCommand = new AsyncRelayCommand(async () =>
+                    {
+                        IsEventTargetModalOpen = false;
+                        await ExecuteHumanActionAsync(new ActionDto
+                        {
+                            Type = "PlayEventCard",
+                            CardIdx = cardIdx,
+                            PayTp = requiresTp,
+                            TargetSpaceIdx = capturedTarget
+                        });
+                    })
+                });
+            }
+            IsEventTargetModalOpen = true;
+            return;
+        }
+
+        int? singleTarget = (_snapshot.EventCardTargets.TryGetValue(cardIdx, out var single) && single.Count == 1)
+            ? single[0]
+            : null;
+        await ExecuteHumanActionAsync(new ActionDto
+        {
+            Type = "PlayEventCard",
+            CardIdx = cardIdx,
+            PayTp = requiresTp,
+            TargetSpaceIdx = singleTarget
+        });
     }
 
     private void RebuildActiveMinistrySlots(
