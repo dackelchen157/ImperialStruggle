@@ -1575,3 +1575,129 @@ fn test_public_action_log_zero_leakage() {
         public_log
     );
 }
+
+#[test]
+fn test_2nd_printing_war_bonus_strength_spoils_and_scoped_effects() {
+    use crate::rules::compute_theater_bonus_strength;
+
+    let data = load_repo_data();
+    let mut state = GameState::new(&data, 5050);
+
+    // Clear all board spaces to test exact Bonus Strength sources cleanly
+    for sp in &mut state.spaces {
+        sp.alignment = Alignment::Neutral;
+        sp.fort_damaged = false;
+        sp.squadron = None;
+        sp.conflict_markers = 0;
+    }
+
+    // 1. Undamaged Fort = +1, Damaged Fort = 0, Deployed Naval Squadron = +1, Conflict Marker = +1 to opponent
+    let halifax = data.space_idx("Space_010").unwrap();      // NA Fort (WSS3)
+    let louisbourg = data.space_idx("Space_011").unwrap();   // NA Fort (WSS3)
+    let cabot = data.space_idx("Space_009").unwrap();        // NA Naval (WSS3, 7YW1)
+    let biscay = data.space_idx("Space_044").unwrap();       // Europe Naval (WSS2, 7YW1)
+    let bahamas = data.space_idx("Space_070").unwrap();      // Caribbean Naval (7YW1)
+    let acadia = data.space_idx("Space_017").unwrap();       // NA Territory (CP target, NOT Bonus Strength!)
+
+    state.spaces[halifax].alignment = Alignment::Britain;
+    state.spaces[louisbourg].alignment = Alignment::Britain;
+    state.spaces[louisbourg].fort_damaged = true;            // Damaged Fort MUST count 0!
+    state.spaces[acadia].alignment = Alignment::Britain;     // Territory MUST count 0 Bonus Strength!
+    state.spaces[cabot].squadron = Some(Faction::Britain);
+    state.spaces[halifax].conflict_markers = 1;              // Conflict on British space -> +1 to France!
+
+    let (br_wss3, fr_wss3) = compute_theater_bonus_strength(&state, WarCode::Wss, 2, "WSS3", &data);
+    assert_eq!(br_wss3, 2, "WSS3 Britain should get +1 undamaged Fort +1 Squadron = 2 (damaged Fort & Territory = 0)");
+    assert_eq!(fr_wss3, 1, "WSS3 France should get +1 from Conflict marker on British NA space");
+
+    // 2. 7YW1 Atlantic Dominance counts Squadrons across Europe + North America + Caribbean
+    state.spaces[biscay].squadron = Some(Faction::Britain);
+    state.spaces[bahamas].squadron = Some(Faction::France);
+    let (br_7yw1, fr_7yw1) = compute_theater_bonus_strength(&state, WarCode::SevenYears, 0, "7YW1", &data);
+    assert_eq!(br_7yw1, 2, "7YW1 Britain has 1 NA + 1 Europe Squadron = 2");
+    assert_eq!(fr_7yw1, 1, "7YW1 France has 1 Caribbean Squadron = 1");
+
+    // 3. WSS2 Governance Ministry keyword adds +1 Bonus Strength
+    let walpole_idx = data.ministry_cards.iter().find(|c| c.id == "M-5").unwrap().idx; // Governance
+    state.tracks_mut(Faction::Britain).active_ministries[0] = Some(ActiveMinistrySlot {
+        ministry_idx: walpole_idx,
+        is_revealed: false,
+    });
+    let (br_wss2, fr_wss2) = compute_theater_bonus_strength(&state, WarCode::Wss, 1, "WSS2", &data);
+    assert_eq!(br_wss2, 2, "WSS2 Britain gets +1 Biscay Squadron +1 Governance Ministry = 2");
+    assert_eq!(fr_wss2, 0);
+
+    // 4. Exact WSS1 Spoils (Margin 3-4 -> Winner +2 VP +1 CP conquering Territory, Loser +2 TRP)
+    //    & WSS4 France 3+ -> +2 VP, Loser +1 TRP, +1 Jacobite Victory marker
+    let mut wss_st = GameState::new(&data, 5051);
+    for sp in &mut wss_st.spaces {
+        sp.alignment = Alignment::Neutral;
+        sp.squadron = None;
+        sp.conflict_markers = 0;
+    }
+    wss_st.vp = 15;
+    wss_st.tracks_mut(Faction::Britain).treaty_points = 0;
+    wss_st.tracks_mut(Faction::France).treaty_points = 0;
+
+    // Pin deterministic neutral (+1) basic tiles in all 4 WSS theaters so board strength controls exact margins
+    let br_plus1 = data.war_tiles.iter().find(|t| t.is_basic && t.faction == Faction::Britain && t.strength == 1).unwrap().idx;
+    let fr_plus1 = data.war_tiles.iter().find(|t| t.is_basic && t.faction == Faction::France && t.strength == 1).unwrap().idx;
+    if let Some(uw) = &mut wss_st.upcoming_war {
+        for i in 0..4 {
+            uw.theaters[i].britain_tiles = vec![br_plus1];
+            uw.theaters[i].britain_tile_count = 1;
+            uw.theaters[i].france_tiles = vec![fr_plus1];
+            uw.theaters[i].france_tile_count = 1;
+        }
+    }
+    // WSS1: give Britain 3 Alliances -> margin +3 -> BR +2 VP + 1 CP (conquers Gibraltar/Minorca/etc.), FR +2 TRP
+    for sid in ["Space_031", "Space_039", "Space_046"] {
+        wss_st.spaces[data.space_idx(sid).unwrap()].alignment = Alignment::Britain;
+    }
+    let gibraltar = data.space_idx("Space_056").unwrap();
+    wss_st.spaces[gibraltar].alignment = Alignment::France; // Priority CP conquest target in WSS1!
+    // WSS4: Dutch Republic (Space_039) gives BR +1 in WSS4 too; give FR Scotland (Space_032, +1) + extra +3 tile -> FR 5 vs BR 2 -> margin 3!
+    wss_st.spaces[data.space_idx("Space_032").unwrap()].alignment = Alignment::France;
+    let fr_plus3 = data.war_tiles.iter().find(|t| !t.is_basic && t.faction == Faction::France && t.war_code == Some(WarCode::Wss) && t.strength == 3).unwrap().idx;
+    wss_st.upcoming_war.as_mut().unwrap().theaters[3].france_tiles = vec![fr_plus1, fr_plus3];
+    wss_st.upcoming_war.as_mut().unwrap().theaters[3].france_tile_count = 2;
+
+    wss_st.pending_war = Some(WarCode::Wss);
+    wss_st.phase = Phase::WarResolution;
+    apply_action(&mut wss_st, &data, &Action::ResolveWar).unwrap();
+
+    // WSS1 (+2 BR VP, +2 FR TRP, Gibraltar conquered by BR) + WSS4 (-2 FR VP, +1 BR TRP, +1 Jacobite marker) -> Net VP = 15
+    assert_eq!(wss_st.vp, 15, "WSS1 (+2 BR) + WSS4 (-2 FR) should net 15 VP");
+    assert_eq!(wss_st.spaces[gibraltar].alignment, Alignment::Britain, "WSS1 +1 CP must conquer French Gibraltar");
+    assert_eq!(wss_st.tracks(Faction::France).treaty_points, 2, "WSS1 Loser (France) must receive +2 TRP");
+    assert_eq!(wss_st.tracks(Faction::Britain).treaty_points, 1, "WSS4 Loser (Britain) must receive +1 TRP");
+    assert_eq!(wss_st.jacobite_victory_markers, 1, "WSS4 FR win by 3+ must award 1 Jacobite Victory marker");
+
+    // 5. Theater-scoped War Tile bonus effect: India Fort/Squadron tile must NOT touch Europe Fort!
+    let mut scope_st = GameState::new(&data, 5052);
+    for sp in &mut scope_st.spaces {
+        sp.alignment = Alignment::Neutral;
+        sp.fort_damaged = false;
+        sp.squadron = None;
+    }
+    scope_st.turn = 3;
+    scope_st.setup_upcoming_war(WarCode::Was, &data);
+    let na_fort = data.space_idx("Space_008").unwrap(); // Champlain Valley (North America Fort)
+    scope_st.spaces[na_fort].alignment = Alignment::France;
+    let br_ff = data.war_tiles.iter().find(|t| t.is_basic && t.faction == Faction::Britain && t.bonus_effect == crate::data::WarTileBonusEffect::DamageFortOrReturnSquadron).unwrap().idx;
+    if let Some(uw) = &mut scope_st.upcoming_war {
+        for i in 0..4 {
+            uw.theaters[i].britain_tiles = vec![br_plus1];
+            uw.theaters[i].france_tiles = vec![fr_plus1];
+        }
+        // Put Fort/Fleet tile ONLY in WAS3 (First Carnatic War — India!)
+        uw.theaters[2].britain_tiles = vec![br_ff];
+    }
+    scope_st.pending_war = Some(WarCode::Was);
+    scope_st.phase = Phase::WarResolution;
+    apply_action(&mut scope_st, &data, &Action::ResolveWar).unwrap();
+    assert!(
+        !scope_st.spaces[na_fort].fort_damaged,
+        "India-theater Fort/Fleet War Tile must NOT damage a North America Fort!"
+    );
+}

@@ -237,6 +237,9 @@ pub struct GameState {
     pub region_awards: [RegionAwardBox; 4],
     /// Whether Byng marker is placed for the next War (from Card 18).
     pub byng_marker_owner: Option<Faction>,
+    /// Number of Jacobite Victory markers France has earned on the Turn Track (WSS4 3+ / WAS4 FR win).
+    #[serde(default)]
+    pub jacobite_victory_markers: u8,
 
     /// Investment Tile pools (indices into `GameData.investment_tiles`).
     pub available_tiles: Vec<usize>,
@@ -354,6 +357,7 @@ impl GameState {
             global_demand: Vec::new(),
             region_awards: [RegionAwardBox::default(); 4],
             byng_marker_owner: None,
+            jacobite_victory_markers: 0,
             available_tiles: Vec::new(),
             discarded_tiles: Vec::new(),
             selected_tile: None,

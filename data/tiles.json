@@ -1330,7 +1330,7 @@
     },
     {
       "id": "WT_WSS_FR_01",
-      "name": "Vendome",
+      "name": "Vendôme",
       "vassal_name": "French Bonus War Tile \"Vendome\" +3",
       "tile_type": "War",
       "tile_class": "Bonus",
@@ -1448,7 +1448,7 @@
     },
     {
       "id": "WT_WSS_FR_07",
-      "name": "d'Estées",
+      "name": "d'Estrées",
       "vassal_name": "French Bonus War Tile \"d'Estées\" +2",
       "tile_type": "War",
       "tile_class": "Bonus",

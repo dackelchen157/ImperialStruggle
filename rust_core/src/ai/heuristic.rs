@@ -1,5 +1,5 @@
 use crate::data::{
-    Alignment, ApType, Faction, GameData, Region, SpaceCategory, SpaceSubCategory, WarCode,
+    Alignment, ApType, Faction, GameData, Region, SpaceSubCategory, WarCode,
 };
 use crate::effects::{count_commodity_markets, count_region_flags};
 use crate::rules::{shift_space_cost, Action};
@@ -116,32 +116,16 @@ pub fn raw_strategic_score(state: &GameState, faction: Faction, data: &GameData)
     if let Some(war) = next_war {
         let tags = war.theater_tags();
         let mut theater_score = 0.0;
-        for tag in &tags {
-            if let Some(sp_list) = data.spaces_by_war_theater.get(tag) {
-                let mut br_t = 0i32;
-                let mut fr_t = 0i32;
-                for &s_idx in sp_list {
-                    let sd = &data.spaces[s_idx];
-                    let st = &state.spaces[s_idx];
-                    let val = if sd.category == SpaceCategory::Fort && !st.fort_damaged {
-                        2
-                    } else {
-                        1
-                    };
-                    match st.alignment {
-                        Alignment::Britain => br_t += val,
-                        Alignment::France => fr_t += val,
-                        _ => {}
-                    }
-                }
-                let t_diff = (br_t - fr_t) * (sign as i32);
-                if t_diff > 0 {
-                    theater_score += 1.5;
-                } else if t_diff < 0 {
-                    theater_score -= 1.5;
-                }
-                theater_score += (t_diff.clamp(-4, 4) as f64) * 0.45;
+        for (t_idx, tag) in tags.iter().enumerate() {
+            let (br_t, fr_t) =
+                crate::rules::compute_theater_bonus_strength(state, war, t_idx, tag, data);
+            let t_diff = (br_t as i32 - fr_t as i32) * (sign as i32);
+            if t_diff > 0 {
+                theater_score += 1.5;
+            } else if t_diff < 0 {
+                theater_score -= 1.5;
             }
+            theater_score += (t_diff.clamp(-4, 4) as f64) * 0.45;
         }
         // Bonus War Tiles & Byng marker
         let own_bt = state.tracks(faction).bonus_war_tiles_assigned as f64;

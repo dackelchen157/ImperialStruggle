@@ -1356,6 +1356,412 @@ fn apply_end_of_turn_scoring(state: &mut GameState, data: &GameData) {
     }
 }
 
+/// Returns the primary Map Region(s) belonging to regional conflict `(war, t_idx)`
+/// for Conflict Marker Bonus Strength and theater-scoped War Tile bonus effects.
+pub fn war_theater_regions(war: WarCode, t_idx: usize) -> &'static [Region] {
+    match (war, t_idx) {
+        (WarCode::Wss, 0) | (WarCode::Wss, 1) | (WarCode::Wss, 3) => &[Region::Europe],
+        (WarCode::Wss, 2) => &[Region::NorthAmerica],
+
+        (WarCode::Was, 0) | (WarCode::Was, 3) => &[Region::Europe],
+        (WarCode::Was, 1) => &[Region::NorthAmerica],
+        (WarCode::Was, 2) => &[Region::India],
+
+        (WarCode::SevenYears, 0) => &[Region::Europe, Region::NorthAmerica, Region::Caribbean],
+        (WarCode::SevenYears, 1) => &[Region::India],
+        (WarCode::SevenYears, 2) => &[Region::NorthAmerica, Region::Caribbean],
+        (WarCode::SevenYears, 3) => &[Region::Europe],
+
+        (WarCode::Awi, 0) => &[Region::NorthAmerica],
+        (WarCode::Awi, 1) => &[Region::India],
+        (WarCode::Awi, 2) => &[Region::Caribbean],
+        _ => &[],
+    }
+}
+
+/// Returns whether the printed War Display sheet lists `Conflict Markers` under Bonus Strength.
+fn theater_uses_conflict_markers(war: WarCode, t_idx: usize) -> bool {
+    matches!(
+        (war, t_idx),
+        (WarCode::Wss, 2 | 3)
+            | (WarCode::Was, 1 | 2 | 3)
+            | (WarCode::SevenYears, 1 | 2)
+            | (WarCode::Awi, 0 | 1 | 2)
+    )
+}
+
+/// Returns the Ministry keyword (if any) that provides +1 Bonus Strength per active Ministry
+/// in regional conflict `(war, t_idx)`: `Governance` in WSS2, `Style` in WSS4 / WAS4.
+fn theater_bonus_keyword(war: WarCode, t_idx: usize) -> Option<&'static str> {
+    match (war, t_idx) {
+        (WarCode::Wss, 1) => Some("Governance"),
+        (WarCode::Wss, 3) | (WarCode::Was, 3) => Some("Style"),
+        _ => None,
+    }
+}
+
+/// Computes exact 2nd Printing Map + Ministry Bonus Strength `(britain, france)` for regional
+/// conflict `(war, t_idx, tag)`:
+/// - Listed Political/Alliance spaces: +1 per controlled space
+/// - Listed undamaged Forts (`sub_category == Fort && !fort_damaged`): +1 (damaged Fort = 0)
+/// - Listed Naval spaces: +1 per deployed Squadron
+/// - Territories (`sub_category == Territory`): 0 Bonus Strength (tagged for CP Conquest targeting only)
+/// - Ministry keyword (`Governance` in WSS2, `Style` in WSS4/WAS4): +1 per matching active Ministry
+/// - Conflict Markers (when listed): +1 per Conflict marker on an opponent-controlled space in the theater's region(s)
+pub fn compute_theater_bonus_strength(
+    state: &GameState,
+    war: WarCode,
+    t_idx: usize,
+    tag: &str,
+    data: &GameData,
+) -> (i16, i16) {
+    let mut br_str: i16 = 0;
+    let mut fr_str: i16 = 0;
+
+    if let Some(sp_list) = data.spaces_by_war_theater.get(tag) {
+        for &s_idx in sp_list {
+            let sd = &data.spaces[s_idx];
+            let st = &state.spaces[s_idx];
+            match sd.category {
+                SpaceCategory::Political => match st.alignment {
+                    Alignment::Britain => br_str += 1,
+                    Alignment::France => fr_str += 1,
+                    _ => {}
+                },
+                SpaceCategory::Fort if sd.sub_category == SpaceSubCategory::Fort => {
+                    if !st.fort_damaged {
+                        match st.alignment {
+                            Alignment::Britain => br_str += 1,
+                            Alignment::France => fr_str += 1,
+                            _ => {}
+                        }
+                    }
+                }
+                SpaceCategory::Naval => match st.squadron {
+                    Some(Faction::Britain) => br_str += 1,
+                    Some(Faction::France) => fr_str += 1,
+                    None => {}
+                },
+                // Territories (`sub_category == Territory`) & Markets do not add Bonus Strength directly
+                _ => {}
+            }
+        }
+    }
+
+    // Ministry Keyword Bonus Strength (+1 per active Ministry with Governance / Style)
+    if let Some(kw) = theater_bonus_keyword(war, t_idx) {
+        let count_kw = |f: Faction| -> i16 {
+            state
+                .tracks(f)
+                .active_ministries
+                .iter()
+                .flatten()
+                .filter(|slot| {
+                    data.ministry_cards[slot.ministry_idx]
+                        .keywords
+                        .iter()
+                        .any(|k| k.eq_ignore_ascii_case(kw))
+                })
+                .count() as i16
+        };
+        br_str += count_kw(Faction::Britain);
+        fr_str += count_kw(Faction::France);
+    }
+
+    // Conflict Markers Bonus Strength (+1 to opponent of a Conflict-marked space's controller)
+    if theater_uses_conflict_markers(war, t_idx) {
+        let regions = war_theater_regions(war, t_idx);
+        for &s_idx in &data.map_space_indices {
+            let sd = &data.spaces[s_idx];
+            let st = &state.spaces[s_idx];
+            if st.conflict_markers == 0 || !regions.contains(&sd.region) {
+                continue;
+            }
+            // In Jacobite Rebellion (WSS4/WAS4), Conflict Markers apply in Ireland/Scotland/Europe
+            match st.alignment {
+                Alignment::Britain => fr_str += st.conflict_markers as i16,
+                Alignment::France => br_str += st.conflict_markers as i16,
+                _ => {}
+            }
+        }
+    }
+
+    (br_str, fr_str)
+}
+
+#[derive(Debug, Default, Clone, Copy)]
+struct TheaterSpoils {
+    winner_vp: i8,
+    winner_cp: u8,
+    loser_trp: u8,
+    unflag_market_region: Option<Region>,
+    unflag_europe_political: bool,
+    loser_remove_squadrons: u8,
+    permanent_squadron_removal: bool,
+    award_atlantic_dominance: bool,
+    fr_jacobite_marker: bool,
+    br_jacobite_defeat: bool,
+    awi_usa_independence: bool,
+    awi_canada_conquest: bool,
+}
+
+/// Exact 2nd Printing War Display Winner & Loser Spoils table for all 15 regional conflicts
+/// (verified directly against `docs/scans/War Display_{WSS,WAS,7YW,AWI}.jpg`).
+fn compute_theater_spoils(
+    war: WarCode,
+    t_idx: usize,
+    winner: Faction,
+    margin: u8,
+) -> TheaterSpoils {
+    let mut s = TheaterSpoils::default();
+    if margin == 0 {
+        return s;
+    }
+
+    match (war, t_idx) {
+        // --- WSS (War of the Spanish Succession) ---
+        (WarCode::Wss, 0) => match margin {
+            1..=2 => { s.winner_vp = 2; s.loser_trp = 1; }
+            3..=4 => { s.winner_vp = 2; s.winner_cp = 1; s.loser_trp = 2; }
+            _ =>     { s.winner_vp = 3; s.winner_cp = 2; s.loser_trp = 3; }
+        },
+        (WarCode::Wss, 1) => match margin {
+            1 =>     { s.winner_vp = 1; s.loser_trp = 1; }
+            2..=3 => { s.winner_vp = 1; s.winner_cp = 1; s.loser_trp = 2; }
+            _ =>     { s.winner_vp = 1; s.winner_cp = 2; s.loser_trp = 2; }
+        },
+        (WarCode::Wss, 2) => match margin {
+            1..=2 => { s.winner_vp = 1; }
+            3 =>     { s.winner_vp = 1; s.winner_cp = 1; s.loser_trp = 1; }
+            _ =>     { s.winner_vp = 1; s.winner_cp = 1; s.unflag_market_region = Some(Region::NorthAmerica); s.loser_trp = 2; }
+        },
+        (WarCode::Wss, 3) => {
+            match margin {
+                1..=2 => { s.winner_vp = 1; }
+                3..=4 => { s.winner_vp = 2; s.loser_trp = 1; }
+                _ =>     { s.winner_vp = 4; s.loser_trp = 2; }
+            }
+            if winner == Faction::France && margin >= 3 {
+                s.fr_jacobite_marker = true;
+            }
+        }
+
+        // --- WAS (War of the Austrian Succession) ---
+        (WarCode::Was, 0) => match margin {
+            1..=2 => { s.winner_vp = 1; }
+            _ =>     { s.winner_vp = 1; s.winner_cp = 1; s.loser_trp = 1; }
+        },
+        (WarCode::Was, 1) => match margin {
+            1..=2 => { s.winner_cp = 1; }
+            _ =>     { s.winner_cp = 1; s.unflag_market_region = Some(Region::NorthAmerica); s.loser_trp = 1; }
+        },
+        (WarCode::Was, 2) => match margin {
+            1..=2 => { s.winner_cp = 1; }
+            3 =>     { s.winner_cp = 2; s.loser_trp = 1; }
+            _ =>     { s.winner_cp = 2; s.unflag_market_region = Some(Region::India); s.loser_trp = 2; }
+        },
+        (WarCode::Was, 3) => match winner {
+            Faction::France => {
+                match margin {
+                    1 =>     { s.winner_vp = 2; s.loser_trp = 1; }
+                    2..=3 => { s.winner_vp = 3; s.unflag_europe_political = true; s.loser_trp = 2; }
+                    _ =>     { s.winner_vp = 5; s.unflag_europe_political = true; s.loser_trp = 3; }
+                }
+                s.fr_jacobite_marker = true;
+            }
+            Faction::Britain => {
+                match margin {
+                    1 => { s.winner_vp = 1; }
+                    2 => { s.winner_vp = 2; s.unflag_europe_political = true; s.loser_trp = 1; }
+                    _ => { s.winner_vp = 3; s.unflag_europe_political = true; s.loser_trp = 2; }
+                }
+                if margin >= 2 {
+                    s.br_jacobite_defeat = true;
+                }
+            }
+        },
+
+        // --- SYW / 7YW (Seven Years' War) ---
+        (WarCode::SevenYears, 0) => match margin {
+            1 => {}
+            2 =>     { s.award_atlantic_dominance = true; }
+            3..=4 => { s.award_atlantic_dominance = true; s.loser_remove_squadrons = 1; }
+            _ =>     { s.award_atlantic_dominance = true; s.loser_remove_squadrons = 2; }
+        },
+        (WarCode::SevenYears, 1) => match margin {
+            1..=2 => { s.winner_cp = 1; s.loser_trp = 1; }
+            3..=4 => { s.winner_cp = 1; s.unflag_market_region = Some(Region::India); s.loser_trp = 2; }
+            _ =>     { s.winner_cp = 2; s.unflag_market_region = Some(Region::India); s.loser_trp = 3; }
+        },
+        (WarCode::SevenYears, 2) => match margin {
+            1..=2 => { s.winner_cp = 1; s.unflag_market_region = Some(Region::NorthAmerica); s.loser_trp = 1; }
+            3..=4 => { s.winner_vp = 1; s.winner_cp = 2; s.loser_trp = 3; }
+            _ =>     { s.winner_vp = 2; s.winner_cp = 3; s.loser_trp = 4; }
+        },
+        (WarCode::SevenYears, 3) => match margin {
+            1..=2 => { s.winner_vp = 2; }
+            3..=4 => { s.winner_vp = 3; }
+            _ =>     { s.winner_vp = 4; s.loser_trp = 1; }
+        },
+
+        // --- AWI (American War of Independence) ---
+        (WarCode::Awi, 0) => match winner {
+            Faction::France => match margin {
+                1..=2 => { s.winner_vp = 2; s.awi_usa_independence = true; s.loser_trp = 2; }
+                3..=4 => { s.winner_vp = 3; s.awi_usa_independence = true; s.loser_trp = 2; }
+                _ =>     { s.winner_vp = 4; s.awi_usa_independence = true; s.awi_canada_conquest = true; s.loser_trp = 3; }
+            },
+            Faction::Britain => match margin {
+                1 =>     { s.winner_vp = 2; }
+                2..=3 => { s.winner_vp = 3; s.winner_cp = 1; s.loser_trp = 1; }
+                _ =>     { s.winner_vp = 4; s.winner_cp = 2; s.loser_trp = 2; }
+            },
+        },
+        (WarCode::Awi, 1) => match margin {
+            1..=2 => { s.winner_cp = 1; s.loser_trp = 1; }
+            _ =>     { s.winner_cp = 2; s.loser_trp = 3; }
+        },
+        (WarCode::Awi, 2) => {
+            match margin {
+                1 =>     { s.winner_cp = 1; }
+                2..=3 => { s.winner_cp = 1; s.unflag_market_region = Some(Region::Caribbean); s.loser_trp = 1; }
+                _ =>     { s.winner_cp = 2; s.unflag_market_region = Some(Region::Caribbean); s.loser_trp = 2; }
+            }
+            // AWI3 Special: Loser removes 1 built Squadron from the game per point of Margin (max 2)
+            s.loser_remove_squadrons = margin.min(2);
+            s.permanent_squadron_removal = true;
+        }
+        _ => {}
+    }
+
+    s
+}
+
+fn apply_conquest_points(state: &mut GameState, winner: Faction, cp: u8, tag: &str, data: &GameData) {
+    if cp == 0 {
+        return;
+    }
+    let own_align = Alignment::from_faction(winner);
+    let opp_align = Alignment::from_faction(winner.opponent());
+    let Some(sp_list) = data.spaces_by_war_theater.get(tag) else {
+        return;
+    };
+
+    // Prioritize conquering opponent-controlled Territories first, then Spanish, then Neutral
+    for _ in 0..cp {
+        let best = sp_list
+            .iter()
+            .copied()
+            .filter(|&idx| {
+                data.spaces[idx].sub_category == SpaceSubCategory::Territory
+                    && state.spaces[idx].alignment != own_align
+            })
+            .max_by_key(|&idx| {
+                let st = state.spaces[idx];
+                let align_prio: u8 = if st.alignment == opp_align {
+                    3
+                } else if st.alignment == Alignment::Spain {
+                    2
+                } else {
+                    1
+                };
+                let adv_bonus: u8 = u8::from(data.spaces[idx].connected_advantage.is_some());
+                (align_prio, adv_bonus, usize::MAX - idx)
+            });
+
+        if let Some(target_idx) = best {
+            state.spaces[target_idx].alignment = own_align;
+            state.spaces[target_idx].fort_damaged = false;
+            state.recompute_advantage_owners(data);
+        } else {
+            break;
+        }
+    }
+}
+
+fn unflag_best_opponent_space(
+    state: &mut GameState,
+    opp: Faction,
+    regions: &[Region],
+    category_filter: Option<SpaceCategory>,
+    data: &GameData,
+) {
+    let opp_align = Alignment::from_faction(opp);
+    let best = data
+        .map_space_indices
+        .iter()
+        .copied()
+        .filter(|&idx| {
+            let sd = &data.spaces[idx];
+            state.spaces[idx].alignment == opp_align
+                && regions.contains(&sd.region)
+                && match category_filter {
+                    Some(cat) => sd.category == cat,
+                    None => matches!(sd.category, SpaceCategory::Political | SpaceCategory::Market),
+                }
+        })
+        .max_by_key(|&idx| {
+            let sd = &data.spaces[idx];
+            let gd_hit: u8 = sd
+                .commodity
+                .map_or(0, |c| u8::from(state.global_demand.contains(&c)));
+            let prestige_hit: u8 = u8::from(sd.is_prestige);
+            let adv_hit: u8 = u8::from(sd.connected_advantage.is_some());
+            (gd_hit, prestige_hit, adv_hit, sd.control_cost)
+        });
+
+    if let Some(target_idx) = best {
+        state.spaces[target_idx].alignment = Alignment::Neutral;
+        state.spaces[target_idx].huguenot_marker = false;
+        state.recompute_advantage_owners(data);
+    }
+}
+
+fn remove_built_squadrons(
+    state: &mut GameState,
+    loser: Faction,
+    count: u8,
+    regions: &[Region],
+    permanent: bool,
+    data: &GameData,
+) {
+    for _ in 0..count {
+        // 1. Prefer removing a deployed Squadron in the theater's region(s)
+        let mut removed = false;
+        for &idx in &data.map_space_indices {
+            if data.spaces[idx].category == SpaceCategory::Naval
+                && regions.contains(&data.spaces[idx].region)
+                && state.spaces[idx].squadron == Some(loser)
+            {
+                state.spaces[idx].squadron = None;
+                removed = true;
+                break;
+            }
+        }
+        // 2. Otherwise remove a deployed Squadron anywhere on the map
+        if !removed {
+            for &idx in &data.map_space_indices {
+                if data.spaces[idx].category == SpaceCategory::Naval
+                    && state.spaces[idx].squadron == Some(loser)
+                {
+                    state.spaces[idx].squadron = None;
+                    removed = true;
+                    break;
+                }
+            }
+        }
+        // 3. Otherwise remove a Squadron from the Navy Box
+        if !removed && state.tracks(loser).navy_box_squadrons > 0 {
+            state.tracks_mut(loser).navy_box_squadrons -= 1;
+            removed = true;
+        }
+        // Return to unbuilt pool unless permanently removed from game (AWI3 Special)
+        if removed && !permanent {
+            state.tracks_mut(loser).unbuilt_squadrons += 1;
+        }
+    }
+}
+
 fn apply_war_resolution(state: &mut GameState, data: &GameData) {
     let war = match state.pending_war.take() {
         Some(w) => w,
@@ -1378,42 +1784,56 @@ fn apply_war_resolution(state: &mut GameState, data: &GameData) {
     let theater_tags = war.theater_tags();
     let mut total_vp_swing: i8 = 0;
 
-    for (t_idx, tag) in theater_tags.iter().enumerate() {
-        let mut br_str: i16 = 0;
-        let mut fr_str: i16 = 0;
-
-        // 1. Controlled spaces in this War Theater (undamaged Forts count +2, Alliances/spaces +1)
-        if let Some(sp_list) = data.spaces_by_war_theater.get(tag) {
-            for &s_idx in sp_list {
-                let sd = &data.spaces[s_idx];
-                let st = &state.spaces[s_idx];
-                let val: i16 = if sd.category == SpaceCategory::Fort && !st.fort_damaged {
-                    2
-                } else {
-                    1
-                };
-                match st.alignment {
-                    Alignment::Britain => br_str += val,
-                    Alignment::France => fr_str += val,
-                    _ => {}
+    // WAS Special: count each faction's Bonus War Tiles used in WAS (up to 3) for free SYW carryover
+    let mut was_carryover_bonus = [0u8; 2];
+    if war == WarCode::Was {
+        for th in &resolved_war.theaters {
+            if !th.is_used {
+                continue;
+            }
+            for &wt_idx in &th.britain_tiles {
+                if !data.war_tiles[wt_idx].is_basic {
+                    was_carryover_bonus[0] = (was_carryover_bonus[0] + 1).min(3);
+                }
+            }
+            for &wt_idx in &th.france_tiles {
+                if !data.war_tiles[wt_idx].is_basic {
+                    was_carryover_bonus[1] = (was_carryover_bonus[1] + 1).min(3);
                 }
             }
         }
+    }
 
-        // 2. Reveal & sum all allocated Basic + Bonus War Tiles for this regional conflict
+    // SYW1 -> SYW3 Atlantic Dominance winner (+2 Bonus Strength in French & Indian War)
+    let mut atlantic_dominance_winner: Option<Faction> = None;
+
+    for (t_idx, tag) in theater_tags.iter().enumerate() {
+        let regions = war_theater_regions(war, t_idx);
+
+        // 1. Exact 2nd Printing Bonus Strength (Alliances, Undamaged Forts +1, Squadrons +1, Keywords, Conflict Markers)
+        let (mut br_str, mut fr_str) =
+            compute_theater_bonus_strength(state, war, t_idx, tag, data);
+
+        // Reveal qualifying Ministries that contributed Keyword Bonus Strength (Governance / Style)
+        if let Some(kw) = theater_bonus_keyword(war, t_idx) {
+            state.reveal_keyword_ministry(Faction::Britain, kw, data);
+            state.reveal_keyword_ministry(Faction::France, kw, data);
+        }
+
+        // 2. Reveal & sum allocated Basic + Bonus War Tiles + apply theater-scoped tile effects
         let theater_slot = &resolved_war.theaters[t_idx];
         for &wt_idx in &theater_slot.britain_tiles {
             let wt = &data.war_tiles[wt_idx];
             br_str += wt.strength as i16;
-            apply_war_tile_bonus_effect(state, Faction::Britain, wt.bonus_effect, data);
+            apply_war_tile_bonus_effect(state, Faction::Britain, wt.bonus_effect, regions, data);
         }
         for &wt_idx in &theater_slot.france_tiles {
             let wt = &data.war_tiles[wt_idx];
             fr_str += wt.strength as i16;
-            apply_war_tile_bonus_effect(state, Faction::France, wt.bonus_effect, data);
+            apply_war_tile_bonus_effect(state, Faction::France, wt.bonus_effect, regions, data);
         }
 
-        // 3. Byng Marker (+1 to first theater if owned)
+        // 3. Byng Marker (+1 in Atlantic Dominance / Theater 1) & SYW Atlantic Dominance Tile (+2 in SYW3)
         if t_idx == 0 {
             if let Some(owner) = state.byng_marker_owner {
                 match owner {
@@ -1422,16 +1842,90 @@ fn apply_war_resolution(state: &mut GameState, data: &GameData) {
                 }
             }
         }
+        if war == WarCode::SevenYears && t_idx == 2 {
+            if let Some(ad_owner) = atlantic_dominance_winner {
+                match ad_owner {
+                    Faction::Britain => br_str += 2,
+                    Faction::France => fr_str += 2,
+                }
+            }
+        }
 
-        // 4. Theater Spoils (winner gains 2 VP + 1 TP; tie = 0 VP)
-        if br_str > fr_str {
-            state.score_vp_for(Faction::Britain, 2);
-            state.tracks_mut(Faction::Britain).treaty_points += 1;
-            total_vp_swing += 2;
-        } else if fr_str > br_str {
-            state.score_vp_for(Faction::France, 2);
-            state.tracks_mut(Faction::France).treaty_points += 1;
-            total_vp_swing -= 2;
+        // 4. Exact 2nd Printing Margin-Tiered Winner & Loser Spoils
+        if br_str != fr_str {
+            let winner = if br_str > fr_str {
+                Faction::Britain
+            } else {
+                Faction::France
+            };
+            let loser = winner.opponent();
+            let margin = br_str.abs_diff(fr_str).min(u8::MAX as u16) as u8;
+            let spoils = compute_theater_spoils(war, t_idx, winner, margin);
+
+            if spoils.winner_vp > 0 {
+                state.score_vp_for(winner, spoils.winner_vp);
+                total_vp_swing += match winner {
+                    Faction::Britain => spoils.winner_vp,
+                    Faction::France => -spoils.winner_vp,
+                };
+            }
+            if spoils.loser_trp > 0 {
+                state.tracks_mut(loser).treaty_points =
+                    state.tracks(loser).treaty_points.saturating_add(spoils.loser_trp);
+            }
+            if spoils.winner_cp > 0 {
+                apply_conquest_points(state, winner, spoils.winner_cp, tag, data);
+            }
+            if let Some(mkt_reg) = spoils.unflag_market_region {
+                unflag_best_opponent_space(state, loser, &[mkt_reg], Some(SpaceCategory::Market), data);
+            }
+            if spoils.unflag_europe_political {
+                unflag_best_opponent_space(
+                    state,
+                    loser,
+                    &[Region::Europe],
+                    Some(SpaceCategory::Political),
+                    data,
+                );
+            }
+            if spoils.loser_remove_squadrons > 0 {
+                remove_built_squadrons(
+                    state,
+                    loser,
+                    spoils.loser_remove_squadrons,
+                    regions,
+                    spoils.permanent_squadron_removal,
+                    data,
+                );
+            }
+            if spoils.award_atlantic_dominance {
+                atlantic_dominance_winner = Some(winner);
+            }
+            if spoils.fr_jacobite_marker {
+                state.jacobite_victory_markers = state.jacobite_victory_markers.saturating_add(1);
+            }
+            if spoils.br_jacobite_defeat {
+                if let Some(jac) = data.ministry_cards.iter().find(|c| c.id == "M-4") {
+                    state.removed_ministries[jac.idx] = true;
+                }
+            }
+            if spoils.awi_usa_independence {
+                // USA Independence: flip Sons of Liberty & Northern Colonies to France / remove British flags
+                for sid in ["Space_024", "Space_028"] {
+                    if let Some(idx) = data.space_idx(sid) {
+                        state.spaces[idx].alignment = Alignment::France;
+                    }
+                }
+                state.recompute_advantage_owners(data);
+            }
+            if spoils.awi_canada_conquest {
+                for sid in ["Space_004", "Space_017"] {
+                    if let Some(idx) = data.space_idx(sid) {
+                        state.spaces[idx].alignment = Alignment::France;
+                    }
+                }
+                state.recompute_advantage_owners(data);
+            }
         }
 
         if check_vp_instant_victory(state) {
@@ -1447,7 +1941,15 @@ fn apply_war_resolution(state: &mut GameState, data: &GameData) {
         return;
     }
 
-    // War Step 3-4: Cleanup, advance to next Peace Turn, and deal the next upcoming War's initial War Tiles
+    // War Step 3-4: Quell Conflict markers in resolved War regions, clear markers, advance turn,
+    // and set up the next upcoming War (applying WAS -> SYW carryover free Bonus War Tiles).
+    for &idx in &data.map_space_indices {
+        let reg = data.spaces[idx].region;
+        let in_war = (0..war.theater_count()).any(|t| war_theater_regions(war, t).contains(&reg));
+        if in_war {
+            state.spaces[idx].conflict_markers = 0;
+        }
+    }
     state.byng_marker_owner = None;
     state.tracks_mut(Faction::Britain).bonus_war_tiles_assigned = 0;
     state.tracks_mut(Faction::France).bonus_war_tiles_assigned = 0;
@@ -1458,6 +1960,14 @@ fn apply_war_resolution(state: &mut GameState, data: &GameData) {
         state.turn += 1;
         if let Some(next_war) = WarCode::upcoming_for_turn(state.turn) {
             state.setup_upcoming_war(next_war, data);
+            if war == WarCode::Was && next_war == WarCode::SevenYears {
+                for _ in 0..was_carryover_bonus[0] {
+                    state.assign_bonus_war_tile(Faction::Britain, None);
+                }
+                for _ in 0..was_carryover_bonus[1] {
+                    state.assign_bonus_war_tile(Faction::France, None);
+                }
+            }
         } else {
             state.upcoming_war = None;
         }
@@ -1465,10 +1975,13 @@ fn apply_war_resolution(state: &mut GameState, data: &GameData) {
     }
 }
 
+/// Applies a War Tile's special icon effect strictly scoped to spaces in the active
+/// regional conflict's `theater_regions`.
 fn apply_war_tile_bonus_effect(
     state: &mut GameState,
     faction: Faction,
     effect: WarTileBonusEffect,
+    theater_regions: &[Region],
     data: &GameData,
 ) {
     let opp = faction.opponent();
@@ -1479,9 +1992,11 @@ fn apply_war_tile_bonus_effect(
             state.add_debt(opp, 1, data);
         }
         WarTileBonusEffect::DamageFortOrReturnSquadron => {
-            // Prefer returning a deployed opponent Squadron to Navy Box, else damage an opponent Fort
+            // Scoped to the active regional conflict's region(s): return a deployed Squadron or damage an undamaged Fort
             for &idx in &data.map_space_indices {
-                if data.spaces[idx].category == SpaceCategory::Naval
+                let sd = &data.spaces[idx];
+                if sd.category == SpaceCategory::Naval
+                    && theater_regions.contains(&sd.region)
                     && state.spaces[idx].squadron == Some(opp)
                 {
                     state.spaces[idx].squadron = None;
@@ -1490,7 +2005,10 @@ fn apply_war_tile_bonus_effect(
                 }
             }
             for &idx in &data.map_space_indices {
-                if data.spaces[idx].category == SpaceCategory::Fort
+                let sd = &data.spaces[idx];
+                if sd.category == SpaceCategory::Fort
+                    && sd.sub_category == SpaceSubCategory::Fort
+                    && theater_regions.contains(&sd.region)
                     && state.spaces[idx].alignment == opp_align
                     && !state.spaces[idx].fort_damaged
                 {
@@ -1500,16 +2018,8 @@ fn apply_war_tile_bonus_effect(
             }
         }
         WarTileBonusEffect::OpponentUnflagSpace => {
-            for &idx in &data.map_space_indices {
-                let cat = data.spaces[idx].category;
-                if matches!(cat, SpaceCategory::Political | SpaceCategory::Market)
-                    && state.spaces[idx].alignment == opp_align
-                {
-                    state.spaces[idx].alignment = Alignment::Neutral;
-                    state.recompute_advantage_owners(data);
-                    return;
-                }
-            }
+            // Scoped to the active regional conflict's region(s): prioritize high-value opponent Political/Market space
+            unflag_best_opponent_space(state, opp, theater_regions, None, data);
         }
     }
 }

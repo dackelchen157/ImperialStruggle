@@ -80,14 +80,22 @@ Each Peace Turn executes in strict 2nd Printing order:
 ---
 
 ## 4. War Turn Sequence of Play (2nd Printing — After Turns 1, 3, 4, 5)
-1. **Step 1 — War Resolution Phase:**
-   * Reveal each faction's Basic War Tiles (1 per theater) and assigned Bonus War Tiles across all theaters of the active War (WSS, WAS, 7YW, AWI).
-   * Sum controlled theater spaces (undamaged Forts `+2`, other spaces `+1`), War Tile strength, War Tile bonus effects, and Byng marker (`+1` to first theater).
-   * Award Theater Spoils (`+2 VP`, `+1 TP`) to the winner of each theater (ties award `0 VP`).
+1. **Step 1 — War Resolution Phase (Exact 2nd Printing War Display Sheets):**
+   * Reveal each faction's allocated Basic War Tile (1 per active conflict) and Bonus War Tiles (max 3 tiles per player per conflict; France starts WSS Pos 1 with 1 Bonus tile per the Living Playbook).
+   * **Exact Bonus Strength per Conflict:**
+     * Listed Political/Alliance spaces: **`+1`** per controlled space.
+     * Listed Undamaged Forts: **`+1`** (Damaged Forts = **`0`**).
+     * Listed Naval spaces: **`+1`** per deployed Squadron (including `7YW1` *Atlantic Dominance* across Europe, North America, and Caribbean).
+     * Listed Conflict Markers: **`+1`** per Conflict marker on an opponent-controlled space in the conflict's region(s).
+     * Listed Ministry Keywords: **`+1`** per active Ministry with `Governance` (`WSS2`) or `Style` (`WSS4`/`WAS4`), revealing that Ministry.
+     * **Atlantic Dominance (`7YW1` → `7YW3`):** Winning `7YW1` by margin `2+` adds **`+2`** Bonus Strength in `7YW3` (*French & Indian War*).
+   * **War Tile Bonus Effects:** `OpponentDebt1` (+1 Debt), `DamageFortOrReturnSquadron`, and `OpponentUnflagSpace` are strictly scoped to the active regional conflict's region(s).
+   * **Per-Theater Margin-Tiered Winner & Loser Spoils:** Award exact printed VP, CP (Territory Conquests across the conflict's Region + listed Additional Territories), Market/Political unflags, Squadron removals (`7YW1` to Unbuilt; `AWI3` permanently removed from game), Jacobite Victory/Defeat markers (`WSS4`/`WAS4`), AWI USA/Canada Independence (`AWI1`), and **Loser TRP** catch-up points.
+   * **WAS Carryover Special:** Each Bonus War Tile a player had in WAS (up to 3) grants a free Bonus War Tile in SYW.
 2. **Step 2 — Victory Check Phase (2nd Printing 4.2.2):**
    * Immediately check for **instant VP sudden-death victory** (`0 VP` France / `30 VP` Britain) after resolving War theaters before performing War cleanup or advancing turns.
 3. **Step 3–4 — War Cleanup & Advance Turn:**
-   * Clear Byng marker and Bonus War Tile allocations, advance Turn counter, and transition to `TurnSetup` (or Final Victory Check if Turn 6 completed).
+   * Quell Conflict markers in resolved War regions, clear Byng marker and War Tile allocations, advance Turn counter, and deal initial War Tiles for the next upcoming War (or Final Victory Check if Turn 6 completed).
 
 ---
 
