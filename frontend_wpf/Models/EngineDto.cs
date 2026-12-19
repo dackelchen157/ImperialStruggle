@@ -680,6 +680,12 @@ public sealed class EventCardMetaDto
     [JsonPropertyName("rules_text")]
     public string RulesText { get; set; } = string.Empty;
 
+    [JsonPropertyName("britain_effect")]
+    public string? BritainEffect { get; set; }
+
+    [JsonPropertyName("france_effect")]
+    public string? FranceEffect { get; set; }
+
     [JsonPropertyName("image_file")]
     public string? ImageFile { get; set; }
 }

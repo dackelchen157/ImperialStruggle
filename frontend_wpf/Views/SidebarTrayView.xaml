@@ -457,6 +457,30 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
+
+        <!-- Last Played Event Thumbnail Style: Left-edge anchored highlight + hover-elevation (paired with unclipped rightward Popup over the map) -->
+        <Style x:Key="LastPlayedEventThumbStyle" TargetType="Border">
+            <Setter Property="Background" Value="#1E0822" />
+            <Setter Property="BorderBrush" Value="#8F6D45" />
+            <Setter Property="BorderThickness" Value="1.5" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Padding" Value="1" />
+            <Setter Property="RenderTransformOrigin" Value="0,0.5" />
+            <Setter Property="Panel.ZIndex" Value="1" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="BorderBrush" Value="#FFD700" />
+                    <Setter Property="BorderThickness" Value="2" />
+                    <Setter Property="Panel.ZIndex" Value="100" />
+                    <Setter Property="Effect">
+                        <Setter.Value>
+                            <DropShadowEffect Color="#FFD700" BlurRadius="10" ShadowDepth="0" Opacity="0.75" />
+                        </Setter.Value>
+                    </Setter>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
     </UserControl.Resources>
 
     <Border Background="#290E2D" BorderBrush="#6B3178" BorderThickness="0,0,1.5,0" ClipToBounds="False">
@@ -672,21 +696,67 @@
                                 </Button>
                             </UniformGrid>
 
-                            <Border Background="#290E2D" BorderBrush="#6B3178" BorderThickness="1" CornerRadius="4" Padding="7">
-                                <DockPanel>
-                                    <Border DockPanel.Dock="Left"
-                                            Visibility="{Binding HasLastPlayedEventImage, Converter={StaticResource BoolToVis}}"
-                                            CornerRadius="4"
-                                            ClipToBounds="True"
-                                            Margin="0,0,8,0">
-                                        <Image Source="{Binding LastPlayedEventImage}"
-                                               Width="64"
-                                               Height="90"
-                                               Stretch="Uniform"
-                                               RenderOptions.BitmapScalingMode="HighQuality" />
-                                    </Border>
+                            <Border Background="#290E2D" BorderBrush="#6B3178" BorderThickness="1" CornerRadius="4" Padding="7" ClipToBounds="False">
+                                <DockPanel ClipToBounds="False">
+                                    <Grid DockPanel.Dock="Left"
+                                          Visibility="{Binding HasLastPlayedEventImage, Converter={StaticResource BoolToVis}}"
+                                          Margin="0,0,8,0"
+                                          ClipToBounds="False">
+                                        <Border x:Name="LastPlayedEventThumb"
+                                                Style="{StaticResource LastPlayedEventThumbStyle}"
+                                                ClipToBounds="False">
+                                            <Border.RenderTransform>
+                                                <ScaleTransform ScaleX="1" ScaleY="1" />
+                                            </Border.RenderTransform>
+                                            <Border CornerRadius="3" ClipToBounds="True">
+                                                <Image Source="{Binding LastPlayedEventImage}"
+                                                       Width="64"
+                                                       Height="90"
+                                                       Stretch="Uniform"
+                                                       RenderOptions.BitmapScalingMode="HighQuality" />
+                                            </Border>
+                                        </Border>
+
+                                        <!-- Unclipped Left-Edge-Safe Hover Fly-Up (~2.6x full card clarity expanding cleanly rightward over the map) -->
+                                        <Popup IsOpen="{Binding IsMouseOver, ElementName=LastPlayedEventThumb, Mode=OneWay}"
+                                               PlacementTarget="{Binding ElementName=LastPlayedEventThumb}"
+                                               Placement="Right"
+                                               HorizontalOffset="14"
+                                               VerticalOffset="-140"
+                                               AllowsTransparency="True"
+                                               PopupAnimation="Fade"
+                                               IsHitTestVisible="False"
+                                               StaysOpen="True">
+                                            <Border Background="#F2290E2D"
+                                                    BorderBrush="#FFD700"
+                                                    BorderThickness="2.2"
+                                                    CornerRadius="8"
+                                                    Padding="8"
+                                                    Margin="12"
+                                                    IsHitTestVisible="False">
+                                                <Border.Effect>
+                                                    <DropShadowEffect Color="#000000" BlurRadius="26" ShadowDepth="0" Opacity="0.92" />
+                                                </Border.Effect>
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding LastPlayedEventHeader}"
+                                                               FontSize="11.5"
+                                                               FontWeight="Bold"
+                                                               Foreground="#FFD700"
+                                                               HorizontalAlignment="Center"
+                                                               Margin="0,0,0,6" />
+                                                    <Border CornerRadius="6" ClipToBounds="True" Background="#1A071E">
+                                                        <Image Source="{Binding LastPlayedEventImage}"
+                                                               Width="280"
+                                                               Height="392"
+                                                               Stretch="Uniform"
+                                                               RenderOptions.BitmapScalingMode="HighQuality" />
+                                                    </Border>
+                                                </StackPanel>
+                                            </Border>
+                                        </Popup>
+                                    </Grid>
                                     <StackPanel VerticalAlignment="Center">
-                                        <TextBlock Text="LAST PLAYED EVENT" FontSize="10" FontWeight="SemiBold" Foreground="#D4BFE0" Margin="0,0,0,2" />
+                                        <TextBlock Text="LAST PLAYED EVENT (HOVER CARD TO ZOOM)" FontSize="9.5" FontWeight="SemiBold" Foreground="#D4BFE0" Margin="0,0,0,2" />
                                         <TextBlock Text="{Binding LastPlayedEventSummary}" TextWrapping="Wrap" FontSize="11" Foreground="#F2E9D8" />
                                     </StackPanel>
                                 </DockPanel>

@@ -5,6 +5,7 @@ using System.ComponentModel;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media;
@@ -61,7 +62,15 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     private int _discardPileCount;
     private int _removedPileCount;
     private int _opponentHandCount;
+    private string _lastPlayedEventHeader = "LAST PLAYED EVENT";
     private string _lastPlayedEventSummary = "None yet";
+    private bool _isAiEventPreviewVisible;
+    private string _aiEventPreviewTitle = string.Empty;
+    private string _aiEventPreviewFaction = string.Empty;
+    private string _aiEventPreviewFactionBadge = string.Empty;
+    private string _aiEventPreviewHalfText = string.Empty;
+    private BitmapImage? _aiEventPreviewImage;
+    private CancellationTokenSource? _aiEventPreviewCts;
 
     private int _brTp, _brDebt, _brDebtLimit = 6, _brNavyBox = 2, _brBonusWarTiles;
     private int _frTp, _frDebt, _frDebtLimit = 6, _frNavyBox = 1, _frBonusWarTiles;
@@ -153,8 +162,15 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         DiscardPileCount = 2;
         RemovedPileCount = 3;
         OpponentHandCount = 4;
+        LastPlayedEventHeader = "EV_02 Acts of Union • Played by France";
         LastPlayedEventSummary = "EV_02 Acts of Union: Unified Parliament reduces Scottish intrigue in Europe.";
         LastPlayedEventImage = AssetImageLoader.TryLoad("Assets/Cards/EV_02.png");
+        AiEventPreviewTitle = "EV_02 — Acts of Union";
+        AiEventPreviewFaction = "France";
+        AiEventPreviewFactionBadge = "AI PLAYED EVENT • FRANCE HALF TRIGGERED";
+        AiEventPreviewHalfText = "Hapsburgs isolated: 2 Diplomacy AP. Bonus: Unflag a Political space in Europe (not in Spain or Austria).";
+        AiEventPreviewImage = LastPlayedEventImage;
+        IsAiEventPreviewVisible = false;
         CardBackImage = AssetImageLoader.TryLoad("Assets/Cards/Card_Back.png");
         StatusBanner = "[Design Preview] AR 3/8 — Spend AP (DIP 3 / ECO 2 / MIL 1) on highlighted board spaces.";
 
@@ -764,7 +780,37 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     public int DiscardPileCount { get => _discardPileCount; private set => SetProperty(ref _discardPileCount, value); }
     public int RemovedPileCount { get => _removedPileCount; private set => SetProperty(ref _removedPileCount, value); }
     public int OpponentHandCount { get => _opponentHandCount; private set => SetProperty(ref _opponentHandCount, value); }
+    public string LastPlayedEventHeader { get => _lastPlayedEventHeader; private set => SetProperty(ref _lastPlayedEventHeader, value); }
     public string LastPlayedEventSummary { get => _lastPlayedEventSummary; private set => SetProperty(ref _lastPlayedEventSummary, value); }
+
+    public bool IsAiEventPreviewVisible { get => _isAiEventPreviewVisible; private set => SetProperty(ref _isAiEventPreviewVisible, value); }
+    public string AiEventPreviewTitle { get => _aiEventPreviewTitle; private set => SetProperty(ref _aiEventPreviewTitle, value); }
+    public string AiEventPreviewFaction
+    {
+        get => _aiEventPreviewFaction;
+        private set
+        {
+            if (SetProperty(ref _aiEventPreviewFaction, value))
+            {
+                OnPropertyChanged(nameof(IsAiEventPreviewBritain));
+                OnPropertyChanged(nameof(IsAiEventPreviewFrance));
+            }
+        }
+    }
+    public bool IsAiEventPreviewBritain => _aiEventPreviewFaction == "Britain";
+    public bool IsAiEventPreviewFrance => _aiEventPreviewFaction == "France";
+    public string AiEventPreviewFactionBadge { get => _aiEventPreviewFactionBadge; private set => SetProperty(ref _aiEventPreviewFactionBadge, value); }
+    public string AiEventPreviewHalfText { get => _aiEventPreviewHalfText; private set => SetProperty(ref _aiEventPreviewHalfText, value); }
+    public BitmapImage? AiEventPreviewImage
+    {
+        get => _aiEventPreviewImage;
+        private set
+        {
+            if (SetProperty(ref _aiEventPreviewImage, value))
+                OnPropertyChanged(nameof(HasAiEventPreviewImage));
+        }
+    }
+    public bool HasAiEventPreviewImage => _aiEventPreviewImage is not null;
 
     public string BritainSummary => $"BR  TP:{_brTp}  Debt:{_brDebt}/{_brDebtLimit}  Navy:{_brNavyBox}  WarT:{_brBonusWarTiles}";
     public string FranceSummary => $"FR  TP:{_frTp}  Debt:{_frDebt}/{_frDebtLimit}  Navy:{_frNavyBox}  WarT:{_frBonusWarTiles}";
@@ -1133,6 +1179,8 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         _bridge = new RustEngineBridge(_dataDir, seed);
 
         ActionLog.Clear();
+        CancelAiEventPreview();
+        LastPlayedEventHeader = "LAST PLAYED EVENT";
         LastPlayedEventSummary = "None yet";
         LastPlayedEventImage = null;
         AddLog($"New game started: Human = {SelectedHumanFaction}, AI = {OpponentFaction} ({SelectedDifficulty})");
@@ -1156,7 +1204,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             var beforeSnap = _snapshot;
             string actionJson = JsonSerializer.Serialize(action, JsonOpts);
             string nextJson = _bridge.ApplyActionJson(actionJson);
-            RecordEventIfPlayed(action);
+            RecordEventIfPlayed(action, beforeSnap.State.ActivePlayer, isAiPlay: false);
             ApplySnapshot(nextJson);
             LogHumanAction(action, beforeSnap, _snapshot);
             LogNewlyRevealedMinistries(beforeSnap, _snapshot);
@@ -1251,7 +1299,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                 var aiAction = JsonSerializer.Deserialize<ActionDto>(aiActionJson, JsonOpts);
                 string nextJson = _bridge.ApplyActionJson(aiActionJson);
                 if (aiAction is not null)
-                    RecordEventIfPlayed(aiAction);
+                    RecordEventIfPlayed(aiAction, aiFaction, isAiPlay: true);
                 ApplySnapshot(nextJson);
                 if (aiAction is not null)
                 {
@@ -1271,16 +1319,73 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         }
     }
 
-    private void RecordEventIfPlayed(ActionDto act)
+    private void RecordEventIfPlayed(ActionDto act, string playedByFaction, bool isAiPlay)
     {
         if (_catalog is null)
             return;
         if (act.Type == "PlayEventCard" && act.CardIdx is int ci && ci >= 0 && ci < _catalog.Cards.EventCards.Count)
         {
             var c = _catalog.Cards.EventCards[ci];
-            LastPlayedEventSummary = $"{c.Id} {c.Title}: {c.RulesText}";
-            LastPlayedEventImage = AssetImageLoader.TryLoad(c.ImageFile);
+            var img = AssetImageLoader.TryLoad(c.ImageFile);
+            LastPlayedEventHeader = $"{c.Id} {c.Title} • Played by {playedByFaction}";
+            LastPlayedEventSummary = $"{c.Id} {c.Title} ({playedByFaction}): {c.RulesText}";
+            LastPlayedEventImage = img;
+
+            if (isAiPlay)
+                TriggerAiEventPreview(c, playedByFaction, img, durationMs: 3500);
         }
+    }
+
+    /// <summary>
+    /// Displays a clean, non-blocking floating card preview near the upper-left corner of the map
+    /// for 3.5 seconds whenever the AI plays an Event Card, highlighting which faction half triggered.
+    /// </summary>
+    internal void TriggerAiEventPreview(EventCardMetaDto card, string aiFaction, BitmapImage? image, int durationMs = 3500)
+    {
+        CancelAiEventPreview();
+
+        bool hasSplit = !string.IsNullOrWhiteSpace(card.BritainEffect) || !string.IsNullOrWhiteSpace(card.FranceEffect);
+        string halfEffect = aiFaction == "Britain"
+            ? (!string.IsNullOrWhiteSpace(card.BritainEffect) ? card.BritainEffect : card.RulesText)
+            : (!string.IsNullOrWhiteSpace(card.FranceEffect) ? card.FranceEffect : card.RulesText);
+
+        AiEventPreviewTitle = $"{card.Id} — {card.Title}";
+        AiEventPreviewFaction = aiFaction;
+        AiEventPreviewFactionBadge = hasSplit
+            ? $"AI PLAYED EVENT • {aiFaction.ToUpperInvariant()} HALF TRIGGERED"
+            : $"AI PLAYED EVENT • NEUTRAL ({aiFaction.ToUpperInvariant()})";
+        AiEventPreviewHalfText = halfEffect;
+        AiEventPreviewImage = image ?? AssetImageLoader.TryLoad(card.ImageFile);
+        IsAiEventPreviewVisible = true;
+
+        var cts = new CancellationTokenSource();
+        _aiEventPreviewCts = cts;
+        _ = DismissAiEventPreviewAfterDelayAsync(cts, durationMs);
+    }
+
+    private async Task DismissAiEventPreviewAfterDelayAsync(CancellationTokenSource cts, int durationMs)
+    {
+        try
+        {
+            await Task.Delay(durationMs, cts.Token);
+            if (!cts.IsCancellationRequested && ReferenceEquals(_aiEventPreviewCts, cts))
+                IsAiEventPreviewVisible = false;
+        }
+        catch (OperationCanceledException)
+        {
+            // Replaced by a newer AI Event preview or cancelled on New Game / Dispose.
+        }
+    }
+
+    private void CancelAiEventPreview()
+    {
+        if (_aiEventPreviewCts is not null)
+        {
+            try { _aiEventPreviewCts.Cancel(); } catch { }
+            _aiEventPreviewCts.Dispose();
+            _aiEventPreviewCts = null;
+        }
+        IsAiEventPreviewVisible = false;
     }
 
     private void ApplySnapshot(string json)
@@ -2700,6 +2805,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
     public void Dispose()
     {
+        CancelAiEventPreview();
         _bridge?.Dispose();
         _bridge = null;
     }

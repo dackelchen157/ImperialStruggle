@@ -141,6 +141,97 @@
             <!-- Center Column: GameBoardView fills full height; PlayerHandView sits as a collapsible bottom flyout drawer -->
             <Grid Grid.Column="1" Panel.ZIndex="10" ClipToBounds="False">
                 <views:GameBoardView x:Name="BoardView" Panel.ZIndex="1" />
+
+                <!-- Non-Blocking Floating AI Event Card Preview (upper-left of map for 3.5 seconds when AI plays an Event) -->
+                <Border Visibility="{Binding IsAiEventPreviewVisible, Converter={StaticResource BoolToVis}}"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Top"
+                        Margin="14,48,0,0"
+                        Panel.ZIndex="45"
+                        Width="276"
+                        Background="#F2290E2D"
+                        CornerRadius="8"
+                        Padding="9"
+                        IsHitTestVisible="False">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="BorderBrush" Value="#FFD700" />
+                            <Setter Property="BorderThickness" Value="2.2" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsAiEventPreviewBritain}" Value="True">
+                                    <Setter Property="BorderBrush" Value="#E63946" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsAiEventPreviewFrance}" Value="True">
+                                    <Setter Property="BorderBrush" Value="#3A86FF" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <Border.Effect>
+                        <DropShadowEffect Color="#000000" BlurRadius="24" ShadowDepth="0" Opacity="0.9" />
+                    </Border.Effect>
+                    <StackPanel>
+                        <!-- Triggered Faction-Half Pill Header -->
+                        <Border CornerRadius="4" Padding="7,4" Margin="0,0,0,6">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="Background" Value="#5C2269" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsAiEventPreviewBritain}" Value="True">
+                                            <Setter Property="Background" Value="#9E222A" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding IsAiEventPreviewFrance}" Value="True">
+                                            <Setter Property="Background" Value="#1E4E8C" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <TextBlock Text="{Binding AiEventPreviewFactionBadge}"
+                                       FontSize="10"
+                                       FontWeight="Bold"
+                                       Foreground="#FFFFFF"
+                                       HorizontalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis" />
+                        </Border>
+
+                        <!-- Event Card Title -->
+                        <TextBlock Text="{Binding AiEventPreviewTitle}"
+                                   FontSize="12"
+                                   FontWeight="Bold"
+                                   Foreground="#FFD700"
+                                   HorizontalAlignment="Center"
+                                   TextAlignment="Center"
+                                   TextWrapping="Wrap"
+                                   Margin="0,0,0,6" />
+
+                        <!-- Full-Size Crisp Event Card Artwork -->
+                        <Border Visibility="{Binding HasAiEventPreviewImage, Converter={StaticResource BoolToVis}}"
+                                CornerRadius="6"
+                                ClipToBounds="True"
+                                Background="#1A071E"
+                                HorizontalAlignment="Center"
+                                Margin="0,0,0,6">
+                            <Image Source="{Binding AiEventPreviewImage}"
+                                   Width="248"
+                                   Height="348"
+                                   Stretch="Uniform"
+                                   RenderOptions.BitmapScalingMode="HighQuality" />
+                        </Border>
+
+                        <!-- Triggered Faction-Half Summary Text -->
+                        <Border Background="#381240"
+                                BorderBrush="#6B3178"
+                                BorderThickness="1"
+                                CornerRadius="4"
+                                Padding="7,5">
+                            <TextBlock Text="{Binding AiEventPreviewHalfText}"
+                                       FontSize="10.5"
+                                       Foreground="#F5EEDB"
+                                       TextWrapping="Wrap" />
+                        </Border>
+                    </StackPanel>
+                </Border>
+
                 <views:PlayerHandView x:Name="DockedHandView"
                                       VerticalAlignment="Bottom"
                                       Height="230"

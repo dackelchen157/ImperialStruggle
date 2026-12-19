@@ -96,6 +96,8 @@ public partial class App : Application
                     throw new Exception("Design-time sample Conflicted space with Markers_Conflict_Algonquin.png and CONFLICTED tooltip missing.");
                 if (designVm.AiApAuditRounds.Count == 0 || designVm.AiApAuditRounds[0].Steps.Count < 3)
                     throw new Exception("Design-time AiApAuditRounds sample ledger missing for AiApAuditWindow Blend preview.");
+                if (!designVm.HasLastPlayedEventImage || string.IsNullOrWhiteSpace(designVm.LastPlayedEventHeader) || !designVm.HasAiEventPreviewImage)
+                    throw new Exception("Design-time Last Played Event hover-zoom & AI Event preview artwork missing.");
             }
 
             using var vm = new MainWindowViewModel(dataDir);
@@ -177,6 +179,17 @@ public partial class App : Application
                 // Verify floating AI AP Audit Window toggle opens & closes cleanly
                 vm.ToggleAiApAuditCommand.Execute(null);
                 await Task.Delay(120);
+                if (!vm.IsAiEventPreviewVisible)
+                {
+                    var sampleCard = catalog.Cards.EventCards[5]; // EV_06 Native American Alliances (split Britain/France)
+                    vm.TriggerAiEventPreview(sampleCard, "France", AssetImageLoader.TryLoad(sampleCard.ImageFile), durationMs: 140);
+                    if (!vm.IsAiEventPreviewVisible || !vm.IsAiEventPreviewFrance || !vm.AiEventPreviewFactionBadge.Contains("FRANCE HALF"))
+                        throw new Exception("AI Event preview did not display France half badge cleanly.");
+                    await Task.Delay(260);
+                    if (vm.IsAiEventPreviewVisible)
+                        throw new Exception("AI Event preview did not auto-dismiss after timer.");
+                    Console.WriteLine("[SmokeTest] Verified non-blocking floating AI Event preview + auto-dismiss!");
+                }
                 if (!vm.IsAiApAuditOpen)
                     throw new Exception("ToggleAiApAuditCommand failed to open AiApAuditWindow.");
                 vm.ToggleAiApAuditCommand.Execute(null);
