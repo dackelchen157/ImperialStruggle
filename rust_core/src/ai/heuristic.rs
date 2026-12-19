@@ -162,14 +162,14 @@ pub fn raw_strategic_score(state: &GameState, faction: Faction, data: &GameData)
         score += 1.5 + (opp_t.debt.saturating_sub(opp_t.debt_limit) as f64) * 1.8;
     }
 
-    // Owned Advantage tiles (ready worth most, newly acquired next, exhausted least)
+    // Owned Advantage tiles (ready worth most; Rule 8.2 newly acquired unlocks next AR; exhausted least)
     let mut adv_diff = 0.0;
     for ast in &state.advantages {
         if let Some(owner) = ast.owner {
             let val = if ast.is_exhausted {
                 0.35
             } else if ast.acquired_this_turn {
-                0.55
+                0.68
             } else {
                 0.75
             };

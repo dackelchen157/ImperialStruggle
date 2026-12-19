@@ -1339,7 +1339,10 @@ pub fn apply_action(
                 .get(*advantage_idx)
                 .ok_or("Invalid advantage_idx")?;
             if ast.owner != Some(p) || ast.acquired_this_turn || ast.is_exhausted {
-                return Err("Advantage is not owned, was acquired this turn, or is already exhausted.".into());
+                return Err(
+                    "Advantage is not owned, was acquired this Action Round (Rule 8.2), or is already exhausted."
+                        .into(),
+                );
             }
             state.advantages[*advantage_idx].is_exhausted = true;
             state.advantage_used_this_ar = true;
@@ -1370,6 +1373,11 @@ pub fn apply_action(
             state.ar_start_alignments = None;
             state.ar_start_squadrons = None;
             state.ar_start_isolated = None;
+
+            // Rule 8.2: Advantage Tiles acquired during this Action Round become usable next Action Round
+            for adv in &mut state.advantages {
+                adv.acquired_this_turn = false;
+            }
 
             // End after 8 Action Rounds (4 per player) or if Investment Tile pool is empty
             if state.action_round >= 8 || state.available_tiles.is_empty() {

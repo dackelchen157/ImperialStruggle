@@ -46,7 +46,7 @@ public sealed class AdvantageTileViewModel : ViewModelBase
             string statusLine = IsExhausted
                 ? "Status: Exhausted Until Reset Phase"
                 : AcquiredThisTurn
-                    ? "Status: Cannot be used during the turn it was acquired"
+                    ? "Status: Acquired this Action Round (available next AR)"
                     : CanActivate
                         ? "Status: Ready to Activate (Click to use)"
                         : "Status: Ready to Activate";

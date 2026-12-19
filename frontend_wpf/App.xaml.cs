@@ -83,7 +83,7 @@ public partial class App : Application
                     throw new Exception("Design-time Advantage trays must each have 12 slots (2x6).");
                 if (!designVm.HumanAdvantages.Any(a => a.IsReady) ||
                     !designVm.HumanAdvantages.Any(a => a.ShowRedAcquiredBorder &&
-                        a.ToolTipText.Contains("Cannot be used during the turn it was acquired") &&
+                        a.ToolTipText.Contains("Acquired this Action Round (available next AR)") &&
                         !a.ToolTipText.Contains("until after the Reset Phase", StringComparison.OrdinalIgnoreCase)) ||
                     !designVm.HumanAdvantages.Any(a => a.IsExhausted && a.TileImage is not null && a.TileImage.IsFrozen))
                     throw new Exception("Design-time HumanAdvantages missing Ready / Red Acquired tooltip / Frozen Grayscale Exhausted sample tiles.");

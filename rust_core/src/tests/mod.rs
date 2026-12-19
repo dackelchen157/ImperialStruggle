@@ -2823,3 +2823,124 @@ fn test_ev04_south_sea_speculation_finance_discount_and_action_log() {
     apply_action(&mut state, &data, &Action::EndActionRound).unwrap();
     assert_eq!(state.ar_squadron_cost_discount, 0);
 }
+
+#[test]
+fn test_rule_8_2_advantage_unlocks_next_action_round() {
+    use crate::data::ApType;
+
+    let data = load_repo_data();
+    let mut state = GameState::new(&data, 8201);
+    apply_action(&mut state, &data, &Action::SetupTurn).unwrap();
+
+    // Complete Ministry Selection
+    for _ in 0..4 {
+        let act = get_legal_actions(&state, &data)[0].clone();
+        apply_action(&mut state, &data, &act).unwrap();
+    }
+    assert_eq!(state.phase, Phase::ActionRoundSelectTile);
+
+    // Put Britain in AR 1 (ActionRoundSpendAp) with 4 DP and 3 Debt so Baltic Trade (-2 Debt) can be tested
+    state.active_player = Faction::Britain;
+    state.action_round = 1;
+    let tile_idx = state.available_tiles[0];
+    apply_action(&mut state, &data, &Action::DraftInvestmentTile { tile_idx }).unwrap();
+    if state.phase == Phase::ActionRoundPlayEvent {
+        apply_action(&mut state, &data, &Action::SkipEvent).unwrap();
+    }
+    assert_eq!(state.phase, Phase::ActionRoundSpendAp);
+    state.dip_ap = 6;
+    state.tracks_mut(Faction::Britain).debt = 3;
+
+    let denmark_idx = *data.space_by_id.get("Space_031").unwrap();
+    let prussia_idx = *data.space_by_id.get("Space_037").unwrap();
+    let baltic_idx = *data.advantage_by_name.get("Baltic Trade").unwrap();
+    state.spaces[denmark_idx].alignment = Alignment::Neutral;
+    state.spaces[prussia_idx].alignment = Alignment::Neutral;
+    state.recompute_advantage_owners(&data);
+    assert_eq!(state.advantages[baltic_idx].owner, None);
+
+    // Britain flags Denmark-Norway and Prussia during AR 1 -> acquires Baltic Trade
+    apply_action(
+        &mut state,
+        &data,
+        &Action::ShiftSpace {
+            space_idx: denmark_idx,
+            ap_type: ApType::Diplomacy,
+        },
+    )
+    .unwrap();
+    apply_action(
+        &mut state,
+        &data,
+        &Action::ShiftSpace {
+            space_idx: prussia_idx,
+            ap_type: ApType::Diplomacy,
+        },
+    )
+    .unwrap();
+
+    assert_eq!(state.advantages[baltic_idx].owner, Some(Faction::Britain));
+    assert!(state.advantages[baltic_idx].is_face_up);
+    assert!(
+        state.advantages[baltic_idx].acquired_this_turn,
+        "Rule 8.2: Baltic Trade must be locked during the AR in which it was acquired"
+    );
+
+    // Blocked during AR 1
+    let legal_ar1 = get_legal_actions(&state, &data);
+    assert!(
+        !legal_ar1.contains(&Action::ActivateAdvantage {
+            advantage_idx: baltic_idx
+        }),
+        "ActivateAdvantage(Baltic Trade) must NOT be legal during AR 1 when acquired"
+    );
+    assert!(
+        apply_action(
+            &mut state,
+            &data,
+            &Action::ActivateAdvantage {
+                advantage_idx: baltic_idx
+            }
+        )
+        .is_err(),
+        "Rule 8.2 must reject activating Baltic Trade in the same AR it was acquired"
+    );
+
+    // End AR 1 -> Rule 8.2 unlocks acquired Advantage Tiles immediately!
+    apply_action(&mut state, &data, &Action::EndActionRound).unwrap();
+    assert!(
+        !state.advantages[baltic_idx].acquired_this_turn,
+        "Rule 8.2: EndActionRound must clear acquired_this_turn so Baltic Trade unlocks for AR 2"
+    );
+
+    // Advance to Britain's AR 2 Spend AP -> Baltic Trade MUST now be legal and executable!
+    state.active_player = Faction::Britain;
+    let tile_idx2 = state.available_tiles[0];
+    apply_action(&mut state, &data, &Action::DraftInvestmentTile { tile_idx: tile_idx2 }).unwrap();
+    if state.phase == Phase::ActionRoundPlayEvent {
+        apply_action(&mut state, &data, &Action::SkipEvent).unwrap();
+    }
+    assert_eq!(state.phase, Phase::ActionRoundSpendAp);
+
+    let legal_ar2 = get_legal_actions(&state, &data);
+    assert!(
+        legal_ar2.contains(&Action::ActivateAdvantage {
+            advantage_idx: baltic_idx
+        }),
+        "Rule 8.2: ActivateAdvantage(Baltic Trade) must be legal immediately in AR 2"
+    );
+    apply_action(
+        &mut state,
+        &data,
+        &Action::ActivateAdvantage {
+            advantage_idx: baltic_idx,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        state.tracks(Faction::Britain).debt,
+        1,
+        "Baltic Trade must reduce Britain's Debt by 2 (3 -> 1)"
+    );
+    assert!(state.advantages[baltic_idx].is_exhausted);
+}

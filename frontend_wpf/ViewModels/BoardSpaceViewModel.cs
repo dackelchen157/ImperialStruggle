@@ -568,7 +568,7 @@ public sealed class BoardSpaceViewModel : ViewModelBase
                     ? (IsExhausted
                         ? $"Status: Held by {Alignment} \u2013 Exhausted Until Reset Phase"
                         : IsAdvantageAcquiredThisTurn
-                            ? $"Status: Held by {Alignment} \u2013 Cannot be used during the turn it was acquired"
+                            ? $"Status: Held by {Alignment} \u2013 Acquired this Action Round (available next AR)"
                             : $"Status: Held by {Alignment} (see Advantage Tray)")
                     : IsExhausted
                         ? "Status: On Board \u2013 Exhausted Until Reset Phase"

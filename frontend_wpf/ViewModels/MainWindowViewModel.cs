@@ -1644,7 +1644,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             if (ast.Owner != _selectedHumanFaction)
                 return $"{name}: Not controlled by {_selectedHumanFaction}.";
             if (ast.AcquiredThisTurn)
-                return $"{name}: Cannot be used during the turn it was acquired.";
+                return $"{name}: Acquired this Action Round (available next AR).";
             if (ast.IsExhausted)
                 return $"{name}: Already exhausted until the Reset Phase.";
         }

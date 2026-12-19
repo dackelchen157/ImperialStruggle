@@ -90,7 +90,7 @@ pub struct AdvantageState {
     pub owner: Option<Faction>,
     /// `false` while unowned on the board pentagon, `true` once earned onto a player mat.
     pub is_face_up: bool,
-    /// `true` on the turn earned ("Cannot be used during the turn it was acquired").
+    /// Rule 8.2: `true` during the Action Round earned (cannot be activated until the next Action Round).
     pub acquired_this_turn: bool,
     /// `true` once activated until Reset Phase (persists even if lost/returned to board mid-turn).
     pub is_exhausted: bool,
@@ -778,7 +778,7 @@ impl GameState {
     /// - A faction controls an Advantage Tile ONLY if it controls ALL (`iter().all(...)`) connected
     ///   `linked_spaces` for that tile AND NONE of those connected spaces are Conflicted (`conflict_markers == 0`).
     /// - Earning/claiming an Advantage moves it face-up onto the owner's player mat with
-    ///   `is_face_up = true` and `acquired_this_turn = true` (cannot be activated on the turn acquired).
+    ///   `is_face_up = true` and `acquired_this_turn = true` (Rule 8.2: cannot be activated during the AR acquired).
     /// - Losing an Advantage (space flipped away OR becomes Conflicted) immediately returns it to its
     ///   board pentagon (`owner = None, is_face_up = false, acquired_this_turn = false`) while
     ///   preserving `is_exhausted` until Reset Phase.
