@@ -1558,6 +1558,7 @@ fn execute_card_effect_inner(
                 if let Some(idx) = chosen {
                     state.spaces[idx].conflict_markers = 1;
                     state.spaces[idx].conflict_source = Some(source);
+                    state.recompute_advantage_owners(data);
                 } else {
                     break;
                 }

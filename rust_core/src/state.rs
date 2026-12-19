@@ -769,25 +769,27 @@ impl GameState {
         }
     }
 
-    /// Recomputes ownership of all 22 Advantage tiles from current board space control.
+    /// Recomputes ownership of all 22 Advantage tiles from current board space control (Rule 8.1):
+    /// - A faction controls an Advantage Tile ONLY if it controls ALL (`iter().all(...)`) connected
+    ///   `linked_spaces` for that tile AND NONE of those connected spaces are Conflicted (`conflict_markers == 0`).
     /// - Earning/claiming an Advantage moves it face-up onto the owner's player mat with
-    ///   `is_face_up = true` and `acquired_this_turn = true` (cannot be activated until Reset Phase).
-    /// - Losing an Advantage returns it to its board pentagon (`owner = None, is_face_up = false,
-    ///   acquired_this_turn = false`) while preserving `is_exhausted` until Reset Phase.
+    ///   `is_face_up = true` and `acquired_this_turn = true` (cannot be activated on the turn acquired).
+    /// - Losing an Advantage (space flipped away OR becomes Conflicted) immediately returns it to its
+    ///   board pentagon (`owner = None, is_face_up = false, acquired_this_turn = false`) while
+    ///   preserving `is_exhausted` until Reset Phase.
     pub fn recompute_advantage_owners(&mut self, data: &GameData) {
         for adv in &data.advantages {
-            let mut br = 0u8;
-            let mut fr = 0u8;
-            for &s_idx in &adv.linked_spaces {
-                match self.spaces[s_idx].alignment {
-                    Alignment::Britain => br += 1,
-                    Alignment::France => fr += 1,
-                    _ => {}
-                }
-            }
-            let new_owner = if br > 0 && fr == 0 {
+            let new_owner = if adv.linked_spaces.is_empty() {
+                None
+            } else if adv.linked_spaces.iter().all(|&s_idx| {
+                self.spaces[s_idx].alignment == Alignment::Britain
+                    && self.spaces[s_idx].conflict_markers == 0
+            }) {
                 Some(Faction::Britain)
-            } else if fr > 0 && br == 0 {
+            } else if adv.linked_spaces.iter().all(|&s_idx| {
+                self.spaces[s_idx].alignment == Alignment::France
+                    && self.spaces[s_idx].conflict_markers == 0
+            }) {
                 Some(Faction::France)
             } else {
                 None

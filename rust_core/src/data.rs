@@ -442,6 +442,8 @@ struct MissingVassalSpaceRaw {
     space_type: String,
     region: String,
     center: Point2D,
+    #[serde(default)]
+    required_spaces: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -529,11 +531,20 @@ struct AwardTileRaw {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+struct AdvantageTileRaw {
+    name: String,
+    #[serde(default)]
+    required_spaces: Vec<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
 struct TilesFileRaw {
     investment_tiles: Vec<InvestmentTileRaw>,
     war_tiles: Vec<WarTileRaw>,
     #[serde(default)]
     award_tiles: Vec<AwardTileRaw>,
+    #[serde(default)]
+    advantage_tiles: Vec<AdvantageTileRaw>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -734,20 +745,38 @@ impl GameData {
             space_by_id.insert(sr.id.clone(), idx);
         }
 
-        // Build 22 Advantage definitions from missing_vassal_spaces
+        // Build 22 Advantage definitions from missing_vassal_spaces (+ explicit required_spaces from spaces.json & tiles.json)
         let mut advantages = Vec::new();
         let mut advantage_by_name = HashMap::new();
         for mv in &spaces_raw.missing_vassal_spaces {
             if mv.space_type == "Advantage_Pentagon" {
                 let clean_name = mv.name.replace(" (Advantage)", "").trim().to_string();
                 let idx = advantages.len();
+                let mut linked_spaces: Vec<usize> = mv
+                    .required_spaces
+                    .iter()
+                    .filter_map(|id| space_by_id.get(id).copied())
+                    .collect();
+                if let Some(tile_adv) = tiles_raw
+                    .advantage_tiles
+                    .iter()
+                    .find(|a| a.name.eq_ignore_ascii_case(&clean_name))
+                {
+                    for id in &tile_adv.required_spaces {
+                        if let Some(&s_idx) = space_by_id.get(id) {
+                            if !linked_spaces.contains(&s_idx) {
+                                linked_spaces.push(s_idx);
+                            }
+                        }
+                    }
+                }
                 advantage_by_name.insert(clean_name.clone(), idx);
                 advantages.push(AdvantageDef {
                     idx,
                     name: clean_name,
                     region: Region::parse(&mv.region),
                     center: mv.center.clone(),
-                    linked_spaces: Vec::new(),
+                    linked_spaces,
                 });
             }
         }
@@ -777,7 +806,9 @@ impl GameData {
                 .and_then(|n| advantage_by_name.get(n).copied());
 
             if let Some(a_idx) = conn_adv {
-                advantages[a_idx].linked_spaces.push(idx);
+                if !advantages[a_idx].linked_spaces.contains(&idx) {
+                    advantages[a_idx].linked_spaces.push(idx);
+                }
             }
             for wt in &sr.war_theaters {
                 spaces_by_war_theater.entry(wt.clone()).or_default().push(idx);
@@ -806,27 +837,11 @@ impl GameData {
             });
         }
 
-        // Supplement Europe multi-space country Advantage links (printed on board_map.png)
-        let extra_adv_links: &[(&str, &[&str])] = &[
-            ("Baltic Trade", &["Space_031", "Space_037", "Space_038"]),
-            ("German Diplomacy", &["Space_041", "Space_042"]),
-            ("Central Europe Conflict", &["Space_046", "Space_047", "Space_048"]),
-            ("Silesia Negotiations", &["Space_049", "Space_050", "Space_053", "Space_054"]),
-            ("Italy Influence", &["Space_060", "Space_053", "Space_054"]),
-            ("Mediterranean Intrigue", &["Space_055", "Space_051", "Space_052", "Space_057", "Space_058"]),
-            ("Naval Bastion", &["Space_056"]),
-        ];
-        for (adv_name, sids) in extra_adv_links {
-            if let Some(&a_idx) = advantage_by_name.get(*adv_name) {
-                for sid in *sids {
-                    if let Some(&s_idx) = space_by_id.get(*sid) {
-                        if !advantages[a_idx].linked_spaces.contains(&s_idx) {
-                            advantages[a_idx].linked_spaces.push(s_idx);
-                        }
-                        if spaces[s_idx].connected_advantage.is_none() {
-                            spaces[s_idx].connected_advantage = Some(a_idx);
-                        }
-                    }
+        // Ensure every space listed in an Advantage's `required_spaces` points back via `connected_advantage`
+        for adv in &advantages {
+            for &s_idx in &adv.linked_spaces {
+                if spaces[s_idx].connected_advantage.is_none() {
+                    spaces[s_idx].connected_advantage = Some(adv.idx);
                 }
             }
         }

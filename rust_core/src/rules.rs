@@ -1184,6 +1184,7 @@ pub fn apply_action(
             if state.spaces[*space_idx].conflict_markers == 0 {
                 state.spaces[*space_idx].conflict_source = None;
             }
+            state.recompute_advantage_owners(data);
         }
         Action::BuyBonusWarTile => {
             if state.phase != Phase::ActionRoundSpendAp {
@@ -1565,6 +1566,7 @@ where
     if let Some(target_idx) = best {
         state.spaces[target_idx].conflict_markers = 1;
         state.spaces[target_idx].conflict_source = Some(source);
+        state.recompute_advantage_owners(data);
     }
     best
 }
@@ -2617,6 +2619,7 @@ fn apply_war_resolution(state: &mut GameState, data: &GameData) {
             state.spaces[idx].conflict_source = None;
         }
     }
+    state.recompute_advantage_owners(data);
     state.byng_marker_owner = None;
     state.tracks_mut(Faction::Britain).bonus_war_tiles_assigned = 0;
     state.tracks_mut(Faction::France).bonus_war_tiles_assigned = 0;

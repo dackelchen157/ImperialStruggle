@@ -2077,3 +2077,101 @@ fn test_rule_5_6_1_bonus_war_tile_cost_and_event_cards_audit() {
     execute_card_effect(&mut ev40, Faction::Britain, &event_card_effect(40), &data);
     assert_eq!(ev40.vp, 16, "EV_40 Britain must score flat +1 VP (15 -> 16), not +1 per Spain space");
 }
+
+#[test]
+fn test_rule_8_1_advantage_all_required_spaces_and_conflict_revocation() {
+    let data = load_repo_data();
+    assert_eq!(data.advantages.len(), 22, "All 22 Advantage Tiles must be loaded");
+    for adv in &data.advantages {
+        assert!(
+            !adv.linked_spaces.is_empty(),
+            "Advantage '{}' must have >= 1 required_spaces",
+            adv.name
+        );
+    }
+
+    let baltic_idx = *data.advantage_by_name.get("Baltic Trade").unwrap();
+    let denmark = data.space_idx("Space_031").unwrap(); // Denmark • Norway
+    let prussia = data.space_idx("Space_037").unwrap(); // Prussia (Alliance)
+    assert_eq!(data.advantages[baltic_idx].linked_spaces.len(), 2);
+    assert!(data.advantages[baltic_idx].linked_spaces.contains(&denmark));
+    assert!(data.advantages[baltic_idx].linked_spaces.contains(&prussia));
+
+    let mut state = GameState::new(&data, 9090);
+    state.spaces[denmark].alignment = Alignment::Neutral;
+    state.spaces[prussia].alignment = Alignment::Neutral;
+    state.active_player = Faction::Britain;
+    state.phase = Phase::ActionRoundSpendAp;
+    state.dip_ap = 6;
+
+    // 1. Flagging ONLY Prussia (Space_037) while Denmark • Norway (Space_031) is unflagged must NOT grant Baltic Trade!
+    apply_action(
+        &mut state,
+        &data,
+        &Action::ShiftSpace {
+            space_idx: prussia,
+            ap_type: crate::data::ApType::Diplomacy,
+        },
+    )
+    .unwrap();
+    assert_eq!(state.spaces[prussia].alignment, Alignment::Britain);
+    assert_eq!(
+        state.advantages[baltic_idx].owner, None,
+        "Rule 8.1: Controlling only Prussia must NOT grant Baltic Trade while Denmark•Norway is unflagged!"
+    );
+    assert!(!state.advantages[baltic_idx].is_face_up);
+
+    // 2. Flagging Denmark • Norway (Space_031) as well -> Britain now controls BOTH required spaces -> earns Baltic Trade!
+    apply_action(
+        &mut state,
+        &data,
+        &Action::ShiftSpace {
+            space_idx: denmark,
+            ap_type: crate::data::ApType::Diplomacy,
+        },
+    )
+    .unwrap();
+    assert_eq!(state.spaces[denmark].alignment, Alignment::Britain);
+    assert_eq!(
+        state.advantages[baltic_idx].owner,
+        Some(Faction::Britain),
+        "Rule 8.1: Controlling BOTH Prussia and Denmark•Norway must grant Baltic Trade!"
+    );
+    assert!(state.advantages[baltic_idx].is_face_up);
+    assert!(state.advantages[baltic_idx].acquired_this_turn);
+
+    // 3. Placing a Conflict Marker on EITHER required space (Prussia) immediately revokes Baltic Trade!
+    state.spaces[prussia].conflict_markers = 1;
+    state.spaces[prussia].conflict_source = Some(crate::state::ConflictSource::Generic);
+    state.recompute_advantage_owners(&data);
+    assert_eq!(
+        state.advantages[baltic_idx].owner, None,
+        "Rule 8.1: Conflict Marker on Prussia must immediately revoke Baltic Trade!"
+    );
+    assert!(!state.advantages[baltic_idx].is_face_up);
+
+    // 4. Clearing the Conflict Marker via RemoveConflict restores Baltic Trade!
+    state.dip_ap = 2;
+    apply_action(
+        &mut state,
+        &data,
+        &Action::RemoveConflict {
+            space_idx: prussia,
+            ap_type: Some(crate::data::ApType::Diplomacy),
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        state.advantages[baltic_idx].owner,
+        Some(Faction::Britain),
+        "Rule 8.1: Clearing Conflict Marker on Prussia must restore Baltic Trade!"
+    );
+
+    // 5. Placing a Conflict Marker on the OTHER required space (Denmark•Norway) also revokes Baltic Trade!
+    state.spaces[denmark].conflict_markers = 1;
+    state.recompute_advantage_owners(&data);
+    assert_eq!(
+        state.advantages[baltic_idx].owner, None,
+        "Rule 8.1: Conflict Marker on Denmark•Norway must immediately revoke Baltic Trade!"
+    );
+}

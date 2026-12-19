@@ -147,8 +147,8 @@
                    },
                    {
                        "id":  "Space_004",
-                       "name":  "Québec \u0026 Montreal",
-                       "vassal_region_name":  "Québec \u0026 Montreal (Territory)",
+                       "name":  "QuÃ©bec \u0026 Montreal",
+                       "vassal_region_name":  "QuÃ©bec \u0026 Montreal (Territory)",
                        "vassal_match_distance_px":  3.6,
                        "region":  "North_America",
                        "category":  "Fort",
@@ -1500,8 +1500,8 @@
                    },
                    {
                        "id":  "Space_031",
-                       "name":  "Denmark • Norway",
-                       "vassal_region_name":  "Denmark • Norway (Alliance: 2)",
+                       "name":  "Denmark â€¢ Norway",
+                       "vassal_region_name":  "Denmark â€¢ Norway (Alliance: 2)",
                        "vassal_match_distance_px":  2.0,
                        "region":  "Europe",
                        "category":  "Political",
@@ -1669,7 +1669,7 @@
                    {
                        "id":  "Space_034",
                        "name":  "Sweden",
-                       "vassal_region_name":  "Sweden (Alliance • Prestige: 2)",
+                       "vassal_region_name":  "Sweden (Alliance â€¢ Prestige: 2)",
                        "vassal_match_distance_px":  1.0,
                        "region":  "Europe",
                        "category":  "Political",
@@ -2171,7 +2171,7 @@
                    {
                        "id":  "Space_043",
                        "name":  "Russia",
-                       "vassal_region_name":  "Russia (Alliance • Prestige: 3)",
+                       "vassal_region_name":  "Russia (Alliance â€¢ Prestige: 3)",
                        "vassal_match_distance_px":  1.0,
                        "region":  "Europe",
                        "category":  "Political",
@@ -2353,8 +2353,8 @@
                    },
                    {
                        "id":  "Space_046",
-                       "name":  "German States • Saxony (Alliance 2)",
-                       "vassal_region_name":  "German States • Saxony (Alliance: 2)",
+                       "name":  "German States â€¢ Saxony (Alliance 2)",
+                       "vassal_region_name":  "German States â€¢ Saxony (Alliance: 2)",
                        "vassal_match_distance_px":  6.0,
                        "region":  "Europe",
                        "category":  "Political",
@@ -2411,8 +2411,8 @@
                    },
                    {
                        "id":  "Space_047",
-                       "name":  "German States • Saxony (Alliance 3)",
-                       "vassal_region_name":  "German States • Saxony (Alliance: 3)",
+                       "name":  "German States â€¢ Saxony (Alliance 3)",
+                       "vassal_region_name":  "German States â€¢ Saxony (Alliance: 3)",
                        "vassal_match_distance_px":  2.0,
                        "region":  "Europe",
                        "category":  "Political",
@@ -7997,7 +7997,10 @@
                                                  },
                                       "image_file":  "Assets/Counters/Adv_Algonquin_Raids.jpg",
                                       "face_up_image_file":  "Assets/Counters/Adv_Algonquin_Raidsb.jpg",
-                                      "exhausted_image_file":  "Assets/Counters/Adv_Algonquin_Raidsb.jpg"
+                                      "exhausted_image_file":  "Assets/Counters/Adv_Algonquin_Raidsb.jpg",
+                                      "required_spaces":  [
+                                                              "Space_002"
+                                                          ]
                                   },
                                   {
                                       "name":  "Fur Trade (Advantage)",
@@ -8010,7 +8013,10 @@
                                                  },
                                       "image_file":  "Assets/Counters/Adv_Fur_Trade.jpg",
                                       "face_up_image_file":  "Assets/Counters/Adv_Fur_Tradeb.jpg",
-                                      "exhausted_image_file":  "Assets/Counters/Adv_Fur_Tradeb.jpg"
+                                      "exhausted_image_file":  "Assets/Counters/Adv_Fur_Tradeb.jpg",
+                                      "required_spaces":  [
+                                                              "Space_001"
+                                                          ]
                                   },
                                   {
                                       "name":  "Iroquois Raids (Advantage)",
@@ -8023,7 +8029,10 @@
                                                  },
                                       "image_file":  "Assets/Counters/Adv_Iroquois_Raids.jpg",
                                       "face_up_image_file":  "Assets/Counters/Adv_Iroquois_Raidsb.jpg",
-                                      "exhausted_image_file":  "Assets/Counters/Adv_Iroquois_Raidsb.jpg"
+                                      "exhausted_image_file":  "Assets/Counters/Adv_Iroquois_Raidsb.jpg",
+                                      "required_spaces":  [
+                                                              "Space_030"
+                                                          ]
                                   },
                                   {
                                       "name":  "Wheat (Advantage)",
@@ -8036,7 +8045,10 @@
                                                  },
                                       "image_file":  "Assets/Counters/Adv_Wheat.jpg",
                                       "face_up_image_file":  "Assets/Counters/Adv_Wheatb.jpg",
-                                      "exhausted_image_file":  "Assets/Counters/Adv_Wheatb.jpg"
+                                      "exhausted_image_file":  "Assets/Counters/Adv_Wheatb.jpg",
+                                      "required_spaces":  [
+                                                              "Space_029"
+                                                          ]
                                   },
                                   {
                                       "name":  "Patriot Agitation (Advantage)",
@@ -8049,7 +8061,10 @@
                                                  },
                                       "image_file":  "Assets/Counters/Adv_Patriot_Agitation.jpg",
                                       "face_up_image_file":  "Assets/Counters/Adv_Patriot_Agitationb.jpg",
-                                      "exhausted_image_file":  "Assets/Counters/Adv_Patriot_Agitationb.jpg"
+                                      "exhausted_image_file":  "Assets/Counters/Adv_Patriot_Agitationb.jpg",
+                                      "required_spaces":  [
+                                                              "Space_024"
+                                                          ]
                                   },
                                   {
                                       "name":  "North America Award",
@@ -8072,7 +8087,10 @@
                                                  },
                                       "image_file":  "Assets/Counters/Adv_Fruit.jpg",
                                       "face_up_image_file":  "Assets/Counters/Adv_Fruitb.jpg",
-                                      "exhausted_image_file":  "Assets/Counters/Adv_Fruitb.jpg"
+                                      "exhausted_image_file":  "Assets/Counters/Adv_Fruitb.jpg",
+                                      "required_spaces":  [
+                                                              "Space_065"
+                                                          ]
                                   },
                                   {
                                       "name":  "Slaving Contracts (Advantage)",
@@ -8085,7 +8103,10 @@
                                                  },
                                       "image_file":  "Assets/Counters/Adv_Slaving_Contracts.jpg",
                                       "face_up_image_file":  "Assets/Counters/Adv_Slaving_Contractsb.jpg",
-                                      "exhausted_image_file":  "Assets/Counters/Adv_Slaving_Contractsb.jpg"
+                                      "exhausted_image_file":  "Assets/Counters/Adv_Slaving_Contractsb.jpg",
+                                      "required_spaces":  [
+                                                              "Space_063"
+                                                          ]
                                   },
                                   {
                                       "name":  "Rum (Advantage)",
@@ -8098,7 +8119,10 @@
                                                  },
                                       "image_file":  "Assets/Counters/Adv_Rum.jpg",
                                       "face_up_image_file":  "Assets/Counters/Adv_Rumb.jpg",
-                                      "exhausted_image_file":  "Assets/Counters/Adv_Rumb.jpg"
+                                      "exhausted_image_file":  "Assets/Counters/Adv_Rumb.jpg",
+                                      "required_spaces":  [
+                                                              "Space_080"
+                                                          ]
                                   },
                                   {
                                       "name":  "Pirate Havens (Advantage)",
@@ -8111,7 +8135,10 @@
                                                  },
                                       "image_file":  "Assets/Counters/Adv_Pirate_Havens.jpg",
                                       "face_up_image_file":  "Assets/Counters/Adv_Pirate_Havensb.jpg",
-                                      "exhausted_image_file":  "Assets/Counters/Adv_Pirate_Havensb.jpg"
+                                      "exhausted_image_file":  "Assets/Counters/Adv_Pirate_Havensb.jpg",
+                                      "required_spaces":  [
+                                                              "Space_088"
+                                                          ]
                                   },
                                   {
                                       "name":  "Letters of Marque (Advantage)",
@@ -8124,7 +8151,10 @@
                                                  },
                                       "image_file":  "Assets/Counters/Adv_Letters_of_Marque.jpg",
                                       "face_up_image_file":  "Assets/Counters/Adv_Letters_of_Marqueb.jpg",
-                                      "exhausted_image_file":  "Assets/Counters/Adv_Letters_of_Marqueb.jpg"
+                                      "exhausted_image_file":  "Assets/Counters/Adv_Letters_of_Marqueb.jpg",
+                                      "required_spaces":  [
+                                                              "Space_074"
+                                                          ]
                                   },
                                   {
                                       "name":  "Caribbean Award",
@@ -8147,7 +8177,10 @@
                                                  },
                                       "image_file":  "Assets/Counters/Adv_Raids_Incursions.jpg",
                                       "face_up_image_file":  "Assets/Counters/Adv_Raids_Incursionsb.jpg",
-                                      "exhausted_image_file":  "Assets/Counters/Adv_Raids_Incursionsb.jpg"
+                                      "exhausted_image_file":  "Assets/Counters/Adv_Raids_Incursionsb.jpg",
+                                      "required_spaces":  [
+                                                              "Space_091"
+                                                          ]
                                   },
                                   {
                                       "name":  "Silk (Advantage)",
@@ -8160,7 +8193,10 @@
                                                  },
                                       "image_file":  "Assets/Counters/Adv_Silk.jpg",
                                       "face_up_image_file":  "Assets/Counters/Adv_Silkb.jpg",
-                                      "exhausted_image_file":  "Assets/Counters/Adv_Silkb.jpg"
+                                      "exhausted_image_file":  "Assets/Counters/Adv_Silkb.jpg",
+                                      "required_spaces":  [
+                                                              "Space_093"
+                                                          ]
                                   },
                                   {
                                       "name":  "Textiles (Advantage)",
@@ -8173,7 +8209,10 @@
                                                  },
                                       "image_file":  "Assets/Counters/Adv_Textiles.jpg",
                                       "face_up_image_file":  "Assets/Counters/Adv_Textilesb.jpg",
-                                      "exhausted_image_file":  "Assets/Counters/Adv_Textilesb.jpg"
+                                      "exhausted_image_file":  "Assets/Counters/Adv_Textilesb.jpg",
+                                      "required_spaces":  [
+                                                              "Space_111"
+                                                          ]
                                   },
                                   {
                                       "name":  "Power Struggle (Advantage)",
@@ -8186,7 +8225,10 @@
                                                  },
                                       "image_file":  "Assets/Counters/Adv_Power_Struggle.jpg",
                                       "face_up_image_file":  "Assets/Counters/Adv_Power_Struggleb.jpg",
-                                      "exhausted_image_file":  "Assets/Counters/Adv_Power_Struggleb.jpg"
+                                      "exhausted_image_file":  "Assets/Counters/Adv_Power_Struggleb.jpg",
+                                      "required_spaces":  [
+                                                              "Space_110"
+                                                          ]
                                   },
                                   {
                                       "name":  "Separatist Wars (Advantage)",
@@ -8199,7 +8241,10 @@
                                                  },
                                       "image_file":  "Assets/Counters/Adv_Separatist_Wars.jpg",
                                       "face_up_image_file":  "Assets/Counters/Adv_Separatist_Warsb.jpg",
-                                      "exhausted_image_file":  "Assets/Counters/Adv_Separatist_Warsb.jpg"
+                                      "exhausted_image_file":  "Assets/Counters/Adv_Separatist_Warsb.jpg",
+                                      "required_spaces":  [
+                                                              "Space_102"
+                                                          ]
                                   },
                                   {
                                       "name":  "India Award",
@@ -8222,7 +8267,11 @@
                                                  },
                                       "image_file":  "Assets/Counters/Adv_Baltic_Trade.jpg",
                                       "face_up_image_file":  "Assets/Counters/Adv_Baltic_Tradeb.jpg",
-                                      "exhausted_image_file":  "Assets/Counters/Adv_Baltic_Tradeb.jpg"
+                                      "exhausted_image_file":  "Assets/Counters/Adv_Baltic_Tradeb.jpg",
+                                      "required_spaces":  [
+                                                              "Space_031",
+                                                              "Space_037"
+                                                          ]
                                   },
                                   {
                                       "name":  "German Diplomacy (Advantage)",
@@ -8235,7 +8284,10 @@
                                                  },
                                       "image_file":  "Assets/Counters/Adv_German_Diplomacy.jpg",
                                       "face_up_image_file":  "Assets/Counters/Adv_German_Diplomacyb.jpg",
-                                      "exhausted_image_file":  "Assets/Counters/Adv_German_Diplomacyb.jpg"
+                                      "exhausted_image_file":  "Assets/Counters/Adv_German_Diplomacyb.jpg",
+                                      "required_spaces":  [
+                                                              "Space_042"
+                                                          ]
                                   },
                                   {
                                       "name":  "Central Europe Conflict (Advantage)",
@@ -8248,7 +8300,11 @@
                                                  },
                                       "image_file":  "Assets/Counters/Adv_Central_Europe_Conflict.jpg",
                                       "face_up_image_file":  "Assets/Counters/Adv_Central_Europe_Conflictb.jpg",
-                                      "exhausted_image_file":  "Assets/Counters/Adv_Central_Europe_Conflictb.jpg"
+                                      "exhausted_image_file":  "Assets/Counters/Adv_Central_Europe_Conflictb.jpg",
+                                      "required_spaces":  [
+                                                              "Space_047",
+                                                              "Space_048"
+                                                          ]
                                   },
                                   {
                                       "name":  "Silesia Negotiations (Advantage)",
@@ -8261,7 +8317,10 @@
                                                  },
                                       "image_file":  "Assets/Counters/Adv_Silesia_Negotiations.jpg",
                                       "face_up_image_file":  "Assets/Counters/Adv_Silesia_Negotiationsb.jpg",
-                                      "exhausted_image_file":  "Assets/Counters/Adv_Silesia_Negotiationsb.jpg"
+                                      "exhausted_image_file":  "Assets/Counters/Adv_Silesia_Negotiationsb.jpg",
+                                      "required_spaces":  [
+                                                              "Space_050"
+                                                          ]
                                   },
                                   {
                                       "name":  "Italy Influence (Advantage)",
@@ -8274,7 +8333,11 @@
                                                  },
                                       "image_file":  "Assets/Counters/Adv_Italy_Influence.jpg",
                                       "face_up_image_file":  "Assets/Counters/Adv_Italy_Influenceb.jpg",
-                                      "exhausted_image_file":  "Assets/Counters/Adv_Italy_Influenceb.jpg"
+                                      "exhausted_image_file":  "Assets/Counters/Adv_Italy_Influenceb.jpg",
+                                      "required_spaces":  [
+                                                              "Space_053",
+                                                              "Space_060"
+                                                          ]
                                   },
                                   {
                                       "name":  "Mediterranean Intrigue (Advantage)",
@@ -8287,7 +8350,11 @@
                                                  },
                                       "image_file":  "Assets/Counters/Adv_Mediterranean_Intrigue.jpg",
                                       "face_up_image_file":  "Assets/Counters/Adv_Mediterranean_Intrigueb.jpg",
-                                      "exhausted_image_file":  "Assets/Counters/Adv_Mediterranean_Intrigueb.jpg"
+                                      "exhausted_image_file":  "Assets/Counters/Adv_Mediterranean_Intrigueb.jpg",
+                                      "required_spaces":  [
+                                                              "Space_055",
+                                                              "Space_058"
+                                                          ]
                                   },
                                   {
                                       "name":  "Naval Bastion (Advantage)",
@@ -8300,7 +8367,10 @@
                                                  },
                                       "image_file":  "Assets/Counters/Adv_Naval_Bastion.jpg",
                                       "face_up_image_file":  "Assets/Counters/Adv_Naval_Bastionb.jpg",
-                                      "exhausted_image_file":  "Assets/Counters/Adv_Naval_Bastionb.jpg"
+                                      "exhausted_image_file":  "Assets/Counters/Adv_Naval_Bastionb.jpg",
+                                      "required_spaces":  [
+                                                              "Space_056"
+                                                          ]
                                   },
                                   {
                                       "name":  "Europe Award",
