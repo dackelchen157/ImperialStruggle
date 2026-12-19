@@ -64,6 +64,9 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     private int _opponentHandCount;
     private string _lastPlayedEventHeader = "LAST PLAYED EVENT";
     private string _lastPlayedEventSummary = "None yet";
+    private string? _lastPlayedEventImageFile;
+    private bool _hasAutosave;
+    private string _resumeAutosaveToolTip = "Resume the latest rolling autosave";
     private bool _isAiEventPreviewVisible;
     private string _aiEventPreviewTitle = string.Empty;
     private string _aiEventPreviewFaction = string.Empty;
@@ -109,6 +112,9 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         DifficultyOptions = new[] { "Easy", "Normal", "Hard" };
 
         NewGameCommand = new AsyncRelayCommand(() => StartNewGameAsync());
+        SaveGameCommand = new RelayCommand(SaveGameViaDialog, () => CanSaveGame);
+        LoadGameCommand = new AsyncRelayCommand(LoadGameViaDialogAsync, () => CanLoadGame);
+        ResumeAutosaveCommand = new AsyncRelayCommand(ResumeAutosaveAsync, () => CanResumeAutosave);
         EndActionRoundCommand = new AsyncRelayCommand(() => ExecuteHumanActionAsync(new ActionDto { Type = "EndActionRound" }), () => CanEndActionRound);
         SkipEventCommand = new AsyncRelayCommand(() => ExecuteHumanActionAsync(new ActionDto { Type = "SkipEvent" }), () => CanSkipEvent);
         ConstructSquadronCommand = new AsyncRelayCommand(() => ExecuteHumanActionAsync(new ActionDto { Type = "ConstructSquadron" }), () => CanConstructSquadron);
@@ -139,6 +145,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         _catalog = StaticGameCatalog.Load(_dataDir);
         CardBackImage = AssetImageLoader.TryLoad(_catalog.Cards.CardBackImage ?? "Assets/Cards/Card_Back.png");
         InitializeBoardHitboxes();
+        RefreshAutosaveStatus();
     }
 
     /// <summary>
@@ -165,6 +172,9 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         LastPlayedEventHeader = "EV_02 Acts of Union • Played by France";
         LastPlayedEventSummary = "EV_02 Acts of Union: Unified Parliament reduces Scottish intrigue in Europe.";
         LastPlayedEventImage = AssetImageLoader.TryLoad("Assets/Cards/EV_02.png");
+        _lastPlayedEventImageFile = "Assets/Cards/EV_02.png";
+        HasAutosave = true;
+        ResumeAutosaveToolTip = "Resume rolling autosave (Design Preview)";
         AiEventPreviewTitle = "EV_02 — Acts of Union";
         AiEventPreviewFaction = "France";
         AiEventPreviewFactionBadge = "AI PLAYED EVENT • FRANCE HALF TRIGGERED";
@@ -934,6 +944,9 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
     // --- Commands ---
     public AsyncRelayCommand NewGameCommand { get; }
+    public RelayCommand SaveGameCommand { get; }
+    public AsyncRelayCommand LoadGameCommand { get; }
+    public AsyncRelayCommand ResumeAutosaveCommand { get; }
     public AsyncRelayCommand EndActionRoundCommand { get; }
     public AsyncRelayCommand SkipEventCommand { get; }
     public AsyncRelayCommand ConstructSquadronCommand { get; }
@@ -950,7 +963,43 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     public RelayCommand ToggleAiApAuditCommand { get; }
     public AsyncRelayCommand ConfirmMinistrySelectionCommand { get; }
 
+    public bool CanSaveGame => !_isAiThinking && _bridge is not null && !IsInDesignMode;
+    public bool CanLoadGame => !_isAiThinking && _catalog is not null && !IsInDesignMode;
+    public bool CanResumeAutosave => !_isAiThinking && _catalog is not null && HasAutosave && !IsInDesignMode;
     public bool CanEndActionRound => !_isAiThinking && HasLegalAction("EndActionRound");
+
+    /// <summary>
+    /// Disabled during automated smoke tests so test runs never overwrite the user's rolling autosave.
+    /// </summary>
+    internal bool EnableAutosave { get; set; } = true;
+
+    public static string SavesDirectoryPath =>
+        Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "ImperialStruggle",
+            "Saves");
+
+    public static string AutosaveFilePath =>
+        Path.Combine(SavesDirectoryPath, "autosave_latest.json");
+
+    public bool HasAutosave
+    {
+        get => _hasAutosave;
+        private set
+        {
+            if (SetProperty(ref _hasAutosave, value))
+            {
+                OnPropertyChanged(nameof(CanResumeAutosave));
+                ResumeAutosaveCommand.RaiseCanExecuteChanged();
+            }
+        }
+    }
+
+    public string ResumeAutosaveToolTip
+    {
+        get => _resumeAutosaveToolTip;
+        private set => SetProperty(ref _resumeAutosaveToolTip, value);
+    }
     public bool CanSkipEvent => !_isAiThinking && HasLegalAction("SkipEvent");
     public bool CanConstructSquadron => !_isAiThinking && HasLegalAction("ConstructSquadron");
     public bool CanBuyBonusWarTile => !_isAiThinking && HasLegalAction("BuyBonusWarTile");
@@ -1183,11 +1232,248 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         LastPlayedEventHeader = "LAST PLAYED EVENT";
         LastPlayedEventSummary = "None yet";
         LastPlayedEventImage = null;
+        _lastPlayedEventImageFile = null;
         AddLog($"New game started: Human = {SelectedHumanFaction}, AI = {OpponentFaction} ({SelectedDifficulty})");
 
         string json = _bridge.GetUiStateJson();
         ApplySnapshot(json);
+        RaiseCommandStates();
         await AdvanceEngineAndAiTurnsAsync();
+    }
+
+    /// <summary>
+    /// Writes a full Save Game JSON envelope (UI session state + Rust <c>export_save_json</c>) to disk.
+    /// </summary>
+    public void SaveGameToFile(string filePath)
+    {
+        if (_bridge is null)
+            throw new InvalidOperationException("No active game session to save.");
+
+        string? dir = Path.GetDirectoryName(filePath);
+        if (!string.IsNullOrEmpty(dir))
+            Directory.CreateDirectory(dir);
+
+        string engineJson = _bridge.ExportSaveJson();
+        using var doc = JsonDocument.Parse(engineJson);
+
+        var envelope = new SavedGameFileDto
+        {
+            FormatVersion = 1,
+            SavedAtUtc = DateTimeOffset.UtcNow.ToString("O"),
+            HumanFaction = SelectedHumanFaction,
+            AiDifficulty = SelectedDifficulty,
+            LastPlayedEventHeader = LastPlayedEventHeader,
+            LastPlayedEventSummary = LastPlayedEventSummary,
+            LastPlayedEventImageFile = _lastPlayedEventImageFile,
+            UiActionLog = ActionLog.ToList(),
+            EngineSave = doc.RootElement.Clone()
+        };
+
+        string outJson = JsonSerializer.Serialize(envelope, new JsonSerializerOptions { WriteIndented = true });
+        string tempPath = filePath + ".tmp";
+        File.WriteAllText(tempPath, outJson);
+        File.Move(tempPath, filePath, overwrite: true);
+    }
+
+    /// <summary>
+    /// Loads a saved game JSON file (full WPF envelope or raw Rust <c>EngineSavePayload</c>) and
+    /// restores the exact board, hands, ministries, war tiles, AP audit ledger, and Action Log.
+    /// </summary>
+    public async Task LoadGameFromFileAsync(string filePath)
+    {
+        if (IsInDesignMode || _catalog is null)
+            return;
+        if (!File.Exists(filePath))
+            throw new FileNotFoundException("Save file not found.", filePath);
+
+        string rawJson = File.ReadAllText(filePath);
+        string engineSaveJson;
+        SavedGameFileDto? envelope = null;
+
+        using (var doc = JsonDocument.Parse(rawJson))
+        {
+            if (doc.RootElement.TryGetProperty("engine_save", out var engineProp) &&
+                engineProp.ValueKind == JsonValueKind.Object)
+            {
+                envelope = JsonSerializer.Deserialize<SavedGameFileDto>(rawJson, JsonOpts);
+                engineSaveJson = engineProp.GetRawText();
+            }
+            else
+            {
+                engineSaveJson = rawJson;
+            }
+        }
+
+        if (_bridge is null)
+            _bridge = new RustEngineBridge(_dataDir, 1);
+
+        _bridge.ImportSaveJson(engineSaveJson);
+
+        CancelAiEventPreview();
+        IsEventTargetModalOpen = false;
+        IsPileModalOpen = false;
+        IsWarTileModalOpen = false;
+
+        if (envelope is not null)
+        {
+            if (FactionOptions.Contains(envelope.HumanFaction))
+                SelectedHumanFaction = envelope.HumanFaction;
+            if (DifficultyOptions.Contains(envelope.AiDifficulty))
+                SelectedDifficulty = envelope.AiDifficulty;
+
+            LastPlayedEventHeader = string.IsNullOrWhiteSpace(envelope.LastPlayedEventHeader)
+                ? "LAST PLAYED EVENT"
+                : envelope.LastPlayedEventHeader;
+            LastPlayedEventSummary = string.IsNullOrWhiteSpace(envelope.LastPlayedEventSummary)
+                ? "None yet"
+                : envelope.LastPlayedEventSummary;
+            _lastPlayedEventImageFile = envelope.LastPlayedEventImageFile;
+            LastPlayedEventImage = string.IsNullOrWhiteSpace(_lastPlayedEventImageFile)
+                ? null
+                : AssetImageLoader.TryLoad(_lastPlayedEventImageFile);
+
+            ActionLog.Clear();
+            foreach (string line in envelope.UiActionLog)
+                ActionLog.Add(line);
+        }
+
+        string uiJson = _bridge.GetUiStateJson();
+        ApplySnapshot(uiJson);
+
+        if (envelope is null || ActionLog.Count == 0)
+        {
+            ActionLog.Clear();
+            for (int i = _snapshot.PublicLog.Count - 1; i >= 0; i--)
+                ActionLog.Add(_snapshot.PublicLog[i]);
+        }
+
+        AddLog($"Loaded saved game: {Path.GetFileName(filePath)} (T{Turn} AR{ActionRound}, {Phase})");
+        RaiseCommandStates();
+
+        if (_snapshot.State.Phase != "GameOver" && _snapshot.State.ActivePlayer != _selectedHumanFaction)
+        {
+            await AdvanceEngineAndAiTurnsAsync();
+        }
+        else if (_snapshot.State.Phase == "GameOver")
+        {
+            StatusBanner = $"GAME OVER — Winner: {_snapshot.State.Winner} (Final VP: {_snapshot.State.Vp})";
+        }
+        else
+        {
+            StatusBanner = BuildHumanPromptBanner();
+        }
+    }
+
+    private void SaveGameViaDialog()
+    {
+        if (!CanSaveGame)
+            return;
+
+        try
+        {
+            Directory.CreateDirectory(SavesDirectoryPath);
+            var dlg = new Microsoft.Win32.SaveFileDialog
+            {
+                Title = "Save Imperial Struggle Game",
+                InitialDirectory = SavesDirectoryPath,
+                Filter = "Imperial Struggle Save (*.json)|*.json|All Files (*.*)|*.*",
+                DefaultExt = ".json",
+                FileName = $"ImperialStruggle_T{Turn}_AR{ActionRound}_{SelectedHumanFaction}.json"
+            };
+            if (dlg.ShowDialog() == true)
+            {
+                SaveGameToFile(dlg.FileName);
+                AddLog($"Saved game to {Path.GetFileName(dlg.FileName)}");
+                StatusBanner = $"Game saved: {Path.GetFileName(dlg.FileName)}";
+            }
+        }
+        catch (Exception ex)
+        {
+            StatusBanner = $"Save failed: {ex.Message}";
+        }
+    }
+
+    private async Task LoadGameViaDialogAsync()
+    {
+        if (!CanLoadGame)
+            return;
+
+        try
+        {
+            Directory.CreateDirectory(SavesDirectoryPath);
+            var dlg = new Microsoft.Win32.OpenFileDialog
+            {
+                Title = "Load Imperial Struggle Game",
+                InitialDirectory = SavesDirectoryPath,
+                Filter = "Imperial Struggle Save (*.json)|*.json|All Files (*.*)|*.*",
+                DefaultExt = ".json"
+            };
+            if (dlg.ShowDialog() == true)
+            {
+                await LoadGameFromFileAsync(dlg.FileName);
+            }
+        }
+        catch (Exception ex)
+        {
+            StatusBanner = $"Load failed: {ex.Message}";
+        }
+    }
+
+    private async Task ResumeAutosaveAsync()
+    {
+        if (!CanResumeAutosave)
+            return;
+
+        try
+        {
+            await LoadGameFromFileAsync(AutosaveFilePath);
+        }
+        catch (Exception ex)
+        {
+            StatusBanner = $"Resume Autosave failed: {ex.Message}";
+            RefreshAutosaveStatus();
+        }
+    }
+
+    private void WriteRollingAutosaveSafe()
+    {
+        if (!EnableAutosave || IsInDesignMode || _bridge is null || _snapshot.State.Phase == "GameOver")
+            return;
+
+        try
+        {
+            SaveGameToFile(AutosaveFilePath);
+            RefreshAutosaveStatus();
+        }
+        catch
+        {
+            // Never interrupt active gameplay if autosave storage is temporarily locked.
+        }
+    }
+
+    private void RefreshAutosaveStatus()
+    {
+        if (IsInDesignMode)
+            return;
+
+        try
+        {
+            bool exists = File.Exists(AutosaveFilePath);
+            HasAutosave = exists;
+            if (exists)
+            {
+                var ts = File.GetLastWriteTime(AutosaveFilePath);
+                ResumeAutosaveToolTip = $"Resume rolling autosave (saved {ts:yyyy-MM-dd HH:mm:ss})";
+            }
+            else
+            {
+                ResumeAutosaveToolTip = "No autosave available yet";
+            }
+        }
+        catch
+        {
+            HasAutosave = false;
+        }
     }
 
     public string OpponentFaction => SelectedHumanFaction == "Britain" ? "France" : "Britain";
@@ -1284,6 +1570,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
             if (_snapshot.State.ActivePlayer == _selectedHumanFaction)
             {
+                WriteRollingAutosaveSafe();
                 StatusBanner = BuildHumanPromptBanner();
                 break;
             }
@@ -1329,6 +1616,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             var img = AssetImageLoader.TryLoad(c.ImageFile);
             LastPlayedEventHeader = $"{c.Id} {c.Title} • Played by {playedByFaction}";
             LastPlayedEventSummary = $"{c.Id} {c.Title} ({playedByFaction}): {c.RulesText}";
+            _lastPlayedEventImageFile = c.ImageFile;
             LastPlayedEventImage = img;
 
             if (isAiPlay)
@@ -2784,6 +3072,9 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
     private void RaiseCommandStates()
     {
+        OnPropertyChanged(nameof(CanSaveGame));
+        OnPropertyChanged(nameof(CanLoadGame));
+        OnPropertyChanged(nameof(CanResumeAutosave));
         OnPropertyChanged(nameof(CanEndActionRound));
         OnPropertyChanged(nameof(CanSkipEvent));
         OnPropertyChanged(nameof(CanConstructSquadron));
@@ -2794,6 +3085,9 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(IsPlayEventPhase));
         OnPropertyChanged(nameof(IsSpendApPhase));
 
+        SaveGameCommand.RaiseCanExecuteChanged();
+        LoadGameCommand.RaiseCanExecuteChanged();
+        ResumeAutosaveCommand.RaiseCanExecuteChanged();
         EndActionRoundCommand.RaiseCanExecuteChanged();
         SkipEventCommand.RaiseCanExecuteChanged();
         ConstructSquadronCommand.RaiseCanExecuteChanged();

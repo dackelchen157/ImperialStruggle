@@ -100,6 +100,41 @@ public sealed class RustEngineBridge : IDisposable
         }
     }
 
+    /// <summary>
+    /// Exports the complete Rust engine session (GameState, sanitized public log, and AP Audit ledger) as JSON.
+    /// </summary>
+    public string ExportSaveJson()
+    {
+        lock (_syncLock)
+        {
+            ThrowIfDisposed();
+            IntPtr ptr = NativeMethods.export_save_json(_handle);
+            GC.KeepAlive(this);
+            return MarshalAndFree(ptr, nameof(ExportSaveJson));
+        }
+    }
+
+    /// <summary>
+    /// Imports a previously exported Rust save JSON payload into this engine handle.
+    /// </summary>
+    public void ImportSaveJson(string saveJson)
+    {
+        if (string.IsNullOrWhiteSpace(saveJson))
+            throw new ArgumentException("Save JSON cannot be empty.", nameof(saveJson));
+
+        lock (_syncLock)
+        {
+            ThrowIfDisposed();
+            int rc = NativeMethods.import_save_json(_handle, saveJson);
+            GC.KeepAlive(this);
+            if (rc != 0)
+            {
+                throw new InvalidOperationException(
+                    $"Rust import_save_json failed with error code {rc}. The save file may be corrupt or incompatible.");
+            }
+        }
+    }
+
     private static string MarshalAndFree(IntPtr ptr, string operation)
     {
         if (ptr == IntPtr.Zero)
@@ -164,6 +199,14 @@ public sealed class RustEngineBridge : IDisposable
 
         [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         internal static extern IntPtr compute_ai_move_ms_json(IntPtr handle, ulong timeBudgetMs);
+
+        [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern IntPtr export_save_json(IntPtr handle);
+
+        [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int import_save_json(
+            IntPtr handle,
+            [MarshalAs(UnmanagedType.LPUTF8Str)] string jsonPtr);
 
         [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         internal static extern void free_game(IntPtr handle);

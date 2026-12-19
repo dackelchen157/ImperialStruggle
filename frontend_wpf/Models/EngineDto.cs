@@ -27,6 +27,41 @@ public sealed class UiStateSnapshotDto
     public Dictionary<int, List<int>> EventCardTargets { get; set; } = new();
 }
 
+/// <summary>
+/// Full Save Game / Autosave envelope written to %LocalAppData%\ImperialStruggle\Saves\*.json,
+/// wrapping UI session preferences (human faction, difficulty, UI log, last played event) alongside
+/// the authoritative Rust <c>export_save_json</c> payload.
+/// </summary>
+public sealed class SavedGameFileDto
+{
+    [JsonPropertyName("format_version")]
+    public int FormatVersion { get; set; } = 1;
+
+    [JsonPropertyName("saved_at_utc")]
+    public string SavedAtUtc { get; set; } = string.Empty;
+
+    [JsonPropertyName("human_faction")]
+    public string HumanFaction { get; set; } = "Britain";
+
+    [JsonPropertyName("ai_difficulty")]
+    public string AiDifficulty { get; set; } = "Hard";
+
+    [JsonPropertyName("last_played_event_header")]
+    public string LastPlayedEventHeader { get; set; } = "LAST PLAYED EVENT";
+
+    [JsonPropertyName("last_played_event_summary")]
+    public string LastPlayedEventSummary { get; set; } = "None yet";
+
+    [JsonPropertyName("last_played_event_image_file")]
+    public string? LastPlayedEventImageFile { get; set; }
+
+    [JsonPropertyName("ui_action_log")]
+    public List<string> UiActionLog { get; set; } = new();
+
+    [JsonPropertyName("engine_save")]
+    public JsonElement EngineSave { get; set; }
+}
+
 public sealed class ApAuditStepDto
 {
     [JsonPropertyName("step_no")]

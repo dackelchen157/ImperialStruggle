@@ -2175,3 +2175,86 @@ fn test_rule_8_1_advantage_all_required_spaces_and_conflict_revocation() {
         "Rule 8.1: Conflict Marker on Denmark•Norway must immediately revoke Baltic Trade!"
     );
 }
+
+#[test]
+fn test_c_abi_save_and_load_roundtrip_exact_state_and_snapshot() {
+    use crate::{
+        apply_action_json, export_save_json, free_game, free_string, get_ui_state_json,
+        import_save_json, init_game,
+    };
+    use std::ffi::{CStr, CString};
+    use std::path::Path;
+
+    let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../data");
+    let c_dir = CString::new(data_dir.to_str().unwrap()).unwrap();
+
+    unsafe {
+        let h1 = init_game(c_dir.as_ptr(), 424242);
+        assert!(!h1.is_null(), "init_game h1 failed");
+
+        // Advance mid-turn: SetupTurn -> 4 Ministry selections -> Draft tile -> SkipEvent -> Spend AP (ShiftSpace / ActivateAdvantage)
+        let apply_c = |h: *mut crate::EngineHandle, act: &Action| {
+            let s = CString::new(serde_json::to_string(act).unwrap()).unwrap();
+            let ptr = apply_action_json(h, s.as_ptr());
+            assert!(!ptr.is_null(), "apply_action_json failed for {:?}", act);
+            free_string(ptr);
+        };
+
+        apply_c(h1, &Action::SetupTurn);
+        for _ in 0..4 {
+            let acts = get_legal_actions(&(*h1).state, &(*h1).data);
+            apply_c(h1, &acts[0]);
+        }
+        // Draft a tile & enter ActionRoundSpendAp
+        let draft = get_legal_actions(&(*h1).state, &(*h1).data)[0].clone();
+        apply_c(h1, &draft);
+        apply_c(h1, &Action::SkipEvent);
+        // Perform 1 board-changing action mid-turn (e.g. ActivateAdvantage or ShiftSpace)
+        let mid_acts = get_legal_actions(&(*h1).state, &(*h1).data);
+        if let Some(board_act) = mid_acts
+            .iter()
+            .find(|a| matches!(a, Action::ActivateAdvantage { .. } | Action::ShiftSpace { .. }))
+        {
+            apply_c(h1, board_act);
+        }
+
+        // Capture exact UI snapshot & save JSON mid-turn
+        let ui_ptr1 = get_ui_state_json(h1);
+        assert!(!ui_ptr1.is_null());
+        let ui_before = CStr::from_ptr(ui_ptr1).to_str().unwrap().to_string();
+        free_string(ui_ptr1);
+
+        let save_ptr1 = export_save_json(h1);
+        assert!(!save_ptr1.is_null());
+        let save_json = CStr::from_ptr(save_ptr1).to_str().unwrap().to_string();
+        free_string(save_ptr1);
+
+        // Load into a completely fresh EngineHandle initialized with a different seed
+        let h2 = init_game(c_dir.as_ptr(), 999999);
+        assert!(!h2.is_null(), "init_game h2 failed");
+
+        // Corrupt JSON must be cleanly rejected with negative status code
+        let bad = CString::new("{not valid json").unwrap();
+        assert!(import_save_json(h2, bad.as_ptr()) < 0);
+
+        // Valid save JSON must import cleanly (rc == 0)
+        let c_save = CString::new(save_json.as_str()).unwrap();
+        assert_eq!(import_save_json(h2, c_save.as_ptr()), 0);
+
+        // Verify byte-identical UiStateSnapshot AND re-exported save payload (GameState + logs + AP audit + RNG)!
+        let ui_ptr2 = get_ui_state_json(h2);
+        assert!(!ui_ptr2.is_null());
+        let ui_after = CStr::from_ptr(ui_ptr2).to_str().unwrap().to_string();
+        free_string(ui_ptr2);
+        assert_eq!(ui_before, ui_after, "Loaded UiStateSnapshot must be 100% identical to saved snapshot!");
+
+        let save_ptr2 = export_save_json(h2);
+        assert!(!save_ptr2.is_null());
+        let save_json2 = CStr::from_ptr(save_ptr2).to_str().unwrap().to_string();
+        free_string(save_ptr2);
+        assert_eq!(save_json, save_json2, "Re-exported save JSON must be 100% identical!");
+
+        free_game(h1);
+        free_game(h2);
+    }
+}

@@ -101,6 +101,7 @@ public partial class App : Application
             }
 
             using var vm = new MainWindowViewModel(dataDir);
+            vm.EnableAutosave = false;
             vm.SelectedHumanFaction = "Britain";
             vm.SelectedDifficulty = "Easy";
 
@@ -345,6 +346,38 @@ public partial class App : Application
             }
 
             Console.WriteLine($"[SmokeTest] After Human Turn + Async AI Response: AR={vm.ActionRound} Phase={vm.Phase} Active={vm.ActivePlayer} VP={vm.Vp}");
+
+            // Verify full Save Game -> Load Game round-trip mid-turn via Rust export_save_json / import_save_json
+            string tempSavePath = System.IO.Path.Combine(
+                System.IO.Path.GetTempPath(),
+                $"imperial_struggle_save_test_{Guid.NewGuid():N}.json");
+            try
+            {
+                int expectedTurn = vm.Turn;
+                int expectedAr = vm.ActionRound;
+                string expectedPhase = vm.Phase;
+                int expectedVp = vm.Vp;
+                int expectedAuditCount = vm.AiApAuditRounds.Count;
+                int expectedHandCount = vm.PlayerHand.Count;
+                vm.SaveGameToFile(tempSavePath);
+
+                // Start a fresh game with different seed, then restore the mid-turn save
+                await vm.StartNewGameAsync(seedOverride: 9999);
+                await vm.LoadGameFromFileAsync(tempSavePath);
+                if (vm.Turn != expectedTurn || vm.ActionRound != expectedAr || vm.Phase != expectedPhase ||
+                    vm.Vp != expectedVp || vm.AiApAuditRounds.Count != expectedAuditCount || vm.PlayerHand.Count != expectedHandCount)
+                {
+                    throw new Exception(
+                        $"Save/Load mismatch: expected T{expectedTurn} AR{expectedAr} {expectedPhase} VP={expectedVp} Audit={expectedAuditCount} Hand={expectedHandCount}, " +
+                        $"got T{vm.Turn} AR{vm.ActionRound} {vm.Phase} VP={vm.Vp} Audit={vm.AiApAuditRounds.Count} Hand={vm.PlayerHand.Count}");
+                }
+                Console.WriteLine($"[SmokeTest] Verified full Save/Load JSON round-trip (T{vm.Turn} AR{vm.ActionRound}, VP={vm.Vp}, AuditRounds={vm.AiApAuditRounds.Count})!");
+            }
+            finally
+            {
+                if (System.IO.File.Exists(tempSavePath))
+                    System.IO.File.Delete(tempSavePath);
+            }
 
             // Verify zero-leakage Action & Combat Log sanitization for AI private information
             string combinedUiLog = string.Join("\n", vm.ActionLog);

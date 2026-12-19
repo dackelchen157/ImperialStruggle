@@ -14,7 +14,7 @@ use rules::{
     apply_action, collect_public_action_logs, get_legal_actions, record_ap_audit_action, Action,
     ApAuditRound,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use state::GameState;
 use std::collections::HashMap;
 use std::ffi::{CStr, CString};
@@ -29,6 +29,53 @@ pub struct EngineHandle {
     pub public_log: Vec<String>,
     /// Authoritative itemized Action Point accounting ledger per Action Round (used by AI AP Audit window).
     pub ap_audit_rounds: Vec<ApAuditRound>,
+}
+
+fn default_save_version() -> u32 {
+    1
+}
+
+/// Complete serializable session payload for Save Game, Load Game, and Rolling Autosave.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EngineSavePayload {
+    #[serde(default = "default_save_version")]
+    pub format_version: u32,
+    pub state: GameState,
+    #[serde(default)]
+    pub public_log: Vec<String>,
+    #[serde(default)]
+    pub ap_audit_rounds: Vec<ApAuditRound>,
+}
+
+/// Exports the full engine session (`GameState`, sanitized `public_log`, and `ap_audit_rounds`) as JSON.
+pub fn export_engine_save_json(engine: &EngineHandle) -> Result<String, String> {
+    let payload = EngineSavePayload {
+        format_version: 1,
+        state: engine.state.clone(),
+        public_log: engine.public_log.clone(),
+        ap_audit_rounds: engine.ap_audit_rounds.clone(),
+    };
+    serde_json::to_string(&payload).map_err(|e| format!("Failed to serialize save JSON: {}", e))
+}
+
+/// Imports a previously exported `EngineSavePayload` JSON into `engine` after validating dimensions.
+pub fn import_engine_save_json(engine: &mut EngineHandle, json_str: &str) -> Result<(), String> {
+    let payload: EngineSavePayload =
+        serde_json::from_str(json_str).map_err(|e| format!("Invalid save JSON: {}", e))?;
+
+    if payload.state.spaces.len() != engine.data.spaces.len()
+        || payload.state.advantages.len() != engine.data.advantages.len()
+        || payload.state.card_zones.len() != engine.data.event_cards.len()
+        || payload.state.removed_ministries.len() != engine.data.ministry_cards.len()
+        || payload.state.ministries_exhausted_prev_turn.len() != engine.data.ministry_cards.len()
+    {
+        return Err("Save JSON dimensions do not match loaded game data catalog.".into());
+    }
+
+    engine.state = payload.state;
+    engine.public_log = payload.public_log;
+    engine.ap_audit_rounds = payload.ap_audit_rounds;
+    Ok(())
 }
 
 #[derive(Serialize)]
@@ -194,6 +241,48 @@ pub unsafe extern "C" fn compute_ai_move_ms_json(
         }
     }))
     .unwrap_or(std::ptr::null_mut())
+}
+
+/// Exports the complete engine session (`GameState`, sanitized `public_log`, and `ap_audit_rounds`)
+/// as a UTF-8 JSON string. Caller must free the returned string with `free_string`.
+#[no_mangle]
+pub unsafe extern "C" fn export_save_json(handle: *const EngineHandle) -> *mut c_char {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        if handle.is_null() {
+            return std::ptr::null_mut();
+        }
+        let engine = &*handle;
+        match export_engine_save_json(engine) {
+            Ok(json) => CString::new(json).map_or(std::ptr::null_mut(), CString::into_raw),
+            Err(_) => std::ptr::null_mut(),
+        }
+    }))
+    .unwrap_or(std::ptr::null_mut())
+}
+
+/// Imports a UTF-8 JSON save payload into an existing `EngineHandle`, replacing its live
+/// `GameState`, sanitized `public_log`, and `ap_audit_rounds`.
+/// Returns `0` on success, or a negative error code on failure.
+#[no_mangle]
+pub unsafe extern "C" fn import_save_json(
+    handle: *mut EngineHandle,
+    json_ptr: *const c_char,
+) -> i32 {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        if handle.is_null() || json_ptr.is_null() {
+            return -1;
+        }
+        let engine = &mut *handle;
+        let Ok(json_str) = CStr::from_ptr(json_ptr).to_str() else {
+            return -2;
+        };
+        match import_engine_save_json(engine, json_str) {
+            Ok(()) => 0,
+            Err(msg) if msg.starts_with("Save JSON dimensions") => -4,
+            Err(_) => -3,
+        }
+    }))
+    .unwrap_or(-99)
 }
 
 #[no_mangle]
