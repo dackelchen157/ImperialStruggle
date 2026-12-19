@@ -90,6 +90,18 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     private bool _isWarTileModalOpen;
     private string _warTileModalTitle = string.Empty;
     private string _warTileModalSubtitle = string.Empty;
+    private bool _isBonusWarTilePlacementOpen;
+    private string _pendingBonusWarTileTitle = "PLACE BONUS WAR TILE";
+    private string _pendingBonusWarTileSubtitle = "Choose a regional conflict (max 2 Bonus War Tiles per theater)";
+    private string _pendingBonusWarTileName = string.Empty;
+    private string _pendingBonusWarTileStrengthText = "+1";
+    private string _pendingBonusWarTileEffectText = string.Empty;
+    private BitmapImage? _pendingBonusWarTileImage;
+    private bool _isBumpStepActive;
+    private string _bumpSourceTheaterName = string.Empty;
+    private int? _selectedBumpSourceTheaterIdx;
+    private int? _selectedBumpTileIdx;
+    private int? _selectedBumpRelocateTheaterIdx;
     private bool _isEventTargetModalOpen;
     private string _eventTargetModalTitle = string.Empty;
     private string _eventTargetModalSubtitle = string.Empty;
@@ -136,6 +148,8 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         OpenRemovedPileCommand = new RelayCommand(() => OpenPileModal("Removed From Game", RemovedPileCards));
         ClosePileModalCommand = new RelayCommand(() => IsPileModalOpen = false);
         CloseWarTileModalCommand = new RelayCommand(() => IsWarTileModalOpen = false);
+        ConfirmBumpPlacementCommand = new AsyncRelayCommand(ConfirmBumpPlacementAsync, () => CanConfirmBumpPlacement);
+        CancelBumpSelectionCommand = new RelayCommand(ClearBumpSelection);
         CloseEventTargetModalCommand = new RelayCommand(() => IsEventTargetModalOpen = false);
         ToggleHandDrawerCommand = new RelayCommand(() => IsHandDrawerOpen = !IsHandDrawerOpen);
         ToggleHandPopoutCommand = new RelayCommand(() => IsHandPoppedOut = !IsHandPoppedOut);
@@ -851,6 +865,78 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     public string WarTileModalTitle { get => _warTileModalTitle; private set => SetProperty(ref _warTileModalTitle, value); }
     public string WarTileModalSubtitle { get => _warTileModalSubtitle; private set => SetProperty(ref _warTileModalSubtitle, value); }
 
+    public bool IsBonusWarTilePlacementOpen
+    {
+        get => _isBonusWarTilePlacementOpen;
+        private set => SetProperty(ref _isBonusWarTilePlacementOpen, value);
+    }
+
+    public string PendingBonusWarTileTitle
+    {
+        get => _pendingBonusWarTileTitle;
+        private set => SetProperty(ref _pendingBonusWarTileTitle, value);
+    }
+
+    public string PendingBonusWarTileSubtitle
+    {
+        get => _pendingBonusWarTileSubtitle;
+        private set => SetProperty(ref _pendingBonusWarTileSubtitle, value);
+    }
+
+    public string PendingBonusWarTileName
+    {
+        get => _pendingBonusWarTileName;
+        private set => SetProperty(ref _pendingBonusWarTileName, value);
+    }
+
+    public string PendingBonusWarTileStrengthText
+    {
+        get => _pendingBonusWarTileStrengthText;
+        private set => SetProperty(ref _pendingBonusWarTileStrengthText, value);
+    }
+
+    public string PendingBonusWarTileEffectText
+    {
+        get => _pendingBonusWarTileEffectText;
+        private set
+        {
+            if (SetProperty(ref _pendingBonusWarTileEffectText, value))
+                OnPropertyChanged(nameof(HasPendingBonusWarTileEffect));
+        }
+    }
+
+    public bool HasPendingBonusWarTileEffect => !string.IsNullOrWhiteSpace(_pendingBonusWarTileEffectText);
+
+    public BitmapImage? PendingBonusWarTileImage
+    {
+        get => _pendingBonusWarTileImage;
+        private set
+        {
+            if (SetProperty(ref _pendingBonusWarTileImage, value))
+                OnPropertyChanged(nameof(HasPendingBonusWarTileImage));
+        }
+    }
+
+    public bool HasPendingBonusWarTileImage => _pendingBonusWarTileImage is not null;
+
+    public bool IsBumpStepActive
+    {
+        get => _isBumpStepActive;
+        private set => SetProperty(ref _isBumpStepActive, value);
+    }
+
+    public string BumpSourceTheaterName
+    {
+        get => _bumpSourceTheaterName;
+        private set => SetProperty(ref _bumpSourceTheaterName, value);
+    }
+
+    public bool CanConfirmBumpPlacement =>
+        !_isAiThinking
+        && _selectedBumpSourceTheaterIdx.HasValue
+        && _selectedBumpTileIdx.HasValue
+        && _selectedBumpRelocateTheaterIdx.HasValue;
+
     public bool IsEventTargetModalOpen { get => _isEventTargetModalOpen; set => SetProperty(ref _isEventTargetModalOpen, value); }
     public string EventTargetModalTitle { get => _eventTargetModalTitle; private set => SetProperty(ref _eventTargetModalTitle, value); }
     public string EventTargetModalSubtitle { get => _eventTargetModalSubtitle; private set => SetProperty(ref _eventTargetModalSubtitle, value); }
@@ -953,6 +1039,9 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     public ObservableCollection<CardViewModel> PileModalCards { get; } = new();
     public ObservableCollection<WarTheaterSlotViewModel> PendingWarTheaters { get; } = new();
     public ObservableCollection<WarTileVisualViewModel> WarTileModalItems { get; } = new();
+    public ObservableCollection<BonusWarTheaterOptionViewModel> BonusWarTheaterOptions { get; } = new();
+    public ObservableCollection<BumpIncumbentTileOptionViewModel> BumpIncumbentTiles { get; } = new();
+    public ObservableCollection<RelocateDestinationOptionViewModel> BumpRelocateDestinations { get; } = new();
     public ObservableCollection<EventTargetChoiceViewModel> EventTargetChoices { get; } = new();
     public ObservableCollection<AiApAuditRoundViewModel> AiApAuditRounds { get; } = new();
     public ObservableCollection<string> ActionLog { get; } = new();
@@ -975,6 +1064,8 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     public RelayCommand OpenRemovedPileCommand { get; }
     public RelayCommand ClosePileModalCommand { get; }
     public RelayCommand CloseWarTileModalCommand { get; }
+    public AsyncRelayCommand ConfirmBumpPlacementCommand { get; }
+    public RelayCommand CancelBumpSelectionCommand { get; }
     public RelayCommand CloseEventTargetModalCommand { get; }
     public RelayCommand ToggleHandDrawerCommand { get; }
     public RelayCommand ToggleHandPopoutCommand { get; }
@@ -2093,6 +2184,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         UpdateTurnInitiativeAndNavyMarkers();
         UpdateRegionalAwardTiles(st);
         RebuildPendingWarTheaters(st);
+        RebuildPendingBonusWarTileModal(snap, isHumanTurn);
         RebuildAiApAuditRounds();
 
         // Rebuild Investment Tiles lists (unified fixed-order 5 + 4 grid + legacy Available/Used collections)
@@ -2971,20 +3063,40 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         return string.Join(" ", parts);
     }
 
-    private string BuildHumanPromptBanner() => _phase switch
+    private string BuildHumanPromptBanner()
     {
-        "MinistrySelection" => $"Turn {Turn} ({Era}) — Select 2 Ministry Cards in the Ministry Selection popup.",
-        "ActionRoundSelectTile" => $"AR {ActionRound}/8 — Draft an Investment Tile from the left sidebar.",
-        "ActionRoundPlayEvent" => $"AR {ActionRound}/8 — Play a highlighted Event Card from your hand or click Skip Event.",
-        "ActionRoundSpendAp" => $"AR {ActionRound}/8 — Spend AP (DIP {DipAp} / ECO {EconAp} / MIL {MilAp}) on highlighted board spaces, or End Action Round.",
-        _ => $"Turn {Turn} ({Era}) — {Phase}"
-    };
+        if (IsBonusWarTilePlacementOpen)
+            return $"Rule 5.6.1 — Place your drawn Bonus War Tile [{PendingBonusWarTileName} ({PendingBonusWarTileStrengthText})] into a {PendingWarAbbreviation} theater.";
+
+        return _phase switch
+        {
+            "MinistrySelection" => $"Turn {Turn} ({Era}) — Select 2 Ministry Cards in the Ministry Selection popup.",
+            "ActionRoundSelectTile" => $"AR {ActionRound}/8 — Draft an Investment Tile from the left sidebar.",
+            "ActionRoundPlayEvent" => $"AR {ActionRound}/8 — Play a highlighted Event Card from your hand or click Skip Event.",
+            "ActionRoundSpendAp" => $"AR {ActionRound}/8 — Spend AP (DIP {DipAp} / ECO {EconAp} / MIL {MilAp}) on highlighted board spaces, or End Action Round.",
+            _ => $"Turn {Turn} ({Era}) — {Phase}"
+        };
+    }
 
     private void LogHumanAction(ActionDto act, UiStateSnapshotDto beforeSnap, UiStateSnapshotDto afterSnap)
     {
         if (act.Type == "BuyBonusWarTile")
         {
-            LogWarTilePlacement(SelectedHumanFaction, revealDetails: true, beforeSnap, afterSnap);
+            var p = afterSnap.PendingBonusWarTile;
+            if (p is not null && p.Faction == SelectedHumanFaction)
+            {
+                string s = p.Strength > 0 ? $"+{p.Strength}" : p.Strength.ToString();
+                AddLog($"{SelectedHumanFaction}: Drew Bonus War Tile [{p.Name} ({s})]");
+            }
+            else
+            {
+                AddLog($"{SelectedHumanFaction}: Drew a Bonus War Tile");
+            }
+            return;
+        }
+        if (act.Type == "PlaceBonusWarTile")
+        {
+            LogHumanPlacedBonusWarTile(act, beforeSnap, afterSnap);
             return;
         }
         if (act.Type == "PlayEventCard")
@@ -2997,6 +3109,31 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         AddLog($"{SelectedHumanFaction}: {DescribeAction(act)}");
         // Also log any Event-granted War Tile placement with full human tile details
         LogWarTilePlacement(SelectedHumanFaction, revealDetails: true, beforeSnap, afterSnap);
+    }
+
+    private void LogHumanPlacedBonusWarTile(ActionDto act, UiStateSnapshotDto beforeSnap, UiStateSnapshotDto afterSnap)
+    {
+        var uw = afterSnap.State.UpcomingWar;
+        string tName = (uw is not null && act.TheaterIdx is int ti && ti >= 0 && ti < uw.Theaters.Count)
+            ? uw.Theaters[ti].Name
+            : "War Theater";
+        string tileLabel = "Bonus War Tile";
+        if (beforeSnap.PendingBonusWarTile is { } p)
+        {
+            string s = p.Strength > 0 ? $"+{p.Strength}" : p.Strength.ToString();
+            tileLabel = $"{p.Name} ({s})";
+        }
+        if (act.BumpTileIdx is int bIdx && act.RelocateTheaterIdx is int dIdx && uw is not null && dIdx >= 0 && dIdx < uw.Theaters.Count)
+        {
+            string bumpedName = (_catalog is not null && bIdx >= 0 && bIdx < _catalog.Tiles.WarTiles.Count)
+                ? _catalog.Tiles.WarTiles[bIdx].Name
+                : $"Tile #{bIdx}";
+            AddLog($"{SelectedHumanFaction}: Placed [{tileLabel}] in {tName} (bumped [{bumpedName}] -> {uw.Theaters[dIdx].Name})");
+        }
+        else
+        {
+            AddLog($"{SelectedHumanFaction}: Placed [{tileLabel}] in {tName}");
+        }
     }
 
     private static string? ExtractEngineEventLogLine(string faction, UiStateSnapshotDto beforeSnap, UiStateSnapshotDto afterSnap)
@@ -3040,8 +3177,20 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                 AddLog($"{aiFaction} keeps its face-down Ministry cards");
                 return;
             case "BuyBonusWarTile":
-                LogWarTilePlacement(aiFaction, revealDetails: false, beforeSnap, afterSnap);
+                AddLog($"{aiFaction} draws a hidden Bonus War Tile");
                 return;
+            case "PlaceBonusWarTile":
+            {
+                var uw = afterSnap.State.UpcomingWar;
+                string tName = (uw is not null && act.TheaterIdx is int ti && ti >= 0 && ti < uw.Theaters.Count)
+                    ? uw.Theaters[ti].Name
+                    : "War Theater";
+                if (act.RelocateTheaterIdx is int di && uw is not null && di >= 0 && di < uw.Theaters.Count)
+                    AddLog($"{aiFaction} places a hidden War Tile in {tName} (relocating 1 hidden tile to {uw.Theaters[di].Name})");
+                else
+                    AddLog($"{aiFaction} places a hidden War Tile in {tName}");
+                return;
+            }
             case "PlayEventCard":
             {
                 string? eventLine = ExtractEngineEventLogLine(aiFaction, beforeSnap, afterSnap);
@@ -3340,7 +3489,206 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         TakeDebtDipCommand.RaiseCanExecuteChanged();
         TakeDebtEconCommand.RaiseCanExecuteChanged();
         TakeDebtMilCommand.RaiseCanExecuteChanged();
+        ConfirmBumpPlacementCommand.RaiseCanExecuteChanged();
         RaiseMinistrySelectionState();
+    }
+
+    private void RebuildPendingBonusWarTileModal(UiStateSnapshotDto snap, bool isHumanTurn)
+    {
+        var pending = snap.PendingBonusWarTile;
+        var uw = snap.State.UpcomingWar;
+        if (!isHumanTurn || pending is null || pending.Faction != _selectedHumanFaction || uw is null || _catalog is null)
+        {
+            IsBonusWarTilePlacementOpen = false;
+            ClearBumpSelection();
+            BonusWarTheaterOptions.Clear();
+            return;
+        }
+
+        string strText = pending.Strength > 0 ? $"+{pending.Strength}" : pending.Strength.ToString();
+        PendingBonusWarTileTitle = $"Place Bonus War Tile — {uw.Abbreviation} ({uw.FullName})";
+        PendingBonusWarTileSubtitle = pending.RemainingDrawsAfter > 0
+            ? $"Choose a theater (max 2 Bonus War Tiles per theater) • +{pending.RemainingDrawsAfter} more tile(s) queued after this"
+            : "Choose a regional conflict theater (max 2 Bonus War Tiles per theater)";
+        PendingBonusWarTileName = pending.Name;
+        PendingBonusWarTileStrengthText = strText;
+        PendingBonusWarTileEffectText = pending.Effect;
+        PendingBonusWarTileImage = AssetImageLoader.TryLoad(pending.ImagePath);
+
+        // Identify which theaters have legal direct or bump placements in snap.LegalActions
+        var legalTheaters = new HashSet<int>();
+        foreach (var act in snap.LegalActions)
+        {
+            if (act.Type == "PlaceBonusWarTile" && act.TheaterIdx is int ti)
+                legalTheaters.Add(ti);
+        }
+
+        bool isBritain = _selectedHumanFaction == "Britain";
+        BonusWarTheaterOptions.Clear();
+        ClearBumpSelection();
+
+        for (int i = 0; i < uw.Theaters.Count; i++)
+        {
+            var th = uw.Theaters[i];
+            if (!th.IsUsed)
+                continue;
+
+            var factionTiles = isBritain ? th.BritainTiles : th.FranceTiles;
+            var bonusTiles = factionTiles
+                .Where(tid => tid >= 0 && tid < _catalog.Tiles.WarTiles.Count && _catalog.Tiles.WarTiles[tid].TileClass != "Basic")
+                .ToList();
+
+            string summary = bonusTiles.Count == 0
+                ? "Incumbent Bonus: None"
+                : "Incumbent Bonus: " + string.Join(", ", bonusTiles.Select(tid =>
+                {
+                    var wt = _catalog.Tiles.WarTiles[tid];
+                    string s = wt.Strength > 0 ? $"+{wt.Strength}" : wt.Strength.ToString();
+                    return $"{wt.Name} ({s})";
+                }));
+
+            int capturedIdx = i;
+            bool isFull = bonusTiles.Count >= 2;
+            bool canSelect = legalTheaters.Contains(i);
+
+            BonusWarTheaterOptions.Add(new BonusWarTheaterOptionViewModel
+            {
+                TheaterIndex = i,
+                Position = th.Position,
+                Name = th.Name,
+                BonusCount = bonusTiles.Count,
+                CanSelect = canSelect,
+                IncumbentSummary = summary,
+                SelectCommand = new AsyncRelayCommand(async () =>
+                {
+                    if (!canSelect) return;
+                    if (!isFull)
+                    {
+                        await ExecuteHumanActionAsync(new ActionDto
+                        {
+                            Type = "PlaceBonusWarTile",
+                            TheaterIdx = capturedIdx
+                        });
+                    }
+                    else
+                    {
+                        BeginBumpSelection(capturedIdx, th.Name, bonusTiles, uw, isBritain);
+                    }
+                })
+            });
+        }
+
+        IsBonusWarTilePlacementOpen = true;
+    }
+
+    private void BeginBumpSelection(
+        int sourceTheaterIdx,
+        string sourceTheaterName,
+        List<int> incumbentBonusTileIds,
+        UpcomingWarStateDto uw,
+        bool isBritain)
+    {
+        if (_catalog is null)
+            return;
+
+        _selectedBumpSourceTheaterIdx = sourceTheaterIdx;
+        _selectedBumpTileIdx = null;
+        _selectedBumpRelocateTheaterIdx = null;
+        BumpSourceTheaterName = sourceTheaterName;
+
+        foreach (var opt in BonusWarTheaterOptions)
+            opt.IsSelectedForBump = opt.TheaterIndex == sourceTheaterIdx;
+
+        BumpIncumbentTiles.Clear();
+        foreach (int tid in incumbentBonusTileIds)
+        {
+            if (tid < 0 || tid >= _catalog.Tiles.WarTiles.Count)
+                continue;
+            var wt = _catalog.Tiles.WarTiles[tid];
+            string strTxt = wt.Strength > 0 ? $"+{wt.Strength}" : wt.Strength.ToString();
+            int capturedTid = tid;
+            BumpIncumbentTiles.Add(new BumpIncumbentTileOptionViewModel
+            {
+                TileIndex = tid,
+                Name = wt.Name,
+                StrengthText = strTxt,
+                EffectText = wt.BonusEffects.Count > 0 ? string.Join(" • ", wt.BonusEffects) : string.Empty,
+                TileImage = AssetImageLoader.TryLoad(wt.ImageFile),
+                SelectCommand = new RelayCommand(() =>
+                {
+                    _selectedBumpTileIdx = capturedTid;
+                    foreach (var item in BumpIncumbentTiles)
+                        item.IsSelected = item.TileIndex == capturedTid;
+                    OnPropertyChanged(nameof(CanConfirmBumpPlacement));
+                    ConfirmBumpPlacementCommand.RaiseCanExecuteChanged();
+                })
+            });
+        }
+
+        BumpRelocateDestinations.Clear();
+        for (int i = 0; i < uw.Theaters.Count; i++)
+        {
+            var th = uw.Theaters[i];
+            if (!th.IsUsed || i == sourceTheaterIdx)
+                continue;
+            var factionTiles = isBritain ? th.BritainTiles : th.FranceTiles;
+            int bonusCnt = factionTiles.Count(tid =>
+                tid >= 0 && tid < _catalog.Tiles.WarTiles.Count && _catalog.Tiles.WarTiles[tid].TileClass != "Basic");
+            if (bonusCnt >= 2)
+                continue;
+
+            int capturedDest = i;
+            BumpRelocateDestinations.Add(new RelocateDestinationOptionViewModel
+            {
+                TheaterIndex = i,
+                Name = $"{th.Position}. {th.Name}",
+                CountBadgeText = $"{bonusCnt}/2 Bonus",
+                SelectCommand = new RelayCommand(() =>
+                {
+                    _selectedBumpRelocateTheaterIdx = capturedDest;
+                    foreach (var d in BumpRelocateDestinations)
+                        d.IsSelected = d.TheaterIndex == capturedDest;
+                    OnPropertyChanged(nameof(CanConfirmBumpPlacement));
+                    ConfirmBumpPlacementCommand.RaiseCanExecuteChanged();
+                })
+            });
+        }
+
+        if (BumpRelocateDestinations.Count == 1)
+            BumpRelocateDestinations[0].SelectCommand?.Execute(null);
+
+        IsBumpStepActive = true;
+        OnPropertyChanged(nameof(CanConfirmBumpPlacement));
+        ConfirmBumpPlacementCommand.RaiseCanExecuteChanged();
+    }
+
+    private void ClearBumpSelection()
+    {
+        _selectedBumpSourceTheaterIdx = null;
+        _selectedBumpTileIdx = null;
+        _selectedBumpRelocateTheaterIdx = null;
+        BumpSourceTheaterName = string.Empty;
+        BumpIncumbentTiles.Clear();
+        BumpRelocateDestinations.Clear();
+        foreach (var opt in BonusWarTheaterOptions)
+            opt.IsSelectedForBump = false;
+        IsBumpStepActive = false;
+        OnPropertyChanged(nameof(CanConfirmBumpPlacement));
+        ConfirmBumpPlacementCommand.RaiseCanExecuteChanged();
+    }
+
+    private async Task ConfirmBumpPlacementAsync()
+    {
+        if (!CanConfirmBumpPlacement)
+            return;
+
+        await ExecuteHumanActionAsync(new ActionDto
+        {
+            Type = "PlaceBonusWarTile",
+            TheaterIdx = _selectedBumpSourceTheaterIdx!.Value,
+            BumpTileIdx = _selectedBumpTileIdx!.Value,
+            RelocateTheaterIdx = _selectedBumpRelocateTheaterIdx!.Value
+        });
     }
 
     private void UpdateEligibleDebtButtons(UiStateSnapshotDto snap, bool isHumanTurn)

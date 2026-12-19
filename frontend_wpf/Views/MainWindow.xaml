@@ -555,5 +555,330 @@
             </Border>
         </Border>
 
+        <!-- Modal Overlay: Rule 5.6.1 Bonus War Tile Draw, Inspection & Theater Placement -->
+        <Border Grid.RowSpan="2"
+                Visibility="{Binding IsBonusWarTilePlacementOpen, Converter={StaticResource BoolToVis}}"
+                Background="#D4160619"
+                Panel.ZIndex="540">
+            <Border Width="760"
+                    MaxHeight="640"
+                    Background="#401449"
+                    BorderBrush="#FFD700"
+                    BorderThickness="2"
+                    CornerRadius="8"
+                    Padding="18"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center">
+                <DockPanel>
+                    <!-- Header -->
+                    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                        <TextBlock Text="{Binding PendingBonusWarTileTitle}"
+                                   FontSize="16"
+                                   FontWeight="Bold"
+                                   Foreground="#FFD700" />
+                        <TextBlock Text="{Binding PendingBonusWarTileSubtitle}"
+                                   FontSize="11.5"
+                                   Foreground="#DEC9E8"
+                                   Margin="0,3,0,0" />
+                    </StackPanel>
+
+                    <!-- Body: Left Drawn Tile Preview + Right Theater Selection & Bump Panel -->
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="220" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Drawn Bonus War Tile Artwork & Details -->
+                        <Border Grid.Column="0"
+                                Background="#290E2D"
+                                BorderBrush="#C8A96B"
+                                BorderThickness="1.5"
+                                CornerRadius="7"
+                                Padding="12"
+                                Margin="0,0,14,0"
+                                VerticalAlignment="Top">
+                            <StackPanel HorizontalAlignment="Center">
+                                <TextBlock Text="DRAWN BONUS WAR TILE"
+                                           FontSize="10"
+                                           FontWeight="Bold"
+                                           Foreground="#E6C97F"
+                                           HorizontalAlignment="Center"
+                                           Margin="0,0,0,8" />
+                                <Border Width="164"
+                                        Height="164"
+                                        CornerRadius="6"
+                                        BorderBrush="#FFD700"
+                                        BorderThickness="1.5"
+                                        Background="#1B0820"
+                                        ClipToBounds="True"
+                                        Visibility="{Binding HasPendingBonusWarTileImage, Converter={StaticResource BoolToVis}}">
+                                    <Image Source="{Binding PendingBonusWarTileImage}"
+                                           Stretch="Uniform"
+                                           RenderOptions.BitmapScalingMode="HighQuality" />
+                                </Border>
+                                <TextBlock Text="{Binding PendingBonusWarTileName}"
+                                           FontSize="14"
+                                           FontWeight="Bold"
+                                           Foreground="#FFF5D6"
+                                           TextAlignment="Center"
+                                           TextWrapping="Wrap"
+                                           Margin="0,10,0,6" />
+                                <Border Background="#542060"
+                                        BorderBrush="#FFD700"
+                                        BorderThickness="1"
+                                        CornerRadius="12"
+                                        Padding="10,3"
+                                        HorizontalAlignment="Center">
+                                    <TextBlock FontSize="12" FontWeight="Bold" Foreground="#FFD700">
+                                        <Run Text="Strength " />
+                                        <Run Text="{Binding PendingBonusWarTileStrengthText, Mode=OneWay}" />
+                                    </TextBlock>
+                                </Border>
+                                <Border Visibility="{Binding HasPendingBonusWarTileEffect, Converter={StaticResource BoolToVis}}"
+                                        Background="#3A1544"
+                                        BorderBrush="#B97AD6"
+                                        BorderThickness="1"
+                                        CornerRadius="5"
+                                        Padding="8,5"
+                                        Margin="0,8,0,0">
+                                    <TextBlock Text="{Binding PendingBonusWarTileEffectText}"
+                                               FontSize="10.5"
+                                               Foreground="#F5EEDB"
+                                               TextAlignment="Center"
+                                               TextWrapping="Wrap" />
+                                </Border>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Right Column: Theater Choice List + Inline Bump & Relocate Selector -->
+                        <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto">
+                            <StackPanel>
+                                <ItemsControl ItemsSource="{Binding BonusWarTheaterOptions}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate DataType="{x:Type vm:BonusWarTheaterOptionViewModel}">
+                                            <Border Background="#2D0F34"
+                                                    BorderThickness="1.5"
+                                                    CornerRadius="6"
+                                                    Padding="10,8"
+                                                    Margin="0,0,0,8">
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Setter Property="BorderBrush" Value="#7A3C88" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsSelectedForBump}" Value="True">
+                                                                <Setter Property="BorderBrush" Value="#FFD700" />
+                                                                <Setter Property="Background" Value="#431850" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
+                                                <DockPanel>
+                                                    <Button DockPanel.Dock="Right"
+                                                            Content="{Binding ActionButtonText}"
+                                                            Command="{Binding SelectCommand}"
+                                                            IsEnabled="{Binding CanSelect}"
+                                                            Style="{StaticResource RoyalButtonStyle}"
+                                                            VerticalAlignment="Center"
+                                                            FontSize="11.5"
+                                                            FontWeight="SemiBold"
+                                                            Padding="12,6"
+                                                            Margin="10,0,0,0">
+                                                        <Button.Background>
+                                                            <SolidColorBrush Color="#6B2778" />
+                                                        </Button.Background>
+                                                        <Button.BorderBrush>
+                                                            <SolidColorBrush Color="#C8A96B" />
+                                                        </Button.BorderBrush>
+                                                    </Button>
+
+                                                    <StackPanel VerticalAlignment="Center">
+                                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                            <TextBlock FontSize="13" FontWeight="Bold" Foreground="#FFF2D6" Margin="0,0,8,0">
+                                                                <Run Text="{Binding Position, Mode=OneWay}" />
+                                                                <Run Text=". " />
+                                                                <Run Text="{Binding Name, Mode=OneWay}" />
+                                                            </TextBlock>
+                                                            <Border CornerRadius="10" Padding="7,1.5" VerticalAlignment="Center">
+                                                                <Border.Style>
+                                                                    <Style TargetType="Border">
+                                                                        <Setter Property="Background" Value="#214E3A" />
+                                                                        <Setter Property="BorderBrush" Value="#5EE08D" />
+                                                                        <Setter Property="BorderThickness" Value="1" />
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding IsFull}" Value="True">
+                                                                                <Setter Property="Background" Value="#5E1B24" />
+                                                                                <Setter Property="BorderBrush" Value="#FF6B78" />
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </Border.Style>
+                                                                <TextBlock Text="{Binding CountBadgeText}"
+                                                                           FontSize="10"
+                                                                           FontWeight="Bold"
+                                                                           Foreground="#FFFFFF" />
+                                                            </Border>
+                                                        </StackPanel>
+                                                        <TextBlock Text="{Binding IncumbentSummary}"
+                                                                   FontSize="10.5"
+                                                                   Foreground="#D4BFE0"
+                                                                   TextWrapping="Wrap"
+                                                                   Margin="0,3,0,0" />
+                                                    </StackPanel>
+                                                </DockPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <!-- Inline Bump & Relocate Panel (shown when selecting a 2/2 theater) -->
+                                <Border Visibility="{Binding IsBumpStepActive, Converter={StaticResource BoolToVis}}"
+                                        Background="#240A2A"
+                                        BorderBrush="#FFD700"
+                                        BorderThickness="1.5"
+                                        CornerRadius="6"
+                                        Padding="12"
+                                        Margin="0,4,0,0">
+                                    <StackPanel>
+                                        <DockPanel Margin="0,0,0,8">
+                                            <Button Content="Cancel Bump"
+                                                    DockPanel.Dock="Right"
+                                                    Command="{Binding CancelBumpSelectionCommand}"
+                                                    Style="{StaticResource RoyalButtonStyle}"
+                                                    FontSize="10.5"
+                                                    Padding="8,3" />
+                                            <TextBlock FontSize="12" FontWeight="Bold" Foreground="#FFD700" VerticalAlignment="Center">
+                                                <Run Text="Bump from " />
+                                                <Run Text="{Binding BumpSourceTheaterName, Mode=OneWay}" />
+                                                <Run Text=" (2/2 Full)" />
+                                            </TextBlock>
+                                        </DockPanel>
+
+                                        <TextBlock Text="1. Choose which incumbent Bonus War Tile to relocate:"
+                                                   FontSize="11"
+                                                   Foreground="#DEC9E8"
+                                                   Margin="0,0,0,6" />
+                                        <ItemsControl ItemsSource="{Binding BumpIncumbentTiles}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <WrapPanel Orientation="Horizontal" />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate DataType="{x:Type vm:BumpIncumbentTileOptionViewModel}">
+                                                    <Button Command="{Binding SelectCommand}"
+                                                            Margin="0,0,8,8"
+                                                            Padding="8,6"
+                                                            Cursor="Hand"
+                                                            Style="{StaticResource RoyalButtonStyle}">
+                                                        <Button.Template>
+                                                            <ControlTemplate TargetType="Button">
+                                                                <Border CornerRadius="6"
+                                                                        Padding="{TemplateBinding Padding}"
+                                                                        BorderThickness="2">
+                                                                    <Border.Style>
+                                                                        <Style TargetType="Border">
+                                                                            <Setter Property="Background" Value="#34123D" />
+                                                                            <Setter Property="BorderBrush" Value="#7A3C88" />
+                                                                            <Style.Triggers>
+                                                                                <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                                                    <Setter Property="Background" Value="#542060" />
+                                                                                    <Setter Property="BorderBrush" Value="#FFD700" />
+                                                                                </DataTrigger>
+                                                                            </Style.Triggers>
+                                                                        </Style>
+                                                                    </Border.Style>
+                                                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                                        <Image Source="{Binding TileImage}"
+                                                                               Visibility="{Binding HasTileImage, Converter={StaticResource BoolToVis}}"
+                                                                               Width="44"
+                                                                               Height="44"
+                                                                               Stretch="Uniform"
+                                                                               Margin="0,0,8,0"
+                                                                               RenderOptions.BitmapScalingMode="HighQuality" />
+                                                                        <StackPanel VerticalAlignment="Center">
+                                                                            <TextBlock Text="{Binding Name}" FontSize="11.5" FontWeight="Bold" Foreground="#FFF2D6" />
+                                                                            <TextBlock FontSize="10.5" Foreground="#FFD700">
+                                                                                <Run Text="Strength " />
+                                                                                <Run Text="{Binding StrengthText, Mode=OneWay}" />
+                                                                            </TextBlock>
+                                                                        </StackPanel>
+                                                                    </StackPanel>
+                                                                </Border>
+                                                            </ControlTemplate>
+                                                        </Button.Template>
+                                                    </Button>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+
+                                        <TextBlock Text="2. Choose destination theater (&lt; 2/2 Bonus) for the bumped tile:"
+                                                   FontSize="11"
+                                                   Foreground="#DEC9E8"
+                                                   Margin="0,4,0,6" />
+                                        <ItemsControl ItemsSource="{Binding BumpRelocateDestinations}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <WrapPanel Orientation="Horizontal" />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate DataType="{x:Type vm:RelocateDestinationOptionViewModel}">
+                                                    <Button Command="{Binding SelectCommand}"
+                                                            Margin="0,0,8,8"
+                                                            Padding="10,5"
+                                                            Cursor="Hand"
+                                                            Style="{StaticResource RoyalButtonStyle}">
+                                                        <Button.Template>
+                                                            <ControlTemplate TargetType="Button">
+                                                                <Border CornerRadius="5"
+                                                                        Padding="{TemplateBinding Padding}"
+                                                                        BorderThickness="1.5">
+                                                                    <Border.Style>
+                                                                        <Style TargetType="Border">
+                                                                            <Setter Property="Background" Value="#34123D" />
+                                                                            <Setter Property="BorderBrush" Value="#7A3C88" />
+                                                                            <Style.Triggers>
+                                                                                <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                                                    <Setter Property="Background" Value="#214E3A" />
+                                                                                    <Setter Property="BorderBrush" Value="#5EE08D" />
+                                                                                </DataTrigger>
+                                                                            </Style.Triggers>
+                                                                        </Style>
+                                                                    </Border.Style>
+                                                                    <TextBlock FontSize="11" FontWeight="SemiBold" Foreground="#FFF5D6">
+                                                                        <Run Text="{Binding Name, Mode=OneWay}" />
+                                                                        <Run Text=" (" />
+                                                                        <Run Text="{Binding CountBadgeText, Mode=OneWay}" />
+                                                                        <Run Text=")" />
+                                                                    </TextBlock>
+                                                                </Border>
+                                                            </ControlTemplate>
+                                                        </Button.Template>
+                                                    </Button>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+
+                                        <Button Content="Confirm Bump &amp; Place"
+                                                Command="{Binding ConfirmBumpPlacementCommand}"
+                                                Style="{StaticResource RoyalButtonStyle}"
+                                                Background="#214E3A"
+                                                BorderBrush="#5EE08D"
+                                                Foreground="#FFFFFF"
+                                                FontSize="12"
+                                                FontWeight="Bold"
+                                                Padding="14,7"
+                                                Margin="0,6,0,0"
+                                                HorizontalAlignment="Right" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
+                </DockPanel>
+            </Border>
+        </Border>
+
     </Grid>
 </Window>

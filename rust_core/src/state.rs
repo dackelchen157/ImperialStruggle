@@ -169,6 +169,22 @@ pub struct UpcomingWarState {
     pub remaining_bonus_pool: [Vec<usize>; 2],
 }
 
+/// Rule 5.6.1: A drawn Bonus War Tile awaiting theater placement (and optional bump/relocation)
+/// by `faction`. Exposed to the drawing player only (masked from the opponent by `CardTracker`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PendingWarTileDraw {
+    pub faction: Faction,
+    pub tile_idx: usize,
+    /// Optional theater restriction (None = player may pick any active theater).
+    #[serde(default)]
+    pub forced_theater_idx: Option<usize>,
+    /// Additional Bonus War Tile draws queued immediately after this one (e.g. multi-draw Events).
+    #[serde(default)]
+    pub remaining_draws_after: u8,
+    /// Phase to resume once all pending Bonus War Tile draws have been placed.
+    pub return_phase: Phase,
+}
+
 /// One of a faction's two active Ministry Card slots for the current Peace Turn.
 /// Starts face-down (`is_revealed: false`) upon selection and flips face-up
 /// (`is_revealed: true`) automatically once triggered or used during play.
@@ -338,6 +354,9 @@ pub struct GameState {
     /// Pre-dealt War Tiles & public theater counts for the upcoming War Phase (WSS, WAS, SYW, AWI).
     #[serde(default)]
     pub upcoming_war: Option<UpcomingWarState>,
+    /// Rule 5.6.1: Drawn Bonus War Tile awaiting theater placement by the drawing faction.
+    #[serde(default)]
+    pub pending_bonus_war_tile: Option<PendingWarTileDraw>,
     /// Last War summary log (for UI display / tests).
     pub last_war_vp_swing: i8,
 
@@ -442,6 +461,7 @@ impl GameState {
             ministry_slot_exchanged: [[false, false], [false, false]],
             pending_war: None,
             upcoming_war: None,
+            pending_bonus_war_tile: None,
             last_war_vp_swing: 0,
             rng,
         };
@@ -589,6 +609,70 @@ impl GameState {
         }
         self.tracks_mut(faction).bonus_war_tiles_assigned =
             self.tracks(faction).bonus_war_tiles_assigned.saturating_add(1);
+        true
+    }
+
+    /// Returns all incumbent Bonus War Tile indices currently placed in `theater_idx` for `faction`
+    /// (excluding the theater's fixed Basic War Tile).
+    pub fn theater_bonus_tiles(&self, faction: Faction, theater_idx: usize, data: &GameData) -> Vec<usize> {
+        let Some(uw) = &self.upcoming_war else {
+            return Vec::new();
+        };
+        if theater_idx >= 4 || !uw.theaters[theater_idx].is_used {
+            return Vec::new();
+        }
+        let tiles = match faction {
+            Faction::Britain => &uw.theaters[theater_idx].britain_tiles,
+            Faction::France => &uw.theaters[theater_idx].france_tiles,
+        };
+        tiles
+            .iter()
+            .copied()
+            .filter(|&tid| data.war_tiles.get(tid).map_or(false, |wt| !wt.is_basic))
+            .collect()
+    }
+
+    /// Returns how many Bonus War Tiles `faction` currently has in `theater_idx` (0..=2).
+    pub fn theater_bonus_tile_count(&self, faction: Faction, theater_idx: usize, data: &GameData) -> usize {
+        self.theater_bonus_tiles(faction, theater_idx, data).len()
+    }
+
+    /// Rule 5.6.1: Draws 1 random Bonus War Tile from `faction`'s upcoming War pool into
+    /// `pending_bonus_war_tile` so the player (or AI) can inspect it and choose its theater.
+    /// If a pending draw for `faction` is already active (e.g. multi-draw Event), queues it
+    /// in `remaining_draws_after`. Returns `true` if drawn/queued.
+    pub fn draw_pending_bonus_war_tile(
+        &mut self,
+        faction: Faction,
+        forced_theater_idx: Option<usize>,
+        extra_draws: u8,
+        return_phase: Phase,
+    ) -> bool {
+        if !self.can_assign_bonus_war_tile(faction) {
+            return false;
+        }
+        if let Some(ref mut existing) = self.pending_bonus_war_tile {
+            if existing.faction == faction {
+                existing.remaining_draws_after = existing
+                    .remaining_draws_after
+                    .saturating_add(1)
+                    .saturating_add(extra_draws);
+                return true;
+            }
+        }
+        let Some(uw) = &mut self.upcoming_war else {
+            return false;
+        };
+        let Some(tile_idx) = uw.remaining_bonus_pool[faction.idx()].pop() else {
+            return false;
+        };
+        self.pending_bonus_war_tile = Some(PendingWarTileDraw {
+            faction,
+            tile_idx,
+            forced_theater_idx,
+            remaining_draws_after: extra_draws,
+            return_phase,
+        });
         true
     }
 

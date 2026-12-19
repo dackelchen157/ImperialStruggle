@@ -28,6 +28,39 @@ public sealed class UiStateSnapshotDto
 
     [JsonPropertyName("eligible_debt_ap_types")]
     public List<string> EligibleDebtApTypes { get; set; } = new();
+
+    [JsonPropertyName("pending_bonus_war_tile")]
+    public PendingWarTileViewDto? PendingBonusWarTile { get; set; }
+}
+
+public sealed class PendingWarTileViewDto
+{
+    [JsonPropertyName("faction")]
+    public string Faction { get; set; } = string.Empty;
+
+    [JsonPropertyName("tile_idx")]
+    public int TileIdx { get; set; }
+
+    [JsonPropertyName("tile_id")]
+    public string TileId { get; set; } = string.Empty;
+
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = string.Empty;
+
+    [JsonPropertyName("strength")]
+    public int Strength { get; set; }
+
+    [JsonPropertyName("effect")]
+    public string Effect { get; set; } = string.Empty;
+
+    [JsonPropertyName("image_path")]
+    public string ImagePath { get; set; } = string.Empty;
+
+    [JsonPropertyName("remaining_draws_after")]
+    public int RemainingDrawsAfter { get; set; }
+
+    [JsonPropertyName("forced_theater_idx")]
+    public int? ForcedTheaterIdx { get; set; }
 }
 
 /// <summary>
@@ -452,6 +485,18 @@ public sealed class ActionDto
     [JsonPropertyName("advantage_idx")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? AdvantageIdx { get; set; }
+
+    [JsonPropertyName("theater_idx")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? TheaterIdx { get; set; }
+
+    [JsonPropertyName("bump_tile_idx")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? BumpTileIdx { get; set; }
+
+    [JsonPropertyName("relocate_theater_idx")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? RelocateTheaterIdx { get; set; }
 }
 
 // ---------------------------------------------------------------------------

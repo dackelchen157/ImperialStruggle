@@ -1505,6 +1505,12 @@ fn test_public_action_log_zero_leakage() {
     }
     state.mil_ap = state.mil_ap.max(2);
     step(&mut state, &mut public_log, &Action::BuyBonusWarTile);
+    assert!(state.pending_bonus_war_tile.is_some());
+    let place_act = get_legal_actions(&state, &data)
+        .into_iter()
+        .find(|a| matches!(a, Action::PlaceBonusWarTile { .. }))
+        .expect("Expected legal PlaceBonusWarTile after drawing Bonus War Tile");
+    step(&mut state, &mut public_log, &place_act);
 
     assert!(
         public_log
@@ -1985,6 +1991,17 @@ fn test_rule_5_6_1_bonus_war_tile_cost_and_event_cards_audit() {
     let before_tiles = state.tracks(Faction::Britain).bonus_war_tiles_assigned;
     apply_action(&mut state, &data, &Action::BuyBonusWarTile).unwrap();
     assert_eq!(state.mil_ap, 0, "Buying Bonus War Tile must deduct exactly 2 MP");
+    assert!(state.pending_bonus_war_tile.is_some());
+    apply_action(
+        &mut state,
+        &data,
+        &Action::PlaceBonusWarTile {
+            theater_idx: 0,
+            bump_tile_idx: None,
+            relocate_theater_idx: None,
+        },
+    )
+    .unwrap();
     assert_eq!(
         state.tracks(Faction::Britain).bonus_war_tiles_assigned,
         before_tiles + 1
@@ -1996,6 +2013,16 @@ fn test_rule_5_6_1_bonus_war_tile_cost_and_event_cards_audit() {
     assert!(get_legal_actions(&state, &data).contains(&Action::BuyBonusWarTile));
     apply_action(&mut state, &data, &Action::BuyBonusWarTile).unwrap();
     assert!(!state.can_mil_upgrade);
+    apply_action(
+        &mut state,
+        &data,
+        &Action::PlaceBonusWarTile {
+            theater_idx: 1,
+            bump_tile_idx: None,
+            relocate_theater_idx: None,
+        },
+    )
+    .unwrap();
 
     // --- 2. EV_06 Native American Alliances (Britain: Shift NA Local Alliance; France: +2 EP + Bonus Unflag NA Local Alliance) ---
     let mut ev6 = GameState::new(&data, 8081);
@@ -2943,4 +2970,142 @@ fn test_rule_8_2_advantage_unlocks_next_action_round() {
         "Baltic Trade must reduce Britain's Debt by 2 (3 -> 1)"
     );
     assert!(state.advantages[baltic_idx].is_exhausted);
+}
+
+#[test]
+fn test_rule_5_6_1_bonus_war_tile_draw_inspect_place_and_bump() {
+    use crate::ai::tracker::CardTracker;
+    use crate::{apply_action_json, free_game, free_string, get_ui_state_json, init_game};
+    use std::ffi::{CStr, CString};
+
+    let data_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../data");
+    let c_dir = CString::new(data_dir.to_str().unwrap()).unwrap();
+
+    unsafe {
+        let h = init_game(c_dir.as_ptr(), 5610);
+        assert!(!h.is_null());
+        let eng = &mut *h;
+        apply_action(&mut eng.state, &eng.data, &Action::SetupTurn).unwrap();
+        eng.state.phase = Phase::ActionRoundSpendAp;
+        eng.state.active_player = Faction::Britain;
+        eng.state.action_round = 2;
+        eng.state.mil_ap = 6;
+        eng.state.can_mil_upgrade = false;
+
+        // 1. Draw 1st Bonus War Tile -> populates pending_bonus_war_tile and exposes full details in UiStateSnapshot!
+        let buy_json = CString::new(r#"{"type":"BuyBonusWarTile"}"#).unwrap();
+        let ui_ptr = apply_action_json(h, buy_json.as_ptr());
+        assert!(!ui_ptr.is_null());
+        let ui_str = CStr::from_ptr(ui_ptr).to_str().unwrap().to_string();
+        free_string(ui_ptr);
+
+        let ui_val: serde_json::Value = serde_json::from_str(&ui_str).unwrap();
+        let pending_view = &ui_val["pending_bonus_war_tile"];
+        assert!(!pending_view.is_null(), "UiStateSnapshot must expose pending_bonus_war_tile to drawer");
+        assert_eq!(pending_view["faction"], "Britain");
+        assert!(!pending_view["tile_id"].as_str().unwrap().is_empty());
+        assert!(!pending_view["name"].as_str().unwrap().is_empty());
+        assert!(!pending_view["image_path"].as_str().unwrap().is_empty());
+
+        let first_drawn_tid = eng.state.pending_bonus_war_tile.as_ref().unwrap().tile_idx;
+
+        // While pending, non-PlaceBonusWarTile actions must be rejected!
+        assert!(apply_action(&mut eng.state, &eng.data, &Action::EndActionRound).is_err());
+
+        // Zero-leakage check: France AI's determinize must NOT keep Britain's true pending tile_idx deterministically!
+        let tracker_fr = CardTracker::from_state(&eng.state, Faction::France, &eng.data);
+        let mut saw_different_sample = false;
+        for seed in 1..40u64 {
+            let mut rng = FastRng::new(seed * 97);
+            let det = tracker_fr.determinize(&eng.state, &mut rng);
+            if let Some(p) = &det.pending_bonus_war_tile {
+                if p.tile_idx != first_drawn_tid {
+                    saw_different_sample = true;
+                    break;
+                }
+            }
+        }
+        assert!(
+            saw_different_sample,
+            "CardTracker::determinize must sample opponent's pending Bonus War Tile without peeking"
+        );
+
+        // Place 1st Bonus War Tile into Theater 0 (Central Europe: 0/2 -> 1/2 Bonus)
+        apply_action(
+            &mut eng.state,
+            &eng.data,
+            &Action::PlaceBonusWarTile {
+                theater_idx: 0,
+                bump_tile_idx: None,
+                relocate_theater_idx: None,
+            },
+        )
+        .unwrap();
+        assert!(eng.state.pending_bonus_war_tile.is_none());
+        assert_eq!(eng.state.theater_bonus_tile_count(Faction::Britain, 0, &eng.data), 1);
+
+        // 2. Draw 2nd Bonus War Tile and place into Theater 0 (1/2 -> 2/2 Full!)
+        apply_action(&mut eng.state, &eng.data, &Action::BuyBonusWarTile).unwrap();
+        let second_drawn_tid = eng.state.pending_bonus_war_tile.as_ref().unwrap().tile_idx;
+        apply_action(
+            &mut eng.state,
+            &eng.data,
+            &Action::PlaceBonusWarTile {
+                theater_idx: 0,
+                bump_tile_idx: None,
+                relocate_theater_idx: None,
+            },
+        )
+        .unwrap();
+        assert_eq!(eng.state.theater_bonus_tile_count(Faction::Britain, 0, &eng.data), 2);
+        assert_eq!(eng.state.upcoming_war.as_ref().unwrap().theaters[0].britain_tile_count, 3);
+
+        // 3. Draw 3rd Bonus War Tile -> direct placement into 2/2 Theater 0 MUST fail!
+        apply_action(&mut eng.state, &eng.data, &Action::BuyBonusWarTile).unwrap();
+        let third_drawn_tid = eng.state.pending_bonus_war_tile.as_ref().unwrap().tile_idx;
+        assert!(
+            apply_action(
+                &mut eng.state,
+                &eng.data,
+                &Action::PlaceBonusWarTile {
+                    theater_idx: 0,
+                    bump_tile_idx: None,
+                    relocate_theater_idx: None,
+                },
+            )
+            .is_err(),
+            "Rule 5.6.1: Placing directly into a 2/2 full theater without bumping must fail"
+        );
+
+        // Legal actions must include bump+relocate options from Theater 0 -> Theater 2
+        let bump_act = Action::PlaceBonusWarTile {
+            theater_idx: 0,
+            bump_tile_idx: Some(first_drawn_tid),
+            relocate_theater_idx: Some(2),
+        };
+        let legal_bump = get_legal_actions(&eng.state, &eng.data);
+        assert!(
+            legal_bump.contains(&bump_act),
+            "Legal actions must offer bumping an incumbent Bonus tile from 2/2 Theater 0 to open Theater 2"
+        );
+
+        // Execute bump+relocate -> Theater 0 holds [second, third] (2/2), Theater 2 receives [first] (1/2)!
+        apply_action(&mut eng.state, &eng.data, &bump_act).unwrap();
+        let th0_bonus = eng.state.theater_bonus_tiles(Faction::Britain, 0, &eng.data);
+        let th2_bonus = eng.state.theater_bonus_tiles(Faction::Britain, 2, &eng.data);
+        assert_eq!(th0_bonus.len(), 2);
+        assert!(th0_bonus.contains(&second_drawn_tid));
+        assert!(th0_bonus.contains(&third_drawn_tid));
+        assert!(!th0_bonus.contains(&first_drawn_tid));
+        assert_eq!(th2_bonus, vec![first_drawn_tid]);
+
+        // Ensure get_ui_state_json now clears pending_bonus_war_tile
+        let ui_ptr2 = get_ui_state_json(h);
+        let ui_str2 = CStr::from_ptr(ui_ptr2).to_str().unwrap().to_string();
+        free_string(ui_ptr2);
+        let ui_val2: serde_json::Value = serde_json::from_str(&ui_str2).unwrap();
+        assert!(ui_val2["pending_bonus_war_tile"].is_null());
+
+        free_game(h);
+    }
 }

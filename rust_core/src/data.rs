@@ -570,6 +570,8 @@ struct WarTileRaw {
     war_code: String,
     strength: i8,
     bonus_effects: Vec<String>,
+    #[serde(default)]
+    image_file: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -664,6 +666,8 @@ pub struct WarTileDef {
     pub war_code: Option<WarCode>,
     pub strength: i8,
     pub bonus_effect: WarTileBonusEffect,
+    pub bonus_effects_text: Vec<String>,
+    pub image_file: String,
 }
 
 #[derive(Debug, Clone)]
@@ -891,6 +895,8 @@ impl GameData {
                     war_code: WarCode::parse(&wr.war_code),
                     strength: wr.strength,
                     bonus_effect: eff,
+                    bonus_effects_text: wr.bonus_effects,
+                    image_file: wr.image_file,
                 }
             })
             .collect();

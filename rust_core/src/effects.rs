@@ -1970,8 +1970,23 @@ fn execute_card_effect_inner(
             }
         }
         CardEffect::DrawBonusWarTile { count } => {
-            for _ in 0..*count {
-                state.assign_bonus_war_tile(faction, None);
+            if *count > 0 {
+                if matches!(
+                    state.phase,
+                    crate::state::Phase::ActionRoundPlayEvent
+                        | crate::state::Phase::ActionRoundSpendAp
+                ) {
+                    state.draw_pending_bonus_war_tile(
+                        faction,
+                        None,
+                        count.saturating_sub(1),
+                        crate::state::Phase::ActionRoundSpendAp,
+                    );
+                } else {
+                    for _ in 0..*count {
+                        state.assign_bonus_war_tile(faction, None);
+                    }
+                }
             }
         }
         CardEffect::DrawBonusWarTilesPerCountry {
@@ -1979,8 +1994,23 @@ fn execute_card_effect_inner(
             theater_idx,
         } => {
             let count = count_country_flags(state, country_prefix, faction, data);
-            for _ in 0..count {
-                state.assign_bonus_war_tile(faction, Some(*theater_idx));
+            if count > 0 {
+                if matches!(
+                    state.phase,
+                    crate::state::Phase::ActionRoundPlayEvent
+                        | crate::state::Phase::ActionRoundSpendAp
+                ) {
+                    state.draw_pending_bonus_war_tile(
+                        faction,
+                        Some(*theater_idx),
+                        (count as u8).saturating_sub(1),
+                        crate::state::Phase::ActionRoundSpendAp,
+                    );
+                } else {
+                    for _ in 0..count {
+                        state.assign_bonus_war_tile(faction, Some(*theater_idx));
+                    }
+                }
             }
         }
         CardEffect::RemoveOpponentBonusWarTile { count } => {

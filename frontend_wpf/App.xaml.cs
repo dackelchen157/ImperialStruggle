@@ -364,6 +364,21 @@ public partial class App : Application
                     throw new Exception($"Expected invalid space click feedback in StatusBanner mentioning '{legalPolitical.Name}', got: '{vm.StatusBanner}'");
                 Console.WriteLine($"[SmokeTest] Verified invalid click feedback: '{vm.StatusBanner}'");
 
+                // Verify Rule 5.6.1 two-step Bonus War Tile draw -> Royal Purple Placement Modal -> Theater Placement!
+                if (vm.CanBuyBonusWarTile)
+                {
+                    await vm.ExecuteHumanActionAsync(new ActionDto { Type = "BuyBonusWarTile" });
+                    if (!vm.IsBonusWarTilePlacementOpen || !vm.HasPendingBonusWarTileImage || vm.BonusWarTheaterOptions.Count == 0)
+                        throw new Exception($"Expected Rule 5.6.1 Placement Modal to open with face-up artwork after BuyBonusWarTile (Open={vm.IsBonusWarTilePlacementOpen}, Img={vm.HasPendingBonusWarTileImage}, Theaters={vm.BonusWarTheaterOptions.Count}).");
+                    string drawnName = vm.PendingBonusWarTileName;
+                    var targetTheater = vm.BonusWarTheaterOptions.First(t => !t.IsFull && t.CanSelect);
+                    targetTheater.SelectCommand?.Execute(null);
+                    await Task.Delay(80);
+                    if (vm.IsBonusWarTilePlacementOpen)
+                        throw new Exception("Placement Modal did not close after placing Bonus War Tile.");
+                    Console.WriteLine($"[SmokeTest] Verified Rule 5.6.1 Bonus War Tile Modal: drew '{drawnName}' -> placed in '{targetTheater.Name}'!");
+                }
+
                 await vm.ExecuteHumanActionAsync(new ActionDto { Type = "EndActionRound" });
             }
 

@@ -371,6 +371,15 @@ impl CardTracker {
             }
             uw.remaining_basic_pool[opp.idx()] = opp_basic;
             uw.remaining_bonus_pool[opp.idx()] = opp_bonus;
+
+            // Mask opponent's pending drawn Bonus War Tile if any (zero leakage)
+            if let Some(ref mut pending) = det.pending_bonus_war_tile {
+                if pending.faction == opp {
+                    if let Some(sampled_tid) = uw.remaining_bonus_pool[opp.idx()].pop() {
+                        pending.tile_idx = sampled_tid;
+                    }
+                }
+            }
         }
 
         // 5. Re-seed determinized world's RNG so simulations never peek at true future shuffles

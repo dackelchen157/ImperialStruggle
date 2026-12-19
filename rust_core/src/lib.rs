@@ -85,6 +85,19 @@ pub fn import_engine_save_json(engine: &mut EngineHandle, json_str: &str) -> Res
 }
 
 #[derive(Serialize)]
+struct PendingWarTileView {
+    faction: data::Faction,
+    tile_idx: usize,
+    tile_id: String,
+    name: String,
+    strength: i8,
+    effect: String,
+    image_path: String,
+    remaining_draws_after: u8,
+    forced_theater_idx: Option<usize>,
+}
+
+#[derive(Serialize)]
 struct UiStateSnapshot<'a> {
     state: &'a GameState,
     legal_actions: Vec<Action>,
@@ -94,6 +107,8 @@ struct UiStateSnapshot<'a> {
     event_card_targets: HashMap<usize, Vec<usize>>,
     /// Rule 6.1: Eligible AP types the active player may assign Taken Debt to during this Action Round.
     eligible_debt_ap_types: Vec<ApType>,
+    /// Rule 5.6.1: Drawn Bonus War Tile details exposed to the drawing player for theater placement.
+    pending_bonus_war_tile: Option<PendingWarTileView>,
 }
 
 /// Initializes a new Imperial Struggle game engine from the JSON `data/` directory.
@@ -148,6 +163,25 @@ pub unsafe extern "C" fn get_ui_state_json(handle: *const EngineHandle) -> *mut 
             }
         }
         let eligible_debt_ap_types = eligible_debt_ap_types(&engine.state, &engine.data);
+        let pending_bonus_war_tile = engine.state.pending_bonus_war_tile.as_ref().and_then(|p| {
+            let wt = engine.data.war_tiles.get(p.tile_idx)?;
+            let eff_text = if wt.bonus_effects_text.is_empty() {
+                String::new()
+            } else {
+                wt.bonus_effects_text.join(" • ")
+            };
+            Some(PendingWarTileView {
+                faction: p.faction,
+                tile_idx: p.tile_idx,
+                tile_id: wt.id.clone(),
+                name: wt.name.clone(),
+                strength: wt.strength,
+                effect: eff_text,
+                image_path: wt.image_file.clone(),
+                remaining_draws_after: p.remaining_draws_after,
+                forced_theater_idx: p.forced_theater_idx,
+            })
+        });
         let snapshot = UiStateSnapshot {
             state: &engine.state,
             legal_actions,
@@ -155,6 +189,7 @@ pub unsafe extern "C" fn get_ui_state_json(handle: *const EngineHandle) -> *mut 
             ap_audit_rounds: &engine.ap_audit_rounds,
             event_card_targets,
             eligible_debt_ap_types,
+            pending_bonus_war_tile,
         };
         match serde_json::to_string(&snapshot) {
             Ok(json) => CString::new(json).map_or(std::ptr::null_mut(), CString::into_raw),

@@ -128,8 +128,18 @@ pub fn raw_strategic_score(state: &GameState, faction: Faction, data: &GameData)
             theater_score += (t_diff.clamp(-4, 4) as f64) * 0.45;
         }
         // Bonus War Tiles & Byng marker
-        let own_bt = state.tracks(faction).bonus_war_tiles_assigned as f64;
-        let opp_bt = state.tracks(faction.opponent()).bonus_war_tiles_assigned as f64;
+        let own_pending = state
+            .pending_bonus_war_tile
+            .as_ref()
+            .filter(|p| p.faction == faction)
+            .map_or(0.0, |p| 1.0 + p.remaining_draws_after as f64);
+        let opp_pending = state
+            .pending_bonus_war_tile
+            .as_ref()
+            .filter(|p| p.faction == faction.opponent())
+            .map_or(0.0, |p| 1.0 + p.remaining_draws_after as f64);
+        let own_bt = state.tracks(faction).bonus_war_tiles_assigned as f64 + own_pending;
+        let opp_bt = state.tracks(faction.opponent()).bonus_war_tiles_assigned as f64 + opp_pending;
         theater_score += (own_bt - opp_bt) * 0.85;
         if let Some(owner) = state.byng_marker_owner {
             theater_score += if owner == faction { 0.8 } else { -0.8 };
@@ -291,6 +301,83 @@ pub fn score_action_prior(
             } else {
                 1.0
             }
+        }
+        Action::PlaceBonusWarTile {
+            theater_idx,
+            bump_tile_idx,
+            relocate_theater_idx,
+        } => {
+            // Strategic theater margin evaluation using `compute_theater_bonus_strength`
+            let Some(uw) = &state.upcoming_war else {
+                return 1.0;
+            };
+            let Some(pending) = &state.pending_bonus_war_tile else {
+                return 1.0;
+            };
+            let drawn_wt = &data.war_tiles[pending.tile_idx];
+            let drawn_val = drawn_wt.strength as f64
+                + if matches!(drawn_wt.bonus_effect, crate::data::WarTileBonusEffect::None) {
+                    0.0
+                } else {
+                    0.8
+                };
+
+            let tags = uw.war_code.theater_tags();
+            let sign: f64 = if faction == Faction::Britain { 1.0 } else { -1.0 };
+
+            let theater_margin = |t_i: usize| -> f64 {
+                let tag = tags.get(t_i).map(String::as_str).unwrap_or("");
+                let (br_b, fr_b) =
+                    crate::rules::compute_theater_bonus_strength(state, uw.war_code, t_i, tag, data);
+                let board_diff = (br_b as f64 - fr_b as f64) * sign;
+                let th = &uw.theaters[t_i];
+                let (own_tiles, opp_cnt) = match faction {
+                    Faction::Britain => (&th.britain_tiles, th.france_tile_count as f64),
+                    Faction::France => (&th.france_tiles, th.britain_tile_count as f64),
+                };
+                let own_tile_str: f64 = own_tiles
+                    .iter()
+                    .map(|&tid| data.war_tiles[tid].strength as f64)
+                    .sum();
+                // Expected opponent tile strength (~1.5 per tile) without peeking at opponent tiles
+                board_diff + own_tile_str - opp_cnt * 1.5
+            };
+
+            // Reward placing strength where it flips a close/contested theater or secures a +3 margin
+            let marginal_gain = |before_m: f64, delta: f64| -> f64 {
+                let after_m = before_m + delta;
+                let win_score = |m: f64| -> f64 {
+                    if m >= 3.0 {
+                        3.4 + (m - 3.0).min(2.0) * 0.12
+                    } else if m > 0.0 {
+                        2.1 + m * 0.35
+                    } else if m == 0.0 {
+                        0.9
+                    } else {
+                        (m * 0.25).max(-1.5)
+                    }
+                };
+                win_score(after_m) - win_score(before_m)
+            };
+
+            let src_before = theater_margin(*theater_idx);
+            let mut score = if let (Some(inc_tid), Some(dest_i)) = (bump_tile_idx, relocate_theater_idx) {
+                let inc_str = data.war_tiles[*inc_tid].strength as f64;
+                let dest_before = theater_margin(*dest_i);
+                let src_gain = marginal_gain(src_before, drawn_val - inc_str);
+                let dest_gain = marginal_gain(dest_before, inc_str);
+                // Slight preference to upgrade weak incumbent with stronger drawn tile
+                let upgrade_bonus = if drawn_val > inc_str { 0.45 } else { -0.25 };
+                2.0 + src_gain + dest_gain + upgrade_bonus
+            } else {
+                2.2 + marginal_gain(src_before, drawn_val)
+            };
+
+            // Slight bonus for Position 1/2 major theaters (higher spoils / Conquest weight)
+            if *theater_idx <= 1 {
+                score += 0.25;
+            }
+            score.max(0.2)
         }
         Action::ActivateAdvantage { .. } => 4.2,
         Action::ReduceDebt { .. } => {

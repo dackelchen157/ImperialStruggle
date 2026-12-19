@@ -50,8 +50,19 @@ pub enum Action {
         #[serde(default)]
         ap_type: Option<ApType>,
     },
-    /// Buys/assigns 1 Bonus War Tile for the next War (Rule 5.6.1: 2 Military AP, or free with Military Upgrade icon).
+    /// Buys/draws 1 Bonus War Tile for the next War (Rule 5.6.1: 2 Military AP, or free with Military Upgrade icon).
     BuyBonusWarTile,
+    /// Rule 5.6.1: Places the drawn `pending_bonus_war_tile` into `theater_idx`.
+    /// If `theater_idx` already holds 2 Bonus War Tiles for this faction, `bump_tile_idx`
+    /// (an incumbent Bonus War Tile in `theater_idx`) and `relocate_theater_idx`
+    /// (another active theater with < 2 Bonus War Tiles) must both be provided.
+    PlaceBonusWarTile {
+        theater_idx: usize,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        bump_tile_idx: Option<usize>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        relocate_theater_idx: Option<usize>,
+    },
     /// Spends 2 AP of `ap_type` to reduce Debt by 1.
     ReduceDebt { ap_type: ApType },
     /// Takes +1 Debt (within Debt Limit) to gain +1 AP of `ap_type`.
@@ -555,6 +566,74 @@ pub fn eligible_debt_ap_types(state: &GameState, data: &GameData) -> Vec<ApType>
 
 pub fn get_legal_actions(state: &GameState, data: &GameData) -> Vec<Action> {
     let mut actions = Vec::new();
+
+    // Rule 5.6.1: If a drawn Bonus War Tile is awaiting theater assignment, ONLY PlaceBonusWarTile is legal.
+    if let Some(pending) = &state.pending_bonus_war_tile {
+        if let Some(uw) = &state.upcoming_war {
+            let p = pending.faction;
+            let mut open_theaters = Vec::new();
+            let mut full_theaters = Vec::new();
+            for i in 0..4 {
+                if !uw.theaters[i].is_used {
+                    continue;
+                }
+                if state.theater_bonus_tile_count(p, i, data) < 2 {
+                    open_theaters.push(i);
+                } else {
+                    full_theaters.push(i);
+                }
+            }
+
+            let forced_valid = pending
+                .forced_theater_idx
+                .filter(|&ft| ft < 4 && uw.theaters[ft].is_used);
+
+            if let Some(ft) = forced_valid {
+                if open_theaters.contains(&ft) {
+                    actions.push(Action::PlaceBonusWarTile {
+                        theater_idx: ft,
+                        bump_tile_idx: None,
+                        relocate_theater_idx: None,
+                    });
+                    return actions;
+                } else if !open_theaters.is_empty() {
+                    for inc_tid in state.theater_bonus_tiles(p, ft, data) {
+                        for &dest in &open_theaters {
+                            actions.push(Action::PlaceBonusWarTile {
+                                theater_idx: ft,
+                                bump_tile_idx: Some(inc_tid),
+                                relocate_theater_idx: Some(dest),
+                            });
+                        }
+                    }
+                    return actions;
+                }
+            }
+
+            for &t_idx in &open_theaters {
+                actions.push(Action::PlaceBonusWarTile {
+                    theater_idx: t_idx,
+                    bump_tile_idx: None,
+                    relocate_theater_idx: None,
+                });
+            }
+            if !open_theaters.is_empty() {
+                for &t_idx in &full_theaters {
+                    for inc_tid in state.theater_bonus_tiles(p, t_idx, data) {
+                        for &dest in &open_theaters {
+                            actions.push(Action::PlaceBonusWarTile {
+                                theater_idx: t_idx,
+                                bump_tile_idx: Some(inc_tid),
+                                relocate_theater_idx: Some(dest),
+                            });
+                        }
+                    }
+                }
+            }
+        }
+        return actions;
+    }
+
     match state.phase {
         Phase::GameOver => return actions,
         Phase::TurnSetup => {
@@ -819,6 +898,11 @@ pub fn apply_action(
 ) -> Result<(), String> {
     if state.phase == Phase::GameOver {
         return Err("Cannot apply action: game is already over.".into());
+    }
+    if state.pending_bonus_war_tile.is_some()
+        && !matches!(action, Action::PlaceBonusWarTile { .. })
+    {
+        return Err("Must place pending Bonus War Tile before taking other actions.".into());
     }
 
     match action {
@@ -1273,14 +1357,130 @@ pub fn apply_action(
             }
             let p = state.active_player;
             if !state.can_assign_bonus_war_tile(p) {
-                return Err("No eligible War Theater slot (< 3 tiles) or Bonus War Tiles remaining.".into());
+                return Err("No eligible War Theater slot (< 2 Bonus tiles) or Bonus War Tiles remaining.".into());
             }
             if state.can_mil_upgrade {
                 state.can_mil_upgrade = false;
             } else {
                 spend_ap(state, ApType::Military, 2)?;
             }
-            state.assign_bonus_war_tile(p, None);
+            if !state.draw_pending_bonus_war_tile(p, None, 0, Phase::ActionRoundSpendAp) {
+                return Err("Failed to draw Bonus War Tile from pool.".into());
+            }
+        }
+        Action::PlaceBonusWarTile {
+            theater_idx,
+            bump_tile_idx,
+            relocate_theater_idx,
+        } => {
+            let pending = state
+                .pending_bonus_war_tile
+                .clone()
+                .ok_or("No pending Bonus War Tile awaiting placement.")?;
+            let p = pending.faction;
+            if *theater_idx >= 4 {
+                return Err("Invalid War Theater index.".into());
+            }
+            {
+                let uw = state
+                    .upcoming_war
+                    .as_ref()
+                    .ok_or("No upcoming War active for Bonus War Tile placement.")?;
+                if !uw.theaters[*theater_idx].is_used {
+                    return Err("Selected War Theater is not used in this War.".into());
+                }
+            }
+
+            let incumbent_bonus = state.theater_bonus_tiles(p, *theater_idx, data);
+            if incumbent_bonus.len() < 2 {
+                if bump_tile_idx.is_some() || relocate_theater_idx.is_some() {
+                    return Err(
+                        "Target theater has fewer than 2 Bonus War Tiles; bump/relocate is not needed."
+                            .into(),
+                    );
+                }
+                let uw = state.upcoming_war.as_mut().unwrap();
+                match p {
+                    Faction::Britain => {
+                        uw.theaters[*theater_idx].britain_tiles.push(pending.tile_idx);
+                        uw.theaters[*theater_idx].britain_tile_count =
+                            uw.theaters[*theater_idx].britain_tiles.len() as u8;
+                    }
+                    Faction::France => {
+                        uw.theaters[*theater_idx].france_tiles.push(pending.tile_idx);
+                        uw.theaters[*theater_idx].france_tile_count =
+                            uw.theaters[*theater_idx].france_tiles.len() as u8;
+                    }
+                }
+            } else {
+                // Rule 5.6.1: Theater already at 2/2 Bonus War Tiles -> must bump 1 incumbent Bonus tile into an open (< 2) theater
+                let inc_tid = bump_tile_idx.ok_or(
+                    "Target theater already has 2 Bonus War Tiles; must specify bump_tile_idx.",
+                )?;
+                let dest_idx = relocate_theater_idx.ok_or(
+                    "Target theater already has 2 Bonus War Tiles; must specify relocate_theater_idx.",
+                )?;
+                if !incumbent_bonus.contains(&inc_tid) {
+                    return Err("bump_tile_idx is not an incumbent Bonus War Tile in the chosen theater.".into());
+                }
+                if dest_idx >= 4 || dest_idx == *theater_idx {
+                    return Err("relocate_theater_idx must be a different active War Theater.".into());
+                }
+                {
+                    let uw = state.upcoming_war.as_ref().unwrap();
+                    if !uw.theaters[dest_idx].is_used {
+                        return Err("Destination relocation theater is not used in this War.".into());
+                    }
+                }
+                if state.theater_bonus_tile_count(p, dest_idx, data) >= 2 {
+                    return Err("Destination relocation theater already has 2 Bonus War Tiles.".into());
+                }
+
+                let uw = state.upcoming_war.as_mut().unwrap();
+                match p {
+                    Faction::Britain => {
+                        let src = &mut uw.theaters[*theater_idx].britain_tiles;
+                        if let Some(pos) = src.iter().position(|&t| t == inc_tid) {
+                            src.remove(pos);
+                        }
+                        src.push(pending.tile_idx);
+                        uw.theaters[*theater_idx].britain_tile_count =
+                            uw.theaters[*theater_idx].britain_tiles.len() as u8;
+
+                        uw.theaters[dest_idx].britain_tiles.push(inc_tid);
+                        uw.theaters[dest_idx].britain_tile_count =
+                            uw.theaters[dest_idx].britain_tiles.len() as u8;
+                    }
+                    Faction::France => {
+                        let src = &mut uw.theaters[*theater_idx].france_tiles;
+                        if let Some(pos) = src.iter().position(|&t| t == inc_tid) {
+                            src.remove(pos);
+                        }
+                        src.push(pending.tile_idx);
+                        uw.theaters[*theater_idx].france_tile_count =
+                            uw.theaters[*theater_idx].france_tiles.len() as u8;
+
+                        uw.theaters[dest_idx].france_tiles.push(inc_tid);
+                        uw.theaters[dest_idx].france_tile_count =
+                            uw.theaters[dest_idx].france_tiles.len() as u8;
+                    }
+                }
+            }
+
+            state.tracks_mut(p).bonus_war_tiles_assigned =
+                state.tracks(p).bonus_war_tiles_assigned.saturating_add(1);
+            state.pending_bonus_war_tile = None;
+
+            if pending.remaining_draws_after > 0 && state.can_assign_bonus_war_tile(p) {
+                state.draw_pending_bonus_war_tile(
+                    p,
+                    pending.forced_theater_idx,
+                    pending.remaining_draws_after - 1,
+                    pending.return_phase,
+                );
+            } else if state.phase != Phase::GameOver {
+                state.phase = pending.return_phase;
+            }
         }
         Action::ReduceDebt { ap_type } => {
             if state.phase != Phase::ActionRoundSpendAp {
@@ -3002,7 +3202,34 @@ pub fn collect_public_action_logs(
             }
         }
         Action::BuyBonusWarTile => {
-            // Theater placement is logged cleanly below via War Theater count diff (zero tile-identity leakage)
+            entries.push(format!("{} draws a hidden Bonus War Tile", actor_name));
+        }
+        Action::PlaceBonusWarTile {
+            theater_idx,
+            relocate_theater_idx,
+            ..
+        } => {
+            if let Some(uw) = &after.upcoming_war {
+                let tname = uw
+                    .theaters
+                    .get(*theater_idx)
+                    .map_or("War Theater", |t| t.name.as_str());
+                if let Some(dest) = relocate_theater_idx {
+                    let dname = uw
+                        .theaters
+                        .get(*dest)
+                        .map_or("War Theater", |t| t.name.as_str());
+                    entries.push(format!(
+                        "{} places a hidden War Tile in {} (relocating 1 hidden tile to {})",
+                        actor_name, tname, dname
+                    ));
+                } else {
+                    entries.push(format!(
+                        "{} places a hidden War Tile in {}",
+                        actor_name, tname
+                    ));
+                }
+            }
         }
         Action::ReduceDebt { ap_type } => {
             entries.push(format!("{} reduces Debt by 1 ({:?})", actor_name, ap_type));
@@ -3081,30 +3308,32 @@ pub fn collect_public_action_logs(
         }
     }
 
-    // Detect any hidden War Tiles newly placed in a theater (from BuyBonusWarTile or Event card effects)
-    if let (Some(buw), Some(auw)) = (&before.upcoming_war, &after.upcoming_war) {
-        if buw.war_code == auw.war_code {
-            for i in 0..4 {
-                if !auw.theaters[i].is_used {
-                    continue;
-                }
-                let br_delta = auw.theaters[i]
-                    .britain_tile_count
-                    .saturating_sub(buw.theaters[i].britain_tile_count);
-                for _ in 0..br_delta {
-                    entries.push(format!(
-                        "Britain places a hidden War Tile in {}",
-                        auw.theaters[i].name
-                    ));
-                }
-                let fr_delta = auw.theaters[i]
-                    .france_tile_count
-                    .saturating_sub(buw.theaters[i].france_tile_count);
-                for _ in 0..fr_delta {
-                    entries.push(format!(
-                        "France places a hidden War Tile in {}",
-                        auw.theaters[i].name
-                    ));
+    // Detect any hidden War Tiles newly placed in a theater (from non-PlaceBonusWarTile effects)
+    if !matches!(action, Action::PlaceBonusWarTile { .. }) {
+        if let (Some(buw), Some(auw)) = (&before.upcoming_war, &after.upcoming_war) {
+            if buw.war_code == auw.war_code {
+                for i in 0..4 {
+                    if !auw.theaters[i].is_used {
+                        continue;
+                    }
+                    let br_delta = auw.theaters[i]
+                        .britain_tile_count
+                        .saturating_sub(buw.theaters[i].britain_tile_count);
+                    for _ in 0..br_delta {
+                        entries.push(format!(
+                            "Britain places a hidden War Tile in {}",
+                            auw.theaters[i].name
+                        ));
+                    }
+                    let fr_delta = auw.theaters[i]
+                        .france_tile_count
+                        .saturating_sub(buw.theaters[i].france_tile_count);
+                    for _ in 0..fr_delta {
+                        entries.push(format!(
+                            "France places a hidden War Tile in {}",
+                            auw.theaters[i].name
+                        ));
+                    }
                 }
             }
         }
@@ -3383,7 +3612,34 @@ pub fn record_ap_audit_action(
             } else {
                 "Rule 5.6.1 Base Cost = 2 MP".into()
             };
-            ("Place Hidden Bonus War Tile".into(), detail)
+            ("Draw Bonus War Tile".into(), detail)
+        }
+        Action::PlaceBonusWarTile {
+            theater_idx,
+            relocate_theater_idx,
+            ..
+        } => {
+            let tname = after
+                .upcoming_war
+                .as_ref()
+                .and_then(|u| u.theaters.get(*theater_idx))
+                .map_or("War Theater", |t| t.name.as_str());
+            if let Some(dest) = relocate_theater_idx {
+                let dname = after
+                    .upcoming_war
+                    .as_ref()
+                    .and_then(|u| u.theaters.get(*dest))
+                    .map_or("War Theater", |t| t.name.as_str());
+                (
+                    format!("Place Hidden War Tile -> {} (Bump -> {})", tname, dname),
+                    "0 AP (Rule 5.6.1)".into(),
+                )
+            } else {
+                (
+                    format!("Place Hidden War Tile -> {}", tname),
+                    "0 AP (Rule 5.6.1)".into(),
+                )
+            }
         }
         Action::ReduceDebt { ap_type } => (
             "Reduce Debt (-1)".into(),
