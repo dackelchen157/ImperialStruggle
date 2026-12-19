@@ -2623,3 +2623,203 @@ fn test_load_pre_update_save_draft_4ep_2dp_and_shift_political_and_market() {
         free_game(h2);
     }
 }
+
+#[test]
+fn test_ev04_south_sea_speculation_finance_discount_and_action_log() {
+    use crate::data::{Region, SpaceCategory};
+    use crate::rules::{
+        collect_public_action_logs, deploy_squadron_cost, squadron_construct_cost,
+    };
+
+    let data = load_repo_data();
+    let mut state = GameState::new(&data, 4040);
+    apply_action(&mut state, &data, &Action::SetupTurn).unwrap();
+
+    // Put Britain in ActionRoundPlayEvent with an Economic+Event tile and M-8 Bank of England (Finance)
+    let boe_idx = data
+        .ministry_cards
+        .iter()
+        .find(|m| m.id == "M-8")
+        .expect("M-8 Bank of England must exist")
+        .idx;
+    state.tracks_mut(Faction::Britain).active_ministries = [
+        Some(ActiveMinistrySlot {
+            ministry_idx: boe_idx,
+            is_revealed: false,
+        }),
+        None,
+    ];
+    let ev04_idx = data
+        .event_cards
+        .iter()
+        .find(|c| c.number == 4)
+        .expect("EV_04 South Sea Speculation must exist")
+        .idx;
+    state.card_zones[ev04_idx] = CardZone::InBritainHand;
+
+    let econ_event_tile = data
+        .investment_tiles
+        .iter()
+        .find(|t| t.major_event && t.economic_ap >= 2)
+        .expect("Expected an Economic + Event tile")
+        .idx;
+    state.phase = Phase::ActionRoundSelectTile;
+    state.active_player = Faction::Britain;
+    state.action_round = 2;
+    if !state.available_tiles.contains(&econ_event_tile) {
+        state.available_tiles.push(econ_event_tile);
+    }
+    apply_action(
+        &mut state,
+        &data,
+        &Action::DraftInvestmentTile {
+            tile_idx: econ_event_tile,
+        },
+    )
+    .unwrap();
+    assert_eq!(state.phase, Phase::ActionRoundPlayEvent);
+
+    // Pick a French-flagged Caribbean Market to unflag via EV_04
+    let carib_mkt = data
+        .map_space_indices
+        .iter()
+        .copied()
+        .find(|&idx| {
+            let sd = &data.spaces[idx];
+            sd.region == Region::Caribbean
+                && sd.category == SpaceCategory::Market
+                && state.spaces[idx].alignment == Alignment::France
+        })
+        .expect("Expected a French-flagged Caribbean Market at Turn 1 start");
+    let carib_mkt_name = data.spaces[carib_mkt].name.clone();
+
+    let before_ev = state.clone();
+    let play_ev04 = Action::PlayEventCard {
+        card_idx: ev04_idx,
+        pay_tp: false,
+        target_space_idx: Some(carib_mkt),
+    };
+    apply_action(&mut state, &data, &play_ev04).unwrap();
+    let logs = collect_public_action_logs(&before_ev, &state, &play_ev04, &data);
+
+    // 1. Verify Caribbean Market unflagged, M-8 revealed, discount == 2, and Action Log names the space!
+    assert_eq!(state.spaces[carib_mkt].alignment, Alignment::Neutral);
+    assert!(
+        state.tracks(Faction::Britain).active_ministries[0]
+            .unwrap()
+            .is_revealed,
+        "Bank of England (Finance) must flip revealed when triggering EV_04 bonus"
+    );
+    assert_eq!(state.ar_squadron_cost_discount, 2);
+    assert!(
+        logs.iter().any(|l| {
+            l.contains("Britain plays South Sea Speculation")
+                && l.contains(&format!("unflagged {}", carib_mkt_name))
+                && l.contains("-2 MP Squadron discount")
+        }),
+        "Action log must record EV_04 title, unflagged Market name '{}', and discount; got: {:?}",
+        carib_mkt_name,
+        logs
+    );
+
+    // 2. Verify DeploySquadron discount: enemy-occupied Naval space (base 2 MP -> 0 MP) & empty (1 MP -> 0 MP)
+    let naval_spaces: Vec<usize> = data
+        .map_space_indices
+        .iter()
+        .copied()
+        .filter(|&i| data.spaces[i].category == SpaceCategory::Naval)
+        .collect();
+    let enemy_naval = naval_spaces[0];
+    let empty_naval = naval_spaces[1];
+
+    let mut deploy_state = state.clone();
+    deploy_state.spaces[enemy_naval].squadron = Some(Faction::France);
+    deploy_state.spaces[empty_naval].squadron = None;
+    deploy_state.tracks_mut(Faction::Britain).navy_box_squadrons = 2;
+    deploy_state.mil_ap = 0; // 0 MP left — still legal thanks to EV_04 -2 MP discount!
+
+    assert_eq!(
+        deploy_squadron_cost(&deploy_state, Faction::Britain, enemy_naval),
+        0,
+        "Displacing enemy Squadron (2 MP) must drop to 0 MP with EV_04 discount"
+    );
+    assert_eq!(
+        deploy_squadron_cost(&deploy_state, Faction::Britain, empty_naval),
+        0,
+        "Deploying to empty Naval Space (1 MP) must drop to 0 MP with EV_04 discount"
+    );
+    let legal_deploy = get_legal_actions(&deploy_state, &data);
+    assert!(
+        legal_deploy.contains(&Action::DeploySquadron {
+            space_idx: enemy_naval
+        }),
+        "DeploySquadron onto enemy Naval space must be legal at 0 MP with EV_04 discount"
+    );
+    apply_action(
+        &mut deploy_state,
+        &data,
+        &Action::DeploySquadron {
+            space_idx: enemy_naval,
+        },
+    )
+    .unwrap();
+    assert_eq!(deploy_state.mil_ap, 0);
+    assert_eq!(deploy_state.spaces[enemy_naval].squadron, Some(Faction::Britain));
+    assert_eq!(
+        deploy_state.ar_squadron_cost_discount, 0,
+        "EV_04 discount must be consumed after the first Squadron action"
+    );
+    // Subsequent empty Naval deployment now costs full 1 MP again
+    assert_eq!(
+        deploy_squadron_cost(&deploy_state, Faction::Britain, empty_naval),
+        1
+    );
+
+    // 3. Verify ConstructSquadron discount: 2 MP (with M-10 Halley) -> 0 MP, and 4 MP base -> 2 MP
+    let mut construct_base = state.clone();
+    construct_base.mil_ap = 2;
+    assert_eq!(
+        squadron_construct_cost(&construct_base, Faction::Britain, &data),
+        2,
+        "Base 4 MP Squadron construction with EV_04 discount must cost 2 MP"
+    );
+    assert!(get_legal_actions(&construct_base, &data).contains(&Action::ConstructSquadron));
+    apply_action(&mut construct_base, &data, &Action::ConstructSquadron).unwrap();
+    assert_eq!(construct_base.mil_ap, 0);
+    assert_eq!(construct_base.ar_squadron_cost_discount, 0);
+    assert_eq!(
+        squadron_construct_cost(&construct_base, Faction::Britain, &data),
+        4,
+        "After consuming EV_04 discount, base Squadron construction returns to 4 MP"
+    );
+
+    let m10_idx = data
+        .ministry_cards
+        .iter()
+        .find(|m| m.id == "M-10")
+        .unwrap()
+        .idx;
+    let mut construct_halley = state.clone();
+    construct_halley.tracks_mut(Faction::Britain).active_ministries[1] = Some(ActiveMinistrySlot {
+        ministry_idx: m10_idx,
+        is_revealed: false,
+    });
+    construct_halley.mil_ap = 0;
+    assert_eq!(
+        squadron_construct_cost(&construct_halley, Faction::Britain, &data),
+        0,
+        "M-10 (2 MP) + EV_04 (-2 MP) must cost 0 MP"
+    );
+    assert!(get_legal_actions(&construct_halley, &data).contains(&Action::ConstructSquadron));
+    apply_action(&mut construct_halley, &data, &Action::ConstructSquadron).unwrap();
+    assert_eq!(construct_halley.mil_ap, 0);
+    assert_eq!(construct_halley.ar_squadron_cost_discount, 0);
+    assert_eq!(
+        squadron_construct_cost(&construct_halley, Faction::Britain, &data),
+        2
+    );
+
+    // 4. Unused EV_04 discount resets at EndActionRound
+    apply_action(&mut state, &data, &Action::EndActionRound).unwrap();
+    assert_eq!(state.ar_squadron_cost_discount, 0);
+}

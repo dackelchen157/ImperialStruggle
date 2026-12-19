@@ -83,6 +83,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     private string _takeDebtDipToolTip = "Take +1 Debt -> +1 Diplomacy AP (Rule 6.1)";
     private string _takeDebtEconToolTip = "Take +1 Debt -> +1 Economic AP (Rule 6.1)";
     private string _takeDebtMilToolTip = "Take +1 Debt -> +1 Military AP (Rule 6.1)";
+    private string _buildSquadronToolTip = "Construct a new Squadron into Navy Box (Base 4 MP; 2 MP with Halley/Anson/M-11; -2 MP with EV_04)";
 
     private bool _isPileModalOpen;
     private string _pileModalTitle = string.Empty;
@@ -1076,6 +1077,12 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         private set => SetProperty(ref _takeDebtMilToolTip, value);
     }
 
+    public string BuildSquadronToolTip
+    {
+        get => _buildSquadronToolTip;
+        private set => SetProperty(ref _buildSquadronToolTip, value);
+    }
+
     private bool HasLegalAction(string type)
         => _activePlayer == _selectedHumanFaction && _snapshot.LegalActions.Any(a => a.Type == type);
 
@@ -1939,6 +1946,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
         bool isHumanTurn = st.ActivePlayer == _selectedHumanFaction;
         UpdateEligibleDebtButtons(snap, isHumanTurn);
+        UpdateBuildSquadronToolTip(st);
         if (isHumanTurn)
         {
             foreach (var act in snap.LegalActions)
@@ -2979,9 +2987,29 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             LogWarTilePlacement(SelectedHumanFaction, revealDetails: true, beforeSnap, afterSnap);
             return;
         }
+        if (act.Type == "PlayEventCard")
+        {
+            string? eventLine = ExtractEngineEventLogLine(SelectedHumanFaction, beforeSnap, afterSnap);
+            AddLog(eventLine ?? $"{SelectedHumanFaction}: {DescribeAction(act)}");
+            LogWarTilePlacement(SelectedHumanFaction, revealDetails: true, beforeSnap, afterSnap);
+            return;
+        }
         AddLog($"{SelectedHumanFaction}: {DescribeAction(act)}");
         // Also log any Event-granted War Tile placement with full human tile details
         LogWarTilePlacement(SelectedHumanFaction, revealDetails: true, beforeSnap, afterSnap);
+    }
+
+    private static string? ExtractEngineEventLogLine(string faction, UiStateSnapshotDto beforeSnap, UiStateSnapshotDto afterSnap)
+    {
+        string prefix = $"{faction} plays ";
+        int start = Math.Min(beforeSnap.PublicLog.Count, afterSnap.PublicLog.Count);
+        for (int i = start; i < afterSnap.PublicLog.Count; i++)
+        {
+            string entry = afterSnap.PublicLog[i];
+            if (entry.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                return entry;
+        }
+        return null;
     }
 
     /// <summary>
@@ -3014,6 +3042,12 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             case "BuyBonusWarTile":
                 LogWarTilePlacement(aiFaction, revealDetails: false, beforeSnap, afterSnap);
                 return;
+            case "PlayEventCard":
+            {
+                string? eventLine = ExtractEngineEventLogLine(aiFaction, beforeSnap, afterSnap);
+                AddLog(eventLine ?? $"{aiFaction}: {DescribeAction(act)}");
+                break;
+            }
             default:
                 AddLog($"{aiFaction}: {DescribeAction(act)}");
                 break;
@@ -3355,6 +3389,32 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         TakeDebtDipToolTip = BuildToolTip("Diplomacy", "DP");
         TakeDebtEconToolTip = BuildToolTip("Economic", "EP");
         TakeDebtMilToolTip = BuildToolTip("Military", "MP");
+    }
+
+    private void UpdateBuildSquadronToolTip(GameStateDto st)
+    {
+        int discount = st.ArSquadronCostDiscount;
+        bool hasMinistryDiscount = false;
+        if (_catalog is not null && st.Factions.Count >= 2)
+        {
+            int fIdx = _selectedHumanFaction == "Britain" ? 0 : 1;
+            foreach (var slot in st.Factions[fIdx].ActiveMinistries)
+            {
+                if (slot is null || slot.MinistryIdx < 0 || slot.MinistryIdx >= _catalog.Cards.MinistryCards.Count)
+                    continue;
+                string mid = _catalog.Cards.MinistryCards[slot.MinistryIdx].Id;
+                if ((_selectedHumanFaction == "Britain" && (mid == "M-10" || mid == "M-15"))
+                    || (_selectedHumanFaction == "France" && mid == "M-11"))
+                {
+                    hasMinistryDiscount = true;
+                }
+            }
+        }
+        int baseCost = hasMinistryDiscount ? 2 : 4;
+        int effectiveCost = Math.Max(0, baseCost - discount);
+        BuildSquadronToolTip = discount > 0
+            ? $"Construct a new Squadron into Navy Box: {effectiveCost} MP (Base {baseCost} MP - {discount} MP EV_04 discount; also applies to deploying a Squadron)"
+            : $"Construct a new Squadron into Navy Box ({effectiveCost} MP)";
     }
 
     public void Dispose()

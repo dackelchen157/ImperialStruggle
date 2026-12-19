@@ -709,7 +709,7 @@
 
                             <UniformGrid Columns="3">
                                 <Button Content="Reduce Debt" ToolTip="Spend 2 AP to reduce Debt by 1" Style="{StaticResource QuickActionBtnStyle}" Command="{Binding ReduceDebtCommand}" FontSize="10.5" Padding="4,5" Margin="0,0,3,0" HorizontalAlignment="Stretch" />
-                                <Button Content="Build Squadron" ToolTip="Spend 2 MP to build a Squadron into Navy Box" Style="{StaticResource QuickActionBtnStyle}" Command="{Binding ConstructSquadronCommand}" FontSize="10.5" Padding="4,5" Margin="1.5,0" HorizontalAlignment="Stretch" />
+                                <Button Content="Build Squadron" ToolTip="{Binding BuildSquadronToolTip}" ToolTipService.ShowOnDisabled="True" Style="{StaticResource QuickActionBtnStyle}" Command="{Binding ConstructSquadronCommand}" FontSize="10.5" Padding="4,5" Margin="1.5,0" HorizontalAlignment="Stretch" />
                                 <Button Content="+1 War Tile" ToolTip="Spend 2 MP (Rule 5.6.1) to place a hidden Bonus War Tile" Style="{StaticResource QuickActionBtnStyle}" Command="{Binding BuyBonusWarTileCommand}" FontSize="10.5" Padding="4,5" Margin="3,0,0,0" HorizontalAlignment="Stretch" />
                             </UniformGrid>
                         </StackPanel>

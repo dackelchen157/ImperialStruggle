@@ -324,13 +324,15 @@ pub fn fort_action_cost(
     }
 }
 
-/// Returns the Military AP cost to deploy a Squadron to `space_idx` (1 MP empty, 2 MP to displace opponent).
+/// Returns the Military AP cost to deploy a Squadron to `space_idx`
+/// (base: 1 MP empty, 2 MP to displace opponent; reduced by EV_04 AR discount down to 0 MP).
 #[inline]
 pub fn deploy_squadron_cost(state: &GameState, faction: Faction, space_idx: usize) -> u8 {
-    match state.spaces[space_idx].squadron {
+    let base: u8 = match state.spaces[space_idx].squadron {
         Some(owner) if owner != faction => 2,
         _ => 1,
-    }
+    };
+    base.saturating_sub(state.ar_squadron_cost_discount)
 }
 
 /// Returns the matching AP type for clearing a Conflict Marker on `space_idx`.
@@ -465,10 +467,11 @@ pub fn is_space_unlocked(state: &GameState, space_idx: usize, data: &GameData) -
     }
 }
 
-/// Computes the Military AP cost for `faction` to construct a new Squadron
-/// (including Ministry discounts and EV_04 South Sea Speculation AR discount, which can reach 0 MP).
-pub fn squadron_construct_cost(state: &GameState, faction: Faction, data: &GameData) -> u8 {
-    let base: u8 = match faction {
+/// Computes the base Military AP cost for `faction` to construct a new Squadron
+/// (4 MP base; 2 MP with M-10 Edmond Halley / M-15 Admiral Anson / M-11 with NA Squadron),
+/// prior to any EV_04 South Sea Speculation AR discount.
+pub fn squadron_construct_base_cost(state: &GameState, faction: Faction, data: &GameData) -> u8 {
+    match faction {
         Faction::Britain => {
             if state.has_active_ministry(Faction::Britain, "M-10", data)
                 || state.has_active_ministry(Faction::Britain, "M-15", data)
@@ -487,8 +490,13 @@ pub fn squadron_construct_cost(state: &GameState, faction: Faction, data: &GameD
                 4
             }
         }
-    };
-    base.saturating_sub(state.ar_squadron_cost_discount)
+    }
+}
+
+/// Computes the Military AP cost for `faction` to construct a new Squadron
+/// (including Ministry discounts and EV_04 South Sea Speculation AR discount, which can reach 0 MP).
+pub fn squadron_construct_cost(state: &GameState, faction: Faction, data: &GameData) -> u8 {
+    squadron_construct_base_cost(state, faction, data).saturating_sub(state.ar_squadron_cost_discount)
 }
 
 /// Returns all legal actions available in the current `GameState`.
@@ -1192,6 +1200,9 @@ pub fn apply_action(
             }
             let cost = deploy_squadron_cost(state, p, *space_idx);
             spend_ap(state, ApType::Military, cost)?;
+            if state.ar_squadron_cost_discount > 0 {
+                state.ar_squadron_cost_discount = 0;
+            }
             state.tracks_mut(p).navy_box_squadrons -= 1;
 
             // If enemy Squadron was there, return it to enemy's Navy Box
@@ -1207,12 +1218,16 @@ pub fn apply_action(
                 return Err("ConstructSquadron only valid in ActionRoundSpendAp.".into());
             }
             let p = state.active_player;
-            let cost = squadron_construct_cost(state, p, data);
+            let base_cost = squadron_construct_base_cost(state, p, data);
+            let cost = base_cost.saturating_sub(state.ar_squadron_cost_discount);
             if state.tracks(p).unbuilt_squadrons == 0 {
                 return Err("No unbuilt Squadrons remaining.".into());
             }
             spend_ap(state, ApType::Military, cost)?;
-            if cost < 4 {
+            if state.ar_squadron_cost_discount > 0 {
+                state.ar_squadron_cost_discount = 0;
+            }
+            if base_cost < 4 {
                 match p {
                     Faction::Britain => {
                         if !state.reveal_ministry(Faction::Britain, "M-10", data) {
@@ -2852,26 +2867,102 @@ pub fn collect_public_action_logs(
         Action::PlayEventCard { card_idx, pay_tp, .. } => {
             if let Some(c) = data.event_cards.get(*card_idx) {
                 let tp_note = if *pay_tp { " (paid 1 TP)" } else { "" };
-                let mut board_notes = Vec::new();
+                let mut event_notes = Vec::new();
                 for &idx in &data.map_space_indices {
-                    if after.spaces[idx].alignment != before.spaces[idx].alignment {
-                        board_notes.push(format!(
-                            "{} -> {:?}",
-                            data.spaces[idx].name, after.spaces[idx].alignment
-                        ));
-                    } else if after.spaces[idx].conflict_markers > before.spaces[idx].conflict_markers {
-                        board_notes.push(format!("Conflict on {}", data.spaces[idx].name));
+                    let bs = &before.spaces[idx];
+                    let as_ = &after.spaces[idx];
+                    let sname = &data.spaces[idx].name;
+
+                    if as_.alignment != bs.alignment {
+                        if bs.alignment != Alignment::Neutral && as_.alignment == Alignment::Neutral {
+                            event_notes.push(format!("unflagged {}", sname));
+                        } else if bs.alignment == Alignment::Neutral && as_.alignment != Alignment::Neutral {
+                            event_notes.push(format!("flagged {} ({:?})", sname, as_.alignment));
+                        } else {
+                            event_notes.push(format!(
+                                "shifted {} ({:?} -> {:?})",
+                                sname, bs.alignment, as_.alignment
+                            ));
+                        }
+                    }
+                    if as_.conflict_markers > bs.conflict_markers {
+                        event_notes.push(format!("placed Conflict on {}", sname));
+                    } else if as_.conflict_markers < bs.conflict_markers {
+                        event_notes.push(format!("removed Conflict on {}", sname));
+                    }
+                    if !bs.fort_damaged && as_.fort_damaged {
+                        event_notes.push(format!("damaged Fort at {}", sname));
+                    } else if bs.fort_damaged && !as_.fort_damaged {
+                        event_notes.push(format!("repaired Fort at {}", sname));
+                    }
+                    if bs.squadron != as_.squadron {
+                        match (bs.squadron, as_.squadron) {
+                            (Some(prev), None) => {
+                                event_notes.push(format!("displaced {:?} Squadron at {}", prev, sname));
+                            }
+                            (Some(prev), Some(next)) => {
+                                event_notes.push(format!(
+                                    "displaced {:?} Squadron and deployed {:?} Squadron at {}",
+                                    prev, next, sname
+                                ));
+                            }
+                            (None, Some(next)) => {
+                                event_notes.push(format!("deployed {:?} Squadron to {}", next, sname));
+                            }
+                            (None, None) => {}
+                        }
                     }
                 }
-                if board_notes.is_empty() {
-                    entries.push(format!("{} plays Event [{}]{}", actor_name, c.title, tp_note));
+
+                if after.tracks(actor).unbuilt_squadrons < before.tracks(actor).unbuilt_squadrons {
+                    let built = before.tracks(actor).unbuilt_squadrons - after.tracks(actor).unbuilt_squadrons;
+                    event_notes.push(if built == 1 {
+                        "constructed 1 new Squadron".into()
+                    } else {
+                        format!("constructed {} new Squadrons", built)
+                    });
+                }
+                if after.ar_squadron_cost_discount > before.ar_squadron_cost_discount {
+                    let disc = after.ar_squadron_cost_discount - before.ar_squadron_cost_discount;
+                    event_notes.push(format!("-{} MP Squadron discount this AR", disc));
+                }
+                if after.dip_ap > before.dip_ap {
+                    event_notes.push(format!("+{} DP", after.dip_ap - before.dip_ap));
+                }
+                if after.mil_ap > before.mil_ap {
+                    event_notes.push(format!("+{} MP", after.mil_ap - before.mil_ap));
+                }
+                if after.econ_ap > before.econ_ap {
+                    event_notes.push(format!("+{} EP", after.econ_ap - before.econ_ap));
+                }
+                if after.vp != before.vp {
+                    event_notes.push(format!("VP {} -> {}", before.vp, after.vp));
+                }
+                for f in [Faction::Britain, Faction::France] {
+                    let fnm = if f == Faction::Britain { "Britain" } else { "France" };
+                    let bd = before.tracks(f).debt;
+                    let ad = after.tracks(f).debt;
+                    if ad != bd {
+                        event_notes.push(format!("{} Debt {} -> {}", fnm, bd, ad));
+                    }
+                    let btp = before.tracks(f).treaty_points;
+                    let atp = after.tracks(f).treaty_points;
+                    // Skip the 1 TP play cost already noted in `tp_note`
+                    let expected_btp = if f == actor && *pay_tp { btp.saturating_sub(1) } else { btp };
+                    if atp != expected_btp {
+                        event_notes.push(format!("{} TP {} -> {}", fnm, expected_btp, atp));
+                    }
+                }
+
+                if event_notes.is_empty() {
+                    entries.push(format!("{} plays {}{}", actor_name, c.title, tp_note));
                 } else {
                     entries.push(format!(
-                        "{} plays Event [{}]{} ({})",
+                        "{} plays {}{}: {}",
                         actor_name,
                         c.title,
                         tp_note,
-                        board_notes.join(", ")
+                        event_notes.join("; ")
                     ));
                 }
             }
@@ -3238,7 +3329,15 @@ pub fn record_ap_audit_action(
                 .get(*space_idx)
                 .and_then(|s| s.squadron)
                 .map_or(false, |sq| sq != actor);
-            let detail = if displaced {
+            let base = if displaced { 2 } else { 1 };
+            let cost = deploy_squadron_cost(before, actor, *space_idx);
+            let detail = if before.ar_squadron_cost_discount > 0 {
+                let kind = if displaced { "Displace Enemy" } else { "Empty Naval" };
+                format!(
+                    "{} ({} MP) - {} MP EV_04 Discount = {} MP",
+                    kind, base, before.ar_squadron_cost_discount, cost
+                )
+            } else if displaced {
                 "Displace Enemy Squadron = 2 MP".into()
             } else {
                 "Empty Naval Space = 1 MP".into()
@@ -3246,11 +3345,19 @@ pub fn record_ap_audit_action(
             (format!("Deploy Squadron -> {}", sname), detail)
         }
         Action::ConstructSquadron => {
+            let base_cost = squadron_construct_base_cost(before, actor, data);
             let cost = squadron_construct_cost(before, actor, data);
-            let detail = if cost < 4 {
-                format!("Base 4 MP • Ministry Discount = {} MP", cost)
-            } else {
-                "Base 4 MP = 4 MP".into()
+            let detail = match (base_cost < 4, before.ar_squadron_cost_discount > 0) {
+                (true, true) => format!(
+                    "Ministry 2 MP - {} MP EV_04 Discount = {} MP",
+                    before.ar_squadron_cost_discount, cost
+                ),
+                (false, true) => format!(
+                    "Base 4 MP - {} MP EV_04 Discount = {} MP",
+                    before.ar_squadron_cost_discount, cost
+                ),
+                (true, false) => format!("Base 4 MP • Ministry Discount = {} MP", cost),
+                (false, false) => "Base 4 MP = 4 MP".into(),
             };
             ("Construct Squadron".into(), detail)
         }

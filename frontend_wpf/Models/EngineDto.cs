@@ -202,6 +202,9 @@ public sealed class GameStateDto
     [JsonPropertyName("ar_event_ap_types")]
     public List<string> ArEventApTypes { get; set; } = new();
 
+    [JsonPropertyName("ar_squadron_cost_discount")]
+    public int ArSquadronCostDiscount { get; set; }
+
     [JsonPropertyName("card_zones")]
     public List<string> CardZones { get; set; } = new();
 
