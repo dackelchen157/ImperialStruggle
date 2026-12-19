@@ -517,6 +517,9 @@ public sealed class SpaceMetaDto
     [JsonPropertyName("commodity")]
     public string? Commodity { get; set; }
 
+    [JsonPropertyName("era_restriction")]
+    public string? EraRestriction { get; set; }
+
     [JsonPropertyName("center")]
     public PointDto Center { get; set; } = new();
 

@@ -322,7 +322,9 @@ public partial class App : Application
                 var activeTileVm = vm.TurnTilesTopRow.Concat(vm.TurnTilesBottomRow).FirstOrDefault(t => t.IsActiveTile);
                 if (activeTileVm is null || activeTileVm.TileIndex != tile.TileIndex || activeTileVm.DraftedBy != "Britain" || activeTileVm.DraftOrder != 1)
                     throw new Exception($"Expected drafted tile to be Active (Britain #1), got status={activeTileVm?.TileStatus} by={activeTileVm?.DraftedBy} #{activeTileVm?.DraftOrder}");
-                Console.WriteLine($"[SmokeTest] Human drafted {tile.Name} (Active Britain #1) -> AP: DIP={vm.DipAp} ECO={vm.EconAp} MIL={vm.MilAp}");
+                Console.WriteLine($"[SmokeTest] Human drafted {tile.Name} (Active Britain #1) -> Phase={vm.Phase}, AP: DIP={vm.DipAp} ECO={vm.EconAp} MIL={vm.MilAp}");
+                if (!tile.Name.Contains("Event", StringComparison.OrdinalIgnoreCase) && vm.Phase != "ActionRoundSpendAp")
+                    throw new Exception($"Drafting non-Event tile '{tile.Name}' should enter ActionRoundSpendAp immediately, got Phase={vm.Phase}");
             }
 
             if (vm.Phase == "ActionRoundPlayEvent" && vm.ActivePlayer == "Britain")
@@ -339,12 +341,29 @@ public partial class App : Application
                 if (!vm.HasEligibleDebtOptions || !vm.IsDebtMilEligible || !vm.IsDebtDipEligible || !vm.CanTakeDebtMil || !vm.CanTakeDebtDip)
                     throw new Exception($"Expected Rule 6.1 eligible Debt AP buttons for drafted Military/Diplomacy tile, got Dip={vm.IsDebtDipEligible}/{vm.CanTakeDebtDip}, Econ={vm.IsDebtEconEligible}/{vm.CanTakeDebtEcon}, Mil={vm.IsDebtMilEligible}/{vm.CanTakeDebtMil}");
                 Console.WriteLine($"[SmokeTest] Verified Rule 6.1 Debt AP buttons (DP={vm.IsDebtDipEligible}, EP={vm.IsDebtEconEligible}, MP={vm.IsDebtMilEligible})!");
-                var legalSpace = vm.BoardSpaces.FirstOrDefault(s => s.IsLegalTarget && s.SpaceIndex.HasValue);
-                if (legalSpace is not null)
-                {
-                    legalSpace.ClickCommand?.Execute(null);
-                    await Task.Delay(50);
-                }
+
+                // Verify clicking a valid empty Political space flags it for Britain and deducts Diplomacy AP
+                var legalPolitical = vm.BoardSpaces.FirstOrDefault(s =>
+                    s.IsLegalTarget && s.SpaceIndex.HasValue && s.Category == "Political" && s.IsNeutral)
+                    ?? vm.BoardSpaces.FirstOrDefault(s => s.IsLegalTarget && s.SpaceIndex.HasValue);
+                if (legalPolitical is null)
+                    throw new Exception("Expected at least one legal board space target in ActionRoundSpendAp.");
+
+                int apBefore = vm.DipAp + vm.EconAp + vm.MilAp;
+                legalPolitical.ClickCommand?.Execute(null);
+                await Task.Delay(80);
+                int apAfter = vm.DipAp + vm.EconAp + vm.MilAp;
+                if (apAfter >= apBefore || (legalPolitical.Category == "Political" && !legalPolitical.IsBritain))
+                    throw new Exception($"Clicking legal space '{legalPolitical.Name}' did not flag/deduct AP (AP {apBefore} -> {apAfter}, Alignment={legalPolitical.Alignment}).");
+                Console.WriteLine($"[SmokeTest] Verified board space click: '{legalPolitical.Name}' flagged ({legalPolitical.Alignment}), total AP {apBefore} -> {apAfter}!");
+
+                // Verify clicking an invalid/already-owned space provides a clear reason in StatusBanner (never silent)
+                legalPolitical.ClickCommand?.Execute(null);
+                await Task.Delay(30);
+                if (!vm.StatusBanner.Contains(legalPolitical.Name, StringComparison.OrdinalIgnoreCase))
+                    throw new Exception($"Expected invalid space click feedback in StatusBanner mentioning '{legalPolitical.Name}', got: '{vm.StatusBanner}'");
+                Console.WriteLine($"[SmokeTest] Verified invalid click feedback: '{vm.StatusBanner}'");
+
                 await vm.ExecuteHumanActionAsync(new ActionDto { Type = "EndActionRound" });
             }
 

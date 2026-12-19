@@ -1425,7 +1425,12 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         AddLog($"Loaded saved game: {Path.GetFileName(filePath)} (T{Turn} AR{ActionRound}, {Phase})");
         RaiseCommandStates();
 
-        if (_snapshot.State.Phase != "GameOver" && _snapshot.State.ActivePlayer != _selectedHumanFaction)
+        if (_snapshot.State.Phase != "GameOver"
+            && (_snapshot.State.ActivePlayer != _selectedHumanFaction
+                || _snapshot.State.Phase is "TurnSetup" or "Scoring" or "WarResolution"
+                || (_snapshot.State.Phase == "ActionRoundPlayEvent"
+                    && !_snapshot.LegalActions.Any(a => a.Type == "PlayEventCard")
+                    && _snapshot.LegalActions.Any(a => a.Type == "SkipEvent"))))
         {
             await AdvanceEngineAndAiTurnsAsync();
         }
@@ -1579,24 +1584,133 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
     private async Task OnSpaceClickedAsync(int? spaceIdx, int? advantageIdx)
     {
-        if (_isAiThinking || _activePlayer != _selectedHumanFaction)
+        if (_isAiThinking)
             return;
 
-        if (advantageIdx.HasValue && _legalAdvantageActions.TryGetValue(advantageIdx.Value, out var advAction))
+        if (_activePlayer != _selectedHumanFaction)
         {
-            await ExecuteHumanActionAsync(advAction);
+            StatusBanner = $"Waiting for {_activePlayer} to complete their turn.";
             return;
         }
 
-        if (spaceIdx.HasValue && _legalSpaceActions.TryGetValue(spaceIdx.Value, out var list) && list.Count > 0)
+        if (advantageIdx.HasValue)
         {
-            // Prioritize ShiftSpace / BuildOrRepairFort / DeploySquadron / RemoveConflict
-            var preferred = list.FirstOrDefault(a => a.Type == "ShiftSpace")
-                ?? list.FirstOrDefault(a => a.Type == "BuildOrRepairFort")
-                ?? list.FirstOrDefault(a => a.Type == "DeploySquadron")
-                ?? list[0];
-            await ExecuteHumanActionAsync(preferred);
+            if (_legalAdvantageActions.TryGetValue(advantageIdx.Value, out var advAction))
+            {
+                await ExecuteHumanActionAsync(advAction);
+                return;
+            }
+            StatusBanner = ExplainInvalidAdvantageClick(advantageIdx.Value);
+            return;
         }
+
+        if (spaceIdx.HasValue)
+        {
+            if (_legalSpaceActions.TryGetValue(spaceIdx.Value, out var list) && list.Count > 0)
+            {
+                // Prioritize ShiftSpace / BuildOrRepairFort / DeploySquadron / RemoveConflict
+                var preferred = list.FirstOrDefault(a => a.Type == "ShiftSpace")
+                    ?? list.FirstOrDefault(a => a.Type == "BuildOrRepairFort")
+                    ?? list.FirstOrDefault(a => a.Type == "DeploySquadron")
+                    ?? list[0];
+                await ExecuteHumanActionAsync(preferred);
+                return;
+            }
+
+            string? reason = ExplainInvalidSpaceClick(spaceIdx.Value);
+            if (!string.IsNullOrWhiteSpace(reason))
+                StatusBanner = reason;
+        }
+    }
+
+    private string ExplainInvalidAdvantageClick(int advIdx)
+    {
+        string name = BoardSpaces.FirstOrDefault(s => s.AdvantageIndex == advIdx)?.Name
+            ?? $"Advantage #{advIdx}";
+
+        if (_phase != "ActionRoundSpendAp")
+            return $"{name}: Advantages can only be activated during Spend AP (current phase: {_phase}).";
+
+        if (advIdx >= 0 && advIdx < _snapshot.State.Advantages.Count)
+        {
+            var ast = _snapshot.State.Advantages[advIdx];
+            if (ast.Owner != _selectedHumanFaction)
+                return $"{name}: Not controlled by {_selectedHumanFaction}.";
+            if (ast.AcquiredThisTurn)
+                return $"{name}: Cannot be used during the turn it was acquired.";
+            if (ast.IsExhausted)
+                return $"{name}: Already exhausted until the Reset Phase.";
+        }
+        return $"{name}: Only one Advantage Tile may be activated per Action Round.";
+    }
+
+    private string? ExplainInvalidSpaceClick(int spaceIdx)
+    {
+        if (_catalog is null || spaceIdx < 0 || spaceIdx >= _catalog.Spaces.Spaces.Count)
+            return null;
+
+        var meta = _catalog.Spaces.Spaces[spaceIdx];
+        if (meta.Category == "Track")
+            return null;
+
+        if (_phase == "MinistrySelection")
+            return $"{meta.Name}: Complete Ministry Selection in the popup first.";
+        if (_phase == "ActionRoundSelectTile")
+            return $"{meta.Name}: Draft an Investment Tile from the left sidebar first.";
+        if (_phase == "ActionRoundPlayEvent")
+            return $"{meta.Name}: Play an Event Card from your hand or click 'Skip Event' before spending AP.";
+        if (_phase != "ActionRoundSpendAp")
+            return $"{meta.Name}: Cannot act on board spaces during {_phase}.";
+
+        if (!string.IsNullOrWhiteSpace(meta.EraRestriction))
+        {
+            bool locked = (meta.EraRestriction.Equals("Empire", StringComparison.OrdinalIgnoreCase) && _era == "Succession")
+                || (meta.EraRestriction.Equals("Revolution", StringComparison.OrdinalIgnoreCase) && _era != "Revolution");
+            if (locked)
+                return $"{meta.Name}: Locked until {meta.EraRestriction} Era.";
+        }
+
+        if (spaceIdx >= _snapshot.State.Spaces.Count)
+            return $"{meta.Name}: No legal action available.";
+
+        var ss = _snapshot.State.Spaces[spaceIdx];
+        bool isOwned = string.Equals(ss.Alignment, _selectedHumanFaction, StringComparison.OrdinalIgnoreCase);
+
+        if (ss.ConflictMarkers > 0)
+        {
+            string reqAp = meta.Category switch
+            {
+                "Political" => "Diplomacy (DP)",
+                "Market" => "Economic (EP)",
+                _ => "Military (MP)"
+            };
+            return $"{meta.Name}: Conflicted — need matching {reqAp} to clear Conflict Marker or shift.";
+        }
+
+        return meta.Category switch
+        {
+            "Political" => isOwned
+                ? $"{meta.Name}: Already controlled by {_selectedHumanFaction}."
+                : $"{meta.Name}: Needs {meta.ControlCost} Diplomacy AP to flag (have {DipAp} DP).",
+            "Market" => isOwned
+                ? $"{meta.Name}: Already controlled by {_selectedHumanFaction}."
+                : EconAp <= 0
+                    ? $"{meta.Name}: Needs Economic AP to flag Market (have 0 EP)."
+                    : $"{meta.Name}: Requires an adjacent un-conflicted {_selectedHumanFaction} Territory, undamaged Fort, Squadron, or Start-of-AR Market (and enough EP; have {EconAp} EP).",
+            "Fort" when meta.SubCategory == "Territory" =>
+                $"{meta.Name}: Territories are conquered via War Conquest Points or Events (not Peace AP).",
+            "Fort" => isOwned && !ss.FortDamaged
+                ? $"{meta.Name}: Fort is already built and undamaged."
+                : MilAp <= 0
+                    ? $"{meta.Name}: Needs Military AP to build/repair Fort (have 0 MP)."
+                    : $"{meta.Name}: Requires an adjacent un-conflicted {_selectedHumanFaction} Market, Squadron, or Territory and enough MP (have {MilAp} MP).",
+            "Naval" => string.Equals(ss.Squadron, _selectedHumanFaction, StringComparison.OrdinalIgnoreCase)
+                ? $"{meta.Name}: Your Squadron is already deployed here."
+                : (_selectedHumanFaction == "Britain" ? _brNavyBox : _frNavyBox) <= 0
+                    ? $"{meta.Name}: No Squadrons in Navy Box (click Build Squadron first)."
+                    : $"{meta.Name}: Needs more Military AP to deploy Squadron (have {MilAp} MP).",
+            _ => $"{meta.Name}: No legal action available right now."
+        };
     }
 
     private async Task ReduceDebtAsync()
@@ -1644,6 +1758,17 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                 ApplySnapshot(nextJson);
                 LogEngineTransition(stepType, beforeSnap, _snapshot);
                 LogNewlyRevealedMinistries(beforeSnap, _snapshot);
+                continue;
+            }
+
+            if (phase == "ActionRoundPlayEvent"
+                && _snapshot.State.ActivePlayer == _selectedHumanFaction
+                && !_snapshot.LegalActions.Any(a => a.Type == "PlayEventCard")
+                && _snapshot.LegalActions.Any(a => a.Type == "SkipEvent"))
+            {
+                // Auto-advance past ActionRoundPlayEvent if no Event Card can legally be played (e.g. legacy save or non-Event tile)
+                string nextJson = _bridge.ApplyActionJson(JsonSerializer.Serialize(new ActionDto { Type = "SkipEvent" }, JsonOpts));
+                ApplySnapshot(nextJson);
                 continue;
             }
 
@@ -3188,7 +3313,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     {
         var st = snap.State;
         bool showDebtChoices = isHumanTurn
-            && (st.Phase == "ActionRoundSpendAp" || st.Phase == "ActionRoundPlayEvent")
+            && st.Phase == "ActionRoundSpendAp"
             && snap.EligibleDebtApTypes.Count > 0;
 
         if (!showDebtChoices)

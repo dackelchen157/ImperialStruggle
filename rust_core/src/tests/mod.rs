@@ -593,7 +593,9 @@ fn test_turn_tiles_fixed_order_and_per_faction_draft_sequence() {
     assert_eq!(state.turn_tiles[0].status, TurnTileStatus::Active);
     assert_eq!(state.turn_tiles[0].drafted_by, Some(Faction::France));
     assert_eq!(state.turn_tiles[0].draft_order, Some(1));
-    apply_action(&mut state, &data, &Action::SkipEvent).unwrap();
+    if state.phase == Phase::ActionRoundPlayEvent {
+        apply_action(&mut state, &data, &Action::SkipEvent).unwrap();
+    }
     apply_action(&mut state, &data, &Action::EndActionRound).unwrap();
     assert_eq!(state.turn_tiles[0].status, TurnTileStatus::UsedByFrance);
     assert_eq!(state.turn_tiles[0].draft_order, Some(1));
@@ -604,7 +606,9 @@ fn test_turn_tiles_fixed_order_and_per_faction_draft_sequence() {
     assert_eq!(state.turn_tiles[3].status, TurnTileStatus::Active);
     assert_eq!(state.turn_tiles[3].drafted_by, Some(Faction::Britain));
     assert_eq!(state.turn_tiles[3].draft_order, Some(1));
-    apply_action(&mut state, &data, &Action::SkipEvent).unwrap();
+    if state.phase == Phase::ActionRoundPlayEvent {
+        apply_action(&mut state, &data, &Action::SkipEvent).unwrap();
+    }
     apply_action(&mut state, &data, &Action::EndActionRound).unwrap();
     assert_eq!(state.turn_tiles[3].status, TurnTileStatus::UsedByBritain);
     assert_eq!(state.turn_tiles[3].draft_order, Some(1));
@@ -615,7 +619,9 @@ fn test_turn_tiles_fixed_order_and_per_faction_draft_sequence() {
     assert_eq!(state.turn_tiles[6].status, TurnTileStatus::Active);
     assert_eq!(state.turn_tiles[6].drafted_by, Some(Faction::France));
     assert_eq!(state.turn_tiles[6].draft_order, Some(2));
-    apply_action(&mut state, &data, &Action::SkipEvent).unwrap();
+    if state.phase == Phase::ActionRoundPlayEvent {
+        apply_action(&mut state, &data, &Action::SkipEvent).unwrap();
+    }
     apply_action(&mut state, &data, &Action::EndActionRound).unwrap();
     assert_eq!(state.turn_tiles[6].status, TurnTileStatus::UsedByFrance);
     assert_eq!(state.turn_tiles[6].draft_order, Some(2));
@@ -850,7 +856,9 @@ fn test_ai_hard_preset_coherence_and_throughput() {
     // Draft first tile and skip event so we are in ActionRoundSpendAp with 4+2 AP
     let tile_act = get_legal_actions(&state, &data)[0].clone();
     apply_action(&mut state, &data, &tile_act).unwrap();
-    apply_action(&mut state, &data, &Action::SkipEvent).unwrap();
+    if state.phase == Phase::ActionRoundPlayEvent {
+        apply_action(&mut state, &data, &Action::SkipEvent).unwrap();
+    }
 
     // Run Hard-preset search (capped to 400ms in debug, full 2000ms in release!)
     let budget = if cfg!(debug_assertions) {
@@ -1492,7 +1500,9 @@ fn test_public_action_log_zero_leakage() {
     // 3. France places a hidden Bonus War Tile during AR 1
     let tile_act = get_legal_actions(&state, &data)[0].clone();
     step(&mut state, &mut public_log, &tile_act);
-    step(&mut state, &mut public_log, &Action::SkipEvent);
+    if state.phase == Phase::ActionRoundPlayEvent {
+        step(&mut state, &mut public_log, &Action::SkipEvent);
+    }
     state.mil_ap = state.mil_ap.max(2);
     step(&mut state, &mut public_log, &Action::BuyBonusWarTile);
 
@@ -2208,7 +2218,9 @@ fn test_c_abi_save_and_load_roundtrip_exact_state_and_snapshot() {
         // Draft a tile & enter ActionRoundSpendAp
         let draft = get_legal_actions(&(*h1).state, &(*h1).data)[0].clone();
         apply_c(h1, &draft);
-        apply_c(h1, &Action::SkipEvent);
+        if (*h1).state.phase == Phase::ActionRoundPlayEvent {
+            apply_c(h1, &Action::SkipEvent);
+        }
         // Perform 1 board-changing action mid-turn (e.g. ActivateAdvantage or ShiftSpace)
         let mid_acts = get_legal_actions(&(*h1).state, &(*h1).data);
         if let Some(board_act) = mid_acts
@@ -2305,7 +2317,9 @@ fn test_rule_6_1_debt_ap_choice_major_minor_and_event_ap() {
         eligible_debt_ap_types(&state, &data),
         vec![ApType::Diplomacy, ApType::Military]
     );
-    apply_action(&mut state, &data, &Action::SkipEvent).unwrap();
+    if state.phase == Phase::ActionRoundPlayEvent {
+        apply_action(&mut state, &data, &Action::SkipEvent).unwrap();
+    }
     assert_eq!(state.phase, Phase::ActionRoundSpendAp);
 
     let legal = get_legal_actions(&state, &data);
@@ -2463,4 +2477,149 @@ fn test_rule_6_1_debt_ap_choice_major_minor_and_event_ap() {
         )
         .is_err()
     );
+}
+
+#[test]
+fn test_load_pre_update_save_draft_4ep_2dp_and_shift_political_and_market() {
+    use crate::data::{ApType, SpaceCategory};
+    use crate::{
+        apply_action_json, export_save_json, free_game, free_string, import_save_json, init_game,
+    };
+    use std::ffi::{CStr, CString};
+
+    let data_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../data");
+    let c_dir = CString::new(data_dir.to_str().unwrap()).unwrap();
+
+    unsafe {
+        let h1 = init_game(c_dir.as_ptr(), 7777);
+        assert!(!h1.is_null());
+
+        let apply_c = |h: *mut crate::EngineHandle, act: &Action| {
+            let s = CString::new(serde_json::to_string(act).unwrap()).unwrap();
+            let ptr = apply_action_json(h, s.as_ptr());
+            assert!(!ptr.is_null(), "apply_action_json failed for {:?}", act);
+            free_string(ptr);
+        };
+
+        // Reach Turn 1 AR 2 (Britain's turn in ActionRoundSelectTile)
+        apply_c(h1, &Action::SetupTurn);
+        for _ in 0..4 {
+            let act = get_legal_actions(&(*h1).state, &(*h1).data)[0].clone();
+            apply_c(h1, &act);
+        }
+        // Complete France AR 1
+        let fr_tile = get_legal_actions(&(*h1).state, &(*h1).data)[0].clone();
+        apply_c(h1, &fr_tile);
+        if (*h1).state.phase == Phase::ActionRoundPlayEvent {
+            apply_c(h1, &Action::SkipEvent);
+        }
+        apply_c(h1, &Action::EndActionRound);
+
+        assert_eq!((*h1).state.action_round, 2);
+        assert_eq!((*h1).state.active_player, Faction::Britain);
+        assert_eq!((*h1).state.phase, Phase::ActionRoundSelectTile);
+
+        // Ensure an Economic 4 / Diplomacy 2 (non-Event) tile is in the pool
+        let econ4_dip2_idx = (*h1)
+            .data
+            .investment_tiles
+            .iter()
+            .find(|t| t.economic_ap == 4 && t.diplomacy_ap == 2 && !t.major_event)
+            .expect("Economic 4 / Diplomacy 2 tile must exist")
+            .idx;
+        if !(*h1).state.available_tiles.contains(&econ4_dip2_idx) {
+            (*h1).state.available_tiles.push(econ4_dip2_idx);
+        }
+
+        // Export save JSON and strip `ar_event_ap_types` to simulate a pre-Rule-6.1 save file!
+        let save_ptr = export_save_json(h1);
+        assert!(!save_ptr.is_null());
+        let raw_save = CStr::from_ptr(save_ptr).to_str().unwrap().to_string();
+        free_string(save_ptr);
+
+        let mut val: serde_json::Value = serde_json::from_str(&raw_save).unwrap();
+        val["state"]
+            .as_object_mut()
+            .unwrap()
+            .remove("ar_event_ap_types");
+        let legacy_save_json = serde_json::to_string(&val).unwrap();
+
+        // Load legacy save into a fresh handle
+        let h2 = init_game(c_dir.as_ptr(), 12345);
+        assert!(!h2.is_null());
+        let c_legacy = CString::new(legacy_save_json).unwrap();
+        assert_eq!(
+            import_save_json(h2, c_legacy.as_ptr()),
+            0,
+            "Pre-update save JSON without ar_event_ap_types must load cleanly"
+        );
+
+        // Draft 4 EP / 2 DP (non-Event tile) -> must enter ActionRoundSpendAp immediately!
+        apply_c(
+            h2,
+            &Action::DraftInvestmentTile {
+                tile_idx: econ4_dip2_idx,
+            },
+        );
+        assert_eq!(
+            (*h2).state.phase,
+            Phase::ActionRoundSpendAp,
+            "Drafting a non-Event tile (4 EP / 2 DP) must immediately enter ActionRoundSpendAp"
+        );
+        assert_eq!((*h2).state.econ_ap, 4);
+        assert_eq!((*h2).state.dip_ap, 2);
+
+        // Verify Denmark-Norway (Space_031) and at least one empty connected Market are legal ShiftSpace targets
+        let denmark_idx = *(*h2)
+            .data
+            .space_by_id
+            .get("Space_031")
+            .expect("Space_031 Denmark-Norway must exist");
+        let legal = get_legal_actions(&(*h2).state, &(*h2).data);
+        let shift_denmark = Action::ShiftSpace {
+            space_idx: denmark_idx,
+            ap_type: ApType::Diplomacy,
+        };
+        assert!(
+            legal.contains(&shift_denmark),
+            "Denmark-Norway (Space_031) must be a legal ShiftSpace target with 2 DP"
+        );
+
+        let shift_market = legal
+            .iter()
+            .find(|a| match a {
+                Action::ShiftSpace {
+                    space_idx,
+                    ap_type: ApType::Economic,
+                } => {
+                    let eng = &*h2;
+                    eng.data.spaces[*space_idx].category == SpaceCategory::Market
+                        && eng.state.spaces[*space_idx].alignment == Alignment::Neutral
+                }
+                _ => false,
+            })
+            .cloned()
+            .expect("At least one empty connected Market must be a legal ShiftSpace target with 4 EP");
+
+        // Flag Denmark-Norway -> alignment becomes Britain and DP deducts from 2 to 0
+        apply_c(h2, &shift_denmark);
+        assert_eq!((&*h2).state.spaces[denmark_idx].alignment, Alignment::Britain);
+        assert_eq!((&*h2).state.dip_ap, 0);
+
+        // Flag the empty connected Market -> alignment becomes Britain and EP deducts
+        let m_idx = match shift_market {
+            Action::ShiftSpace { space_idx, .. } => space_idx,
+            _ => unreachable!(),
+        };
+        let ep_before = (&*h2).state.econ_ap;
+        apply_c(h2, &shift_market);
+        assert_eq!((&*h2).state.spaces[m_idx].alignment, Alignment::Britain);
+        assert!(
+            (&*h2).state.econ_ap < ep_before,
+            "Flagging a Market must deduct Economic AP"
+        );
+
+        free_game(h1);
+        free_game(h2);
+    }
 }

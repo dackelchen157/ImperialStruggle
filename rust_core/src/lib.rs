@@ -60,7 +60,7 @@ pub fn export_engine_save_json(engine: &EngineHandle) -> Result<String, String> 
 
 /// Imports a previously exported `EngineSavePayload` JSON into `engine` after validating dimensions.
 pub fn import_engine_save_json(engine: &mut EngineHandle, json_str: &str) -> Result<(), String> {
-    let payload: EngineSavePayload =
+    let mut payload: EngineSavePayload =
         serde_json::from_str(json_str).map_err(|e| format!("Invalid save JSON: {}", e))?;
 
     if payload.state.spaces.len() != engine.data.spaces.len()
@@ -70,6 +70,12 @@ pub fn import_engine_save_json(engine: &mut EngineHandle, json_str: &str) -> Res
         || payload.state.ministries_exhausted_prev_turn.len() != engine.data.ministry_cards.len()
     {
         return Err("Save JSON dimensions do not match loaded game data catalog.".into());
+    }
+
+    if payload.state.phase == state::Phase::ActionRoundSpendAp
+        && payload.state.ar_start_alignments.is_none()
+    {
+        rules::capture_ar_start_snapshot(&mut payload.state, &engine.data);
     }
 
     engine.state = payload.state;

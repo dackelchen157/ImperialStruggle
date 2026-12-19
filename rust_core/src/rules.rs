@@ -492,6 +492,36 @@ pub fn squadron_construct_cost(state: &GameState, faction: Faction, data: &GameD
 }
 
 /// Returns all legal actions available in the current `GameState`.
+/// Returns whether the active player currently has at least one legally playable Event Card
+/// in hand for the current Action Round (considering the drafted Investment Tile's Event icon,
+/// Treaty Points, and M-8 Bank of England / M-25 Condorcet Ministries).
+pub fn has_playable_event_card(state: &GameState, data: &GameData) -> bool {
+    let p = state.active_player;
+    let hand = state.hand_cards(p);
+    if hand.is_empty() {
+        return false;
+    }
+    let tp = state.tracks(p).treaty_points;
+    let has_condorcet = state.has_active_ministry(p, "M-25", data);
+    let has_boe = state.has_active_ministry(p, "M-8", data);
+
+    for card_idx in hand {
+        let cdef = &data.event_cards[card_idx];
+        let icon_matches_major = match (cdef.tile_match_icon, state.active_major_action) {
+            (None, _) => true,
+            (Some(req), Some(maj)) => req == maj,
+            _ => false,
+        };
+        let boe_override = has_boe && cdef.tile_match_icon == Some(ApType::Economic);
+        let free_play =
+            (state.can_play_event || has_condorcet) && (icon_matches_major || boe_override);
+        if free_play || (state.can_play_event && tp >= 1) {
+            return true;
+        }
+    }
+    false
+}
+
 /// Rule 6.1: Returns the eligible AP types that the active player may assign Taken Debt to
 /// during the current Action Round — the deduplicated union of:
 /// (a) the drafted Investment Tile's Major AP type,
@@ -968,7 +998,13 @@ pub fn apply_action(
                 }
             }
 
-            state.phase = Phase::ActionRoundPlayEvent;
+            // Only enter ActionRoundPlayEvent if the active player actually has a legally playable
+            // Event Card this Action Round (non-Event tiles like 4 EP / 2 DP proceed directly to Spend AP).
+            state.phase = if has_playable_event_card(state, data) {
+                Phase::ActionRoundPlayEvent
+            } else {
+                Phase::ActionRoundSpendAp
+            };
         }
         Action::PlayEventCard {
             card_idx,
