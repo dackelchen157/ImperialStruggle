@@ -340,7 +340,9 @@ public partial class App : Application
             {
                 if (!vm.HasEligibleDebtOptions || !vm.IsDebtMilEligible || !vm.IsDebtDipEligible || !vm.CanTakeDebtMil || !vm.CanTakeDebtDip)
                     throw new Exception($"Expected Rule 6.1 eligible Debt AP buttons for drafted Military/Diplomacy tile, got Dip={vm.IsDebtDipEligible}/{vm.CanTakeDebtDip}, Econ={vm.IsDebtEconEligible}/{vm.CanTakeDebtEcon}, Mil={vm.IsDebtMilEligible}/{vm.CanTakeDebtMil}");
-                Console.WriteLine($"[SmokeTest] Verified Rule 6.1 Debt AP buttons (DP={vm.IsDebtDipEligible}, EP={vm.IsDebtEconEligible}, MP={vm.IsDebtMilEligible})!");
+                if (!vm.HasEligibleTpOptions || !vm.IsTpMilEligible || !vm.IsTpDipEligible || vm.IsTpEconEligible)
+                    throw new Exception($"Expected Rule 9.1 eligible TP AP buttons for drafted Military/Diplomacy tile, got Dip={vm.IsTpDipEligible}, Econ={vm.IsTpEconEligible}, Mil={vm.IsTpMilEligible}");
+                Console.WriteLine($"[SmokeTest] Verified Rule 6.1 Debt & Rule 9.1 TP buttons (DP={vm.IsTpDipEligible}, EP={vm.IsTpEconEligible}, MP={vm.IsTpMilEligible}, TP={vm.HumanTreatyPoints})!");
 
                 // Verify clicking a valid empty Political space flags it for Britain and deducts Diplomacy AP
                 var legalPolitical = vm.BoardSpaces.FirstOrDefault(s =>

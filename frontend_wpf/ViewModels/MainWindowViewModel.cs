@@ -80,9 +80,15 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     private bool _isDebtDipEligible;
     private bool _isDebtEconEligible;
     private bool _isDebtMilEligible;
+    private bool _isTpDipEligible;
+    private bool _isTpEconEligible;
+    private bool _isTpMilEligible;
     private string _takeDebtDipToolTip = "Take +1 Debt -> +1 Diplomacy AP (Rule 6.1)";
     private string _takeDebtEconToolTip = "Take +1 Debt -> +1 Economic AP (Rule 6.1)";
     private string _takeDebtMilToolTip = "Take +1 Debt -> +1 Military AP (Rule 6.1)";
+    private string _spendTpDipToolTip = "Rule 9.1: Spend 1 TP -> +1 Diplomacy AP";
+    private string _spendTpEconToolTip = "Rule 9.1: Spend 1 TP -> +1 Economic AP";
+    private string _spendTpMilToolTip = "Rule 9.1: Spend 1 TP -> +1 Military AP";
     private string _buildSquadronToolTip = "Construct a new Squadron into Navy Box (Base 4 MP; 2 MP with Halley/Anson/M-11; -2 MP with EV_04)";
 
     private bool _isPileModalOpen;
@@ -143,6 +149,9 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         TakeDebtDipCommand = new AsyncRelayCommand(() => TakeDebtForApAsync("Diplomacy"), () => CanTakeDebtDip);
         TakeDebtEconCommand = new AsyncRelayCommand(() => TakeDebtForApAsync("Economic"), () => CanTakeDebtEcon);
         TakeDebtMilCommand = new AsyncRelayCommand(() => TakeDebtForApAsync("Military"), () => CanTakeDebtMil);
+        SpendTpDipCommand = new AsyncRelayCommand(() => SpendTpForApAsync("Diplomacy"), () => CanSpendTpDip);
+        SpendTpEconCommand = new AsyncRelayCommand(() => SpendTpForApAsync("Economic"), () => CanSpendTpEcon);
+        SpendTpMilCommand = new AsyncRelayCommand(() => SpendTpForApAsync("Military"), () => CanSpendTpMil);
 
         OpenDiscardPileCommand = new RelayCommand(() => OpenPileModal("Event Discard Pile", DiscardPileCards));
         OpenRemovedPileCommand = new RelayCommand(() => OpenPileModal("Removed From Game", RemovedPileCards));
@@ -213,10 +222,16 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         IsDebtDipEligible = true;
         IsDebtEconEligible = false;
         IsDebtMilEligible = true;
+        IsTpDipEligible = true;
+        IsTpEconEligible = false;
+        IsTpMilEligible = true;
         TakeDebtDipToolTip = "Rule 6.1: Take +1 Debt -> +1 Diplomacy AP (Drafted Tile Major)";
         TakeDebtMilToolTip = "Rule 6.1: Take +1 Debt -> +1 Military AP (Drafted Tile Minor)";
+        SpendTpDipToolTip = "Rule 9.1: Spend 1 Treaty Point (2 TP) -> +1 Diplomacy AP";
+        SpendTpMilToolTip = "Rule 9.1: Spend 1 Treaty Point (2 TP) -> +1 Military AP";
         OnPropertyChanged(nameof(BritainSummary));
         OnPropertyChanged(nameof(FranceSummary));
+        OnPropertyChanged(nameof(HumanTreatyPoints));
 
         // Sample Global Demand Tiles positioned on the 3 BoardCanvas header slots (Global Demand 1/2/3)
         AddGlobalDemandTile("Furs", 0, "Succession", "GD_Furs", "Assets/Tiles/GD_Furs.png");
@@ -853,6 +868,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
     public string BritainSummary => $"BR  TP:{_brTp}  Debt:{_brDebt}/{_brDebtLimit}  Navy:{_brNavyBox}  WarT:{_brBonusWarTiles}";
     public string FranceSummary => $"FR  TP:{_frTp}  Debt:{_frDebt}/{_frDebtLimit}  Navy:{_frNavyBox}  WarT:{_frBonusWarTiles}";
+    public int HumanTreatyPoints => _selectedHumanFaction == "Britain" ? _brTp : _frTp;
 
     public bool IsPileModalOpen { get => _isPileModalOpen; set => SetProperty(ref _isPileModalOpen, value); }
     public string PileModalTitle { get => _pileModalTitle; private set => SetProperty(ref _pileModalTitle, value); }
@@ -1060,6 +1076,9 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     public AsyncRelayCommand TakeDebtDipCommand { get; }
     public AsyncRelayCommand TakeDebtEconCommand { get; }
     public AsyncRelayCommand TakeDebtMilCommand { get; }
+    public AsyncRelayCommand SpendTpDipCommand { get; }
+    public AsyncRelayCommand SpendTpEconCommand { get; }
+    public AsyncRelayCommand SpendTpMilCommand { get; }
     public RelayCommand OpenDiscardPileCommand { get; }
     public RelayCommand OpenRemovedPileCommand { get; }
     public RelayCommand ClosePileModalCommand { get; }
@@ -1117,6 +1136,59 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     public bool CanTakeDebtDip => !_isAiThinking && HasTakeDebtLegalAction("Diplomacy");
     public bool CanTakeDebtEcon => !_isAiThinking && HasTakeDebtLegalAction("Economic");
     public bool CanTakeDebtMil => !_isAiThinking && HasTakeDebtLegalAction("Military");
+    public bool CanSpendTpDip => !_isAiThinking && HasSpendTpLegalAction("Diplomacy");
+    public bool CanSpendTpEcon => !_isAiThinking && HasSpendTpLegalAction("Economic");
+    public bool CanSpendTpMil => !_isAiThinking && HasSpendTpLegalAction("Military");
+
+    public bool IsTpDipEligible
+    {
+        get => _isTpDipEligible;
+        private set
+        {
+            if (SetProperty(ref _isTpDipEligible, value))
+                OnPropertyChanged(nameof(HasEligibleTpOptions));
+        }
+    }
+
+    public bool IsTpEconEligible
+    {
+        get => _isTpEconEligible;
+        private set
+        {
+            if (SetProperty(ref _isTpEconEligible, value))
+                OnPropertyChanged(nameof(HasEligibleTpOptions));
+        }
+    }
+
+    public bool IsTpMilEligible
+    {
+        get => _isTpMilEligible;
+        private set
+        {
+            if (SetProperty(ref _isTpMilEligible, value))
+                OnPropertyChanged(nameof(HasEligibleTpOptions));
+        }
+    }
+
+    public bool HasEligibleTpOptions => IsTpDipEligible || IsTpEconEligible || IsTpMilEligible;
+
+    public string SpendTpDipToolTip
+    {
+        get => _spendTpDipToolTip;
+        private set => SetProperty(ref _spendTpDipToolTip, value);
+    }
+
+    public string SpendTpEconToolTip
+    {
+        get => _spendTpEconToolTip;
+        private set => SetProperty(ref _spendTpEconToolTip, value);
+    }
+
+    public string SpendTpMilToolTip
+    {
+        get => _spendTpMilToolTip;
+        private set => SetProperty(ref _spendTpMilToolTip, value);
+    }
 
     public bool IsDebtDipEligible
     {
@@ -1180,6 +1252,11 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     private bool HasTakeDebtLegalAction(string apType)
         => _activePlayer == _selectedHumanFaction
            && _snapshot.LegalActions.Any(a => a.Type == "TakeDebtForAp"
+               && string.Equals(a.ApType, apType, StringComparison.OrdinalIgnoreCase));
+
+    private bool HasSpendTpLegalAction(string apType)
+        => _activePlayer == _selectedHumanFaction
+           && _snapshot.LegalActions.Any(a => a.Type == "SpendTreatyPointForAp"
                && string.Equals(a.ApType, apType, StringComparison.OrdinalIgnoreCase));
 
     // -----------------------------------------------------------------------
@@ -1829,6 +1906,15 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             await ExecuteHumanActionAsync(act);
     }
 
+    private async Task SpendTpForApAsync(string apType)
+    {
+        var act = _snapshot.LegalActions.FirstOrDefault(a =>
+            a.Type == "SpendTreatyPointForAp"
+            && string.Equals(a.ApType, apType, StringComparison.OrdinalIgnoreCase));
+        if (act is not null)
+            await ExecuteHumanActionAsync(act);
+    }
+
     /// <summary>
     /// Automatically steps forced engine transitions (TurnSetup, Scoring, WarResolution)
     /// and asynchronously runs Rust IS-MCTS turns on a background thread whenever it is the AI's turn.
@@ -2026,6 +2112,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             _frNavyBox = fr.NavyBoxSquadrons; _frBonusWarTiles = fr.BonusWarTilesAssigned;
             OnPropertyChanged(nameof(BritainSummary));
             OnPropertyChanged(nameof(FranceSummary));
+            OnPropertyChanged(nameof(HumanTreatyPoints));
         }
 
         // Index legal actions for human turn highlighting
@@ -2037,6 +2124,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
         bool isHumanTurn = st.ActivePlayer == _selectedHumanFaction;
         UpdateEligibleDebtButtons(snap, isHumanTurn);
+        UpdateEligibleTpButtons(snap, isHumanTurn);
         UpdateBuildSquadronToolTip(st);
         if (isHumanTurn)
         {
@@ -3106,6 +3194,17 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             LogWarTilePlacement(SelectedHumanFaction, revealDetails: true, beforeSnap, afterSnap);
             return;
         }
+        if (act.Type == "ActivateAdvantage")
+        {
+            string? advLine = ExtractEnginePrefixLogLine($"{SelectedHumanFaction} activates Advantage ", beforeSnap, afterSnap);
+            AddLog(advLine ?? $"{SelectedHumanFaction}: {DescribeAction(act)}");
+            return;
+        }
+        if (act.Type == "SpendTreatyPointForAp")
+        {
+            AddLog($"{SelectedHumanFaction}: Spent 1 TP -> +1 {act.ApType} AP (Rule 9.1)");
+            return;
+        }
         AddLog($"{SelectedHumanFaction}: {DescribeAction(act)}");
         // Also log any Event-granted War Tile placement with full human tile details
         LogWarTilePlacement(SelectedHumanFaction, revealDetails: true, beforeSnap, afterSnap);
@@ -3137,8 +3236,10 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     }
 
     private static string? ExtractEngineEventLogLine(string faction, UiStateSnapshotDto beforeSnap, UiStateSnapshotDto afterSnap)
+        => ExtractEnginePrefixLogLine($"{faction} plays ", beforeSnap, afterSnap);
+
+    private static string? ExtractEnginePrefixLogLine(string prefix, UiStateSnapshotDto beforeSnap, UiStateSnapshotDto afterSnap)
     {
-        string prefix = $"{faction} plays ";
         int start = Math.Min(beforeSnap.PublicLog.Count, afterSnap.PublicLog.Count);
         for (int i = start; i < afterSnap.PublicLog.Count; i++)
         {
@@ -3197,6 +3298,15 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                 AddLog(eventLine ?? $"{aiFaction}: {DescribeAction(act)}");
                 break;
             }
+            case "ActivateAdvantage":
+            {
+                string? advLine = ExtractEnginePrefixLogLine($"{aiFaction} activates Advantage ", beforeSnap, afterSnap);
+                AddLog(advLine ?? $"{aiFaction}: {DescribeAction(act)}");
+                break;
+            }
+            case "SpendTreatyPointForAp":
+                AddLog($"{aiFaction}: Spent 1 TP -> +1 {act.ApType} AP (Rule 9.1)");
+                return;
             default:
                 AddLog($"{aiFaction}: {DescribeAction(act)}");
                 break;
@@ -3473,6 +3583,11 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(CanTakeDebtEcon));
         OnPropertyChanged(nameof(CanTakeDebtMil));
         OnPropertyChanged(nameof(HasEligibleDebtOptions));
+        OnPropertyChanged(nameof(CanSpendTpDip));
+        OnPropertyChanged(nameof(CanSpendTpEcon));
+        OnPropertyChanged(nameof(CanSpendTpMil));
+        OnPropertyChanged(nameof(HasEligibleTpOptions));
+        OnPropertyChanged(nameof(HumanTreatyPoints));
         OnPropertyChanged(nameof(IsMinistrySelectionPhase));
         OnPropertyChanged(nameof(IsPlayEventPhase));
         OnPropertyChanged(nameof(IsSpendApPhase));
@@ -3489,6 +3604,9 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         TakeDebtDipCommand.RaiseCanExecuteChanged();
         TakeDebtEconCommand.RaiseCanExecuteChanged();
         TakeDebtMilCommand.RaiseCanExecuteChanged();
+        SpendTpDipCommand.RaiseCanExecuteChanged();
+        SpendTpEconCommand.RaiseCanExecuteChanged();
+        SpendTpMilCommand.RaiseCanExecuteChanged();
         ConfirmBumpPlacementCommand.RaiseCanExecuteChanged();
         RaiseMinistrySelectionState();
     }
@@ -3737,6 +3855,42 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         TakeDebtDipToolTip = BuildToolTip("Diplomacy", "DP");
         TakeDebtEconToolTip = BuildToolTip("Economic", "EP");
         TakeDebtMilToolTip = BuildToolTip("Military", "MP");
+    }
+
+    private void UpdateEligibleTpButtons(UiStateSnapshotDto snap, bool isHumanTurn)
+    {
+        var st = snap.State;
+        bool showTpChoices = isHumanTurn
+            && st.Phase == "ActionRoundSpendAp"
+            && snap.EligibleTpApTypes.Count > 0;
+
+        if (!showTpChoices)
+        {
+            IsTpDipEligible = false;
+            IsTpEconEligible = false;
+            IsTpMilEligible = false;
+            return;
+        }
+
+        var eligible = new HashSet<string>(snap.EligibleTpApTypes, StringComparer.OrdinalIgnoreCase);
+        IsTpDipEligible = eligible.Contains("Diplomacy");
+        IsTpEconEligible = eligible.Contains("Economic");
+        IsTpMilEligible = eligible.Contains("Military");
+
+        int tp = HumanTreatyPoints;
+        string BuildTpToolTip(string apType, string shortCode)
+        {
+            string slot = string.Equals(st.ActiveMajorAction, apType, StringComparison.OrdinalIgnoreCase)
+                ? "Tile Major AP"
+                : "Tile Minor AP";
+            if (tp <= 0)
+                return $"Rule 9.1 ({slot}): 0 Treaty Points available — cannot convert to {shortCode}";
+            return $"Rule 9.1 ({slot}): Spend 1 Treaty Point ({tp} TP) -> +1 {shortCode} (no Debt added)";
+        }
+
+        SpendTpDipToolTip = BuildTpToolTip("Diplomacy", "DP");
+        SpendTpEconToolTip = BuildTpToolTip("Economic", "EP");
+        SpendTpMilToolTip = BuildTpToolTip("Military", "MP");
     }
 
     private void UpdateBuildSquadronToolTip(GameStateDto st)

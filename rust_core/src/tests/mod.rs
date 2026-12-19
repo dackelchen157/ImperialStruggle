@@ -3109,3 +3109,209 @@ fn test_rule_5_6_1_bonus_war_tile_draw_inspect_place_and_bump() {
         free_game(h);
     }
 }
+
+#[test]
+fn test_silk_and_22_advantages_plus_rule_9_1_tp_conversion() {
+    use crate::data::{ApType, Region, SpaceCategory};
+    use crate::rules::{
+        collect_public_action_logs, eligible_tp_ap_types, record_ap_audit_action, ApAuditRound,
+    };
+    use crate::state::ConflictSource;
+
+    let data = load_repo_data();
+    assert_eq!(data.advantages.len(), 22, "All 22 Advantage Tiles must be loaded");
+
+    // --- 1. Silk Advantage: -1 EP to unflag India Markets (min 1 AP), NEVER +1 TP ---
+    let mut state = GameState::new(&data, 9101);
+    apply_action(&mut state, &data, &Action::SetupTurn).unwrap();
+    state.phase = Phase::ActionRoundSpendAp;
+    state.active_player = Faction::Britain;
+    state.action_round = 2;
+    state.econ_ap = 4;
+    state.tracks_mut(Faction::Britain).treaty_points = 1;
+
+    let silk_idx = *data.advantage_by_name.get("Silk").expect("Silk advantage");
+    state.advantages[silk_idx].owner = Some(Faction::Britain);
+    state.advantages[silk_idx].is_face_up = true;
+    state.advantages[silk_idx].acquired_this_turn = false;
+    state.advantages[silk_idx].is_exhausted = false;
+
+    // Pick an India Market with base cost >= 2 and set it France-controlled (unprotected, unconflicted, not isolated)
+    let india_mkt = data
+        .map_space_indices
+        .iter()
+        .copied()
+        .find(|&idx| {
+            let sd = &data.spaces[idx];
+            sd.region == Region::India && sd.category == SpaceCategory::Market && sd.control_cost >= 2
+        })
+        .expect("Expected a cost >= 2 India Market");
+    state.spaces[india_mkt].alignment = Alignment::France;
+    state.spaces[india_mkt].conflict_markers = 0;
+    // Mark not isolated in AR start snapshot so base cost stays >= 2
+    state.ar_start_isolated = Some(vec![false; state.spaces.len()]);
+    let cost_before = shift_space_cost(&state, Faction::Britain, india_mkt, &data);
+    assert!(cost_before >= 2, "Expected base cost >= 2 on India Market before Silk, got {}", cost_before);
+
+    let tp_before = state.tracks(Faction::Britain).treaty_points;
+    let before_silk = state.clone();
+    let act_silk = Action::ActivateAdvantage {
+        advantage_idx: silk_idx,
+    };
+    let mut audit_rounds: Vec<ApAuditRound> = Vec::new();
+    // Seed an audit round so record_ap_audit_action records the step
+    audit_rounds.push(ApAuditRound {
+        turn: state.turn,
+        action_round: state.action_round,
+        faction: Faction::Britain,
+        tile_summary: "Test Tile".into(),
+        accrued_summary: "Start".into(),
+        start_dip: state.dip_ap,
+        start_mil: state.mil_ap,
+        start_econ: state.econ_ap,
+        steps: Vec::new(),
+    });
+    apply_action(&mut state, &data, &act_silk).unwrap();
+    record_ap_audit_action(&mut audit_rounds, &before_silk, &state, &act_silk, &data);
+    let silk_logs = collect_public_action_logs(&before_silk, &state, &act_silk, &data);
+
+    assert_eq!(
+        state.tracks(Faction::Britain).treaty_points,
+        tp_before,
+        "Silk must NOT grant +1 TP!"
+    );
+    assert_eq!(state.ar_india_unflag_discount, 1);
+    let cost_after = shift_space_cost(&state, Faction::Britain, india_mkt, &data);
+    assert_eq!(
+        cost_after,
+        (cost_before - 1).max(1),
+        "Silk must reduce India Market unflag cost by -1 EP (min 1 AP)"
+    );
+    assert!(
+        audit_rounds[0].steps[0].cost_breakdown.contains("India")
+            && !audit_rounds[0].steps[0].cost_breakdown.contains("+1 TP"),
+        "AP Audit Ledger for Silk must log India unflag discount, not +1 TP: {:?}",
+        audit_rounds[0].steps[0].cost_breakdown
+    );
+    assert!(
+        silk_logs.iter().any(|l| l.contains("-1 EP to unflag India Markets")),
+        "Public log for Silk must mention India unflag discount: {:?}",
+        silk_logs
+    );
+
+    // --- 2. Raids & Incursions (exact name match): places Mysore Conflict in India Market, NOT +1 TP ---
+    let raids_idx = *data
+        .advantage_by_name
+        .get("Raids & Incursions")
+        .expect("Raids & Incursions advantage");
+    state.advantage_used_this_ar = false;
+    state.advantages[raids_idx].owner = Some(Faction::Britain);
+    state.advantages[raids_idx].is_face_up = true;
+    state.advantages[raids_idx].acquired_this_turn = false;
+    state.advantages[raids_idx].is_exhausted = false;
+    let tp_before_raids = state.tracks(Faction::Britain).treaty_points;
+    apply_action(
+        &mut state,
+        &data,
+        &Action::ActivateAdvantage {
+            advantage_idx: raids_idx,
+        },
+    )
+    .unwrap();
+    assert_eq!(state.tracks(Faction::Britain).treaty_points, tp_before_raids);
+    assert!(
+        data.map_space_indices.iter().any(|&i| {
+            data.spaces[i].region == Region::India
+                && state.spaces[i].conflict_source == Some(ConflictSource::Mysore)
+        }),
+        "Raids & Incursions must place a Mysore Conflict Marker on an India Market"
+    );
+
+    // EndActionRound clears Silk's AR discount
+    apply_action(&mut state, &data, &Action::EndActionRound).unwrap();
+    assert_eq!(state.ar_india_unflag_discount, 0);
+
+    // --- 3. Rule 9.1 Treaty Point (TP) Wild-Card AP Conversion (Major & Minor only, 0 Debt added) ---
+    state.active_player = Faction::Britain;
+    state.phase = Phase::ActionRoundSelectTile;
+    let dp_mp_tile = data
+        .investment_tiles
+        .iter()
+        .find(|t| t.major_action == ApType::Diplomacy && t.minor_action == ApType::Military && !t.major_event)
+        .expect("DP/MP non-Event tile")
+        .idx;
+    if !state.available_tiles.contains(&dp_mp_tile) {
+        state.available_tiles.push(dp_mp_tile);
+    }
+    apply_action(&mut state, &data, &Action::DraftInvestmentTile { tile_idx: dp_mp_tile }).unwrap();
+    assert_eq!(state.phase, Phase::ActionRoundSpendAp);
+    assert_eq!(
+        eligible_tp_ap_types(&state, &data),
+        vec![ApType::Diplomacy, ApType::Military]
+    );
+
+    state.tracks_mut(Faction::Britain).treaty_points = 2;
+    state.tracks_mut(Faction::Britain).debt = 0;
+    let dip0 = state.dip_ap;
+    let mil0 = state.mil_ap;
+
+    let legal_tp = get_legal_actions(&state, &data);
+    assert!(legal_tp.contains(&Action::SpendTreatyPointForAp {
+        ap_type: ApType::Diplomacy
+    }));
+    assert!(legal_tp.contains(&Action::SpendTreatyPointForAp {
+        ap_type: ApType::Military
+    }));
+    assert!(
+        !legal_tp.contains(&Action::SpendTreatyPointForAp {
+            ap_type: ApType::Economic
+        }),
+        "Rule 9.1: Economic AP is NOT on drafted DP/MP tile and must not be eligible for TP conversion"
+    );
+
+    // Reject Economic TP conversion even if Event granted EP
+    state.ar_event_ap_types.push(ApType::Economic);
+    assert!(
+        apply_action(
+            &mut state,
+            &data,
+            &Action::SpendTreatyPointForAp {
+                ap_type: ApType::Economic
+            }
+        )
+        .is_err()
+    );
+
+    // Spend 1 TP -> +1 DP (Major), 0 Debt added
+    apply_action(
+        &mut state,
+        &data,
+        &Action::SpendTreatyPointForAp {
+            ap_type: ApType::Diplomacy,
+        },
+    )
+    .unwrap();
+    assert_eq!(state.dip_ap, dip0 + 1);
+    assert_eq!(state.tracks(Faction::Britain).treaty_points, 1);
+    assert_eq!(state.tracks(Faction::Britain).debt, 0);
+
+    // Spend 2nd TP -> +1 MP (Minor), 0 Debt added
+    apply_action(
+        &mut state,
+        &data,
+        &Action::SpendTreatyPointForAp {
+            ap_type: ApType::Military,
+        },
+    )
+    .unwrap();
+    assert_eq!(state.mil_ap, mil0 + 1);
+    assert_eq!(state.tracks(Faction::Britain).treaty_points, 0);
+    assert_eq!(state.tracks(Faction::Britain).debt, 0);
+
+    // With 0 TP left, SpendTreatyPointForAp is no longer legal
+    assert!(
+        !get_legal_actions(&state, &data)
+            .iter()
+            .any(|a| matches!(a, Action::SpendTreatyPointForAp { .. }))
+    );
+}

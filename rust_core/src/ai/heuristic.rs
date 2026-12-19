@@ -403,6 +403,24 @@ pub fn score_action_prior(
                 0.2
             }
         }
+        Action::SpendTreatyPointForAp { ap_type } => {
+            // Rule 9.1: Spend excess TP (> 4 would be forfeited at Step 10) or when low on AP in a key bucket
+            let tp = state.tracks(faction).treaty_points;
+            let rem = match ap_type {
+                ApType::Diplomacy => state.dip_ap,
+                ApType::Military => state.mil_ap,
+                ApType::Economic => state.econ_ap,
+            };
+            if tp > 4 {
+                3.6
+            } else if rem <= 1 && tp >= 2 {
+                2.1
+            } else if rem == 0 && tp >= 1 {
+                1.5
+            } else {
+                0.5
+            }
+        }
         Action::EndActionRound => {
             // Discourage ending early with lots of unspent AP!
             let unspent = state.dip_ap + state.mil_ap + state.econ_ap;

@@ -29,6 +29,9 @@ public sealed class UiStateSnapshotDto
     [JsonPropertyName("eligible_debt_ap_types")]
     public List<string> EligibleDebtApTypes { get; set; } = new();
 
+    [JsonPropertyName("eligible_tp_ap_types")]
+    public List<string> EligibleTpApTypes { get; set; } = new();
+
     [JsonPropertyName("pending_bonus_war_tile")]
     public PendingWarTileViewDto? PendingBonusWarTile { get; set; }
 }

@@ -67,6 +67,9 @@ pub enum Action {
     ReduceDebt { ap_type: ApType },
     /// Takes +1 Debt (within Debt Limit) to gain +1 AP of `ap_type`.
     TakeDebtForAp { ap_type: ApType },
+    /// Rule 9.1: Spends 1 Treaty Point (TP) as a wild-card +1 AP of the drafted Investment Tile's
+    /// Major or Minor AP type (no Debt added).
+    SpendTreatyPointForAp { ap_type: ApType },
     /// Activates (exhausts) an owned unexhausted Advantage tile for its AR bonus.
     ActivateAdvantage { advantage_idx: usize },
     /// Finishes the current Action Round and hands control to the next player/phase.
@@ -438,6 +441,20 @@ pub fn compute_shift_cost_breakdown(
         }
     }
 
+    // 6. Regional Market unflag discounts from Advantage Tiles (Silk/Textiles, Fruit/Rum, Wheat) — min 1 AP
+    if sdef.category == SpaceCategory::Market && sstate.alignment == opp_align {
+        let adv_disc = match sdef.region {
+            Region::India => state.ar_india_unflag_discount,
+            Region::Caribbean => state.ar_caribbean_unflag_discount,
+            Region::NorthAmerica => state.ar_na_unflag_discount,
+            _ => 0,
+        };
+        if adv_disc > 0 {
+            cost = cost.saturating_sub(adv_disc).max(1);
+            ministry_discount = true;
+        }
+    }
+
     ShiftCostBreakdown {
         base_cost,
         is_conflicted_discount,
@@ -562,6 +579,95 @@ pub fn eligible_debt_ap_types(state: &GameState, data: &GameData) -> Vec<ApType>
         }
     }
     out
+}
+
+/// Rule 9.1: Returns the eligible AP types that the active player may convert Treaty Points (1 TP -> +1 AP)
+/// into during the current Action Round — strictly the drafted Investment Tile's Major and Minor AP types.
+pub fn eligible_tp_ap_types(state: &GameState, data: &GameData) -> Vec<ApType> {
+    let mut out = Vec::with_capacity(2);
+    if let Some(tid) = state.selected_tile {
+        if let Some(tdef) = data.investment_tiles.get(tid) {
+            out.push(tdef.major_action);
+            if !out.contains(&tdef.minor_action) {
+                out.push(tdef.minor_action);
+            }
+        }
+    }
+    out
+}
+
+/// Returns whether `p` can legally activate Advantage `adv_idx` right now
+/// (owned, not acquired this AR, not exhausted, and satisfies any explicit AP cost & target prerequisites).
+pub fn can_activate_advantage(
+    state: &GameState,
+    p: Faction,
+    adv_idx: usize,
+    data: &GameData,
+) -> bool {
+    let Some(st) = state.advantages.get(adv_idx) else {
+        return false;
+    };
+    if st.owner != Some(p) || st.acquired_this_turn || st.is_exhausted {
+        return false;
+    }
+    let Some(adv_def) = data.advantages.get(adv_idx) else {
+        return false;
+    };
+    let opp = p.opponent();
+    let opp_align = Alignment::from_faction(opp);
+    let has_enemy_matching = |pred: &dyn Fn(&crate::data::SpaceDef) -> bool| -> bool {
+        data.map_space_indices.iter().any(|&idx| {
+            let sd = &data.spaces[idx];
+            is_space_unlocked(state, idx, data)
+                && state.spaces[idx].alignment == opp_align
+                && pred(sd)
+        })
+    };
+
+    match adv_def.name.as_str() {
+        "Fur Trade" => {
+            state.econ_ap >= 1
+                && has_enemy_matching(&|sd| {
+                    sd.region == Region::NorthAmerica && sd.category == SpaceCategory::Market
+                })
+        }
+        "German Diplomacy" => {
+            state.dip_ap >= 1
+                && has_enemy_matching(&|sd| {
+                    sd.region == Region::Europe
+                        && (sd.name.starts_with("Russia")
+                            || sd.name.starts_with("Sweden")
+                            || sd.name.starts_with("Bavaria"))
+                })
+        }
+        "Silesia Negotiations" | "Silesian Negotiations" => {
+            state.dip_ap >= 1
+                && has_enemy_matching(&|sd| {
+                    sd.region == Region::Europe
+                        && (sd.name.starts_with("Prussia")
+                            || sd.name.starts_with("German States")
+                            || sd.name.starts_with("Hanover")
+                            || sd.name.starts_with("Saxony")
+                            || sd.name.starts_with("Bavaria"))
+                })
+        }
+        "Italy Influence" => {
+            state.dip_ap >= 1
+                && has_enemy_matching(&|sd| {
+                    sd.region == Region::Europe
+                        && (sd.name.starts_with("Spain") || sd.name.starts_with("Austria"))
+                })
+        }
+        "Naval Bastion" => {
+            state.mil_ap >= 1
+                && data
+                    .map_space_indices
+                    .iter()
+                    .any(|&idx| data.spaces[idx].category == SpaceCategory::Naval && state.spaces[idx].squadron == Some(opp))
+        }
+        "Slaving Contracts" => state.mil_ap >= 2 && state.tracks(p).unbuilt_squadrons > 0,
+        _ => true,
+    }
 }
 
 pub fn get_legal_actions(state: &GameState, data: &GameData) -> Vec<Action> {
@@ -871,11 +977,17 @@ pub fn get_legal_actions(state: &GameState, data: &GameData) -> Vec<Action> {
                 }
             }
 
+            // 5b. Rule 9.1: Spend 1 Treaty Point (TP) for +1 wild-card AP matching the drafted tile's Major or Minor AP type
+            if state.tracks(p).treaty_points >= 1 {
+                for ap_type in eligible_tp_ap_types(state, data) {
+                    actions.push(Action::SpendTreatyPointForAp { ap_type });
+                }
+            }
+
             // 6. Activate an owned ready (not newly acquired and not exhausted) Advantage tile (once per AR)
             if !state.advantage_used_this_ar {
                 for adv in &data.advantages {
-                    let st = state.advantages[adv.idx];
-                    if st.owner == Some(p) && !st.acquired_this_turn && !st.is_exhausted {
+                    if can_activate_advantage(state, p, adv.idx, data) {
                         actions.push(Action::ActivateAdvantage {
                             advantage_idx: adv.idx,
                         });
@@ -1076,6 +1188,9 @@ pub fn apply_action(
             state.ar_event_ap_types.clear();
             state.ar_squadron_cost_discount = 0;
             state.ar_spain_austria_unflag_discount = false;
+            state.ar_india_unflag_discount = 0;
+            state.ar_caribbean_unflag_discount = 0;
+            state.ar_na_unflag_discount = 0;
 
             // Snapshot Start-of-AR alignments, squadrons, and Market Isolation BFS
             capture_ar_start_snapshot(state, data);
@@ -1526,6 +1641,27 @@ pub fn apply_action(
                 ApType::Economic => state.econ_ap = state.econ_ap.saturating_add(extra),
             }
         }
+        Action::SpendTreatyPointForAp { ap_type } => {
+            if state.phase != Phase::ActionRoundSpendAp {
+                return Err("SpendTreatyPointForAp only valid in ActionRoundSpendAp.".into());
+            }
+            let p = state.active_player;
+            if state.tracks(p).treaty_points < 1 {
+                return Err("Insufficient Treaty Points to convert into AP.".into());
+            }
+            if !eligible_tp_ap_types(state, data).contains(ap_type) {
+                return Err(format!(
+                    "Rule 9.1: {:?} AP is not printed as the Major or Minor action on the drafted Investment Tile.",
+                    ap_type
+                ));
+            }
+            state.tracks_mut(p).treaty_points -= 1;
+            match ap_type {
+                ApType::Diplomacy => state.dip_ap = state.dip_ap.saturating_add(1),
+                ApType::Military => state.mil_ap = state.mil_ap.saturating_add(1),
+                ApType::Economic => state.econ_ap = state.econ_ap.saturating_add(1),
+            }
+        }
         Action::ActivateAdvantage { advantage_idx } => {
             if state.phase != Phase::ActionRoundSpendAp {
                 return Err("ActivateAdvantage only valid in ActionRoundSpendAp.".into());
@@ -1534,19 +1670,18 @@ pub fn apply_action(
             if state.advantage_used_this_ar {
                 return Err("Already activated an Advantage this Action Round.".into());
             }
-            let ast = state
-                .advantages
-                .get(*advantage_idx)
-                .ok_or("Invalid advantage_idx")?;
-            if ast.owner != Some(p) || ast.acquired_this_turn || ast.is_exhausted {
+            if *advantage_idx >= state.advantages.len() {
+                return Err("Invalid advantage_idx".into());
+            }
+            if !can_activate_advantage(state, p, *advantage_idx, data) {
                 return Err(
-                    "Advantage is not owned, was acquired this Action Round (Rule 8.2), or is already exhausted."
+                    "Advantage cannot be activated (not owned, acquired this AR per Rule 8.2, exhausted, or missing required AP/target)."
                         .into(),
                 );
             }
             state.advantages[*advantage_idx].is_exhausted = true;
             state.advantage_used_this_ar = true;
-            execute_advantage_effect(state, p, *advantage_idx, data);
+            execute_advantage_effect_inner(state, p, *advantage_idx, false, data);
         }
         Action::EndActionRound => {
             if state.phase != Phase::ActionRoundSpendAp {
@@ -1570,6 +1705,9 @@ pub fn apply_action(
             state.ar_event_ap_types.clear();
             state.ar_squadron_cost_discount = 0;
             state.ar_spain_austria_unflag_discount = false;
+            state.ar_india_unflag_discount = 0;
+            state.ar_caribbean_unflag_discount = 0;
+            state.ar_na_unflag_discount = 0;
             state.ar_start_alignments = None;
             state.ar_start_squadrons = None;
             state.ar_start_isolated = None;
@@ -1645,11 +1783,21 @@ pub fn draw_event_cards(state: &mut GameState, faction: Faction, count: usize) {
 }
 
 /// Executes the immediate effect of activating Advantage `advantage_idx` for `p`
-/// (used by both `Action::ActivateAdvantage` and free-activation Event Cards EV_06 / EV_33).
+/// (called free of AP cost by Event Cards EV_06 / EV_33; paid Advantages spend AP when triggered normally).
 pub fn execute_advantage_effect(
     state: &mut GameState,
     p: Faction,
     advantage_idx: usize,
+    data: &GameData,
+) {
+    execute_advantage_effect_inner(state, p, advantage_idx, true, data);
+}
+
+fn execute_advantage_effect_inner(
+    state: &mut GameState,
+    p: Faction,
+    advantage_idx: usize,
+    ignore_ap_cost: bool,
     data: &GameData,
 ) {
     let adv_def = &data.advantages[advantage_idx];
@@ -1671,6 +1819,7 @@ pub fn execute_advantage_effect(
     };
 
     match adv_def.name.as_str() {
+        // --- 10 Conflict-Placing Advantages ---
         "Algonquin Raids" => {
             place_advantage_conflict(
                 state,
@@ -1757,7 +1906,7 @@ pub fn execute_advantage_effect(
                 data,
             );
         }
-        "Raids and Incursions" => {
+        "Raids & Incursions" | "Raids and Incursions" => {
             place_advantage_conflict(
                 state,
                 p,
@@ -1789,21 +1938,126 @@ pub fn execute_advantage_effect(
                 );
             }
         }
+
+        // --- 5 Regional Market Unflag Cost Discount Advantages (-1 EP, min 1 AP, rest of AR) ---
+        "Silk" | "Textiles" => {
+            state.ar_india_unflag_discount = state.ar_india_unflag_discount.saturating_add(1);
+        }
+        "Fruit" | "Rum" => {
+            state.ar_caribbean_unflag_discount = state.ar_caribbean_unflag_discount.saturating_add(1);
+        }
+        "Wheat" => {
+            state.ar_na_unflag_discount = state.ar_na_unflag_discount.saturating_add(1);
+        }
+
+        // --- 1 Debt Reduction Advantage ---
         "Baltic Trade" => {
             state.reduce_debt(p, 2);
         }
-        _ => match adv_def.region {
-            Region::Europe => {
-                state.dip_ap = state.dip_ap.saturating_add(1);
+
+        // --- 6 Paid Immediate-Action Advantages (1 DP / 1 EP / 1 MP / 2 MP) ---
+        "Fur Trade" => {
+            if ignore_ap_cost || state.econ_ap >= 1 {
+                if unflag_best_enemy_space(
+                    state,
+                    p,
+                    |sd| sd.region == Region::NorthAmerica && sd.category == SpaceCategory::Market,
+                    data,
+                )
+                .is_some()
+                    && !ignore_ap_cost
+                {
+                    state.econ_ap = state.econ_ap.saturating_sub(1);
+                }
             }
-            Region::NorthAmerica | Region::Caribbean => {
-                state.econ_ap = state.econ_ap.saturating_add(1);
+        }
+        "German Diplomacy" => {
+            if ignore_ap_cost || state.dip_ap >= 1 {
+                if unflag_best_enemy_space(
+                    state,
+                    p,
+                    |sd| {
+                        sd.region == Region::Europe
+                            && (sd.name.starts_with("Russia")
+                                || sd.name.starts_with("Sweden")
+                                || sd.name.starts_with("Bavaria"))
+                    },
+                    data,
+                )
+                .is_some()
+                    && !ignore_ap_cost
+                {
+                    state.dip_ap = state.dip_ap.saturating_sub(1);
+                }
             }
-            Region::India => {
-                state.tracks_mut(p).treaty_points += 1;
+        }
+        "Silesia Negotiations" | "Silesian Negotiations" => {
+            if ignore_ap_cost || state.dip_ap >= 1 {
+                if unflag_best_enemy_space(
+                    state,
+                    p,
+                    |sd| {
+                        sd.region == Region::Europe
+                            && (sd.name.starts_with("Prussia")
+                                || sd.name.starts_with("German States")
+                                || sd.name.starts_with("Hanover")
+                                || sd.name.starts_with("Saxony")
+                                || sd.name.starts_with("Bavaria"))
+                    },
+                    data,
+                )
+                .is_some()
+                    && !ignore_ap_cost
+                {
+                    state.dip_ap = state.dip_ap.saturating_sub(1);
+                }
             }
-            _ => {}
-        },
+        }
+        "Italy Influence" => {
+            if ignore_ap_cost || state.dip_ap >= 1 {
+                if unflag_best_enemy_space(
+                    state,
+                    p,
+                    |sd| {
+                        sd.region == Region::Europe
+                            && (sd.name.starts_with("Spain") || sd.name.starts_with("Austria"))
+                    },
+                    data,
+                )
+                .is_some()
+                    && !ignore_ap_cost
+                {
+                    state.dip_ap = state.dip_ap.saturating_sub(1);
+                }
+            }
+        }
+        "Naval Bastion" => {
+            if ignore_ap_cost || state.mil_ap >= 1 {
+                let target_naval = data.map_space_indices.iter().copied().find(|&idx| {
+                    data.spaces[idx].category == SpaceCategory::Naval
+                        && state.spaces[idx].squadron == Some(opp)
+                });
+                if let Some(n_idx) = target_naval {
+                    state.spaces[n_idx].squadron = None;
+                    state.tracks_mut(opp).navy_box_squadrons =
+                        state.tracks(opp).navy_box_squadrons.saturating_add(1);
+                    if !ignore_ap_cost {
+                        state.mil_ap = state.mil_ap.saturating_sub(1);
+                    }
+                }
+            }
+        }
+        "Slaving Contracts" => {
+            if (ignore_ap_cost || state.mil_ap >= 2) && state.tracks(p).unbuilt_squadrons > 0 {
+                if !ignore_ap_cost {
+                    state.mil_ap = state.mil_ap.saturating_sub(2);
+                }
+                let t = state.tracks_mut(p);
+                t.unbuilt_squadrons -= 1;
+                t.navy_box_squadrons += 1;
+            }
+        }
+        _ => {}
     }
 
     // M-13 Pompadour & Du Barry: +1 TP on first Europe Advantage exhausted per AR
@@ -1819,6 +2073,44 @@ pub fn execute_advantage_effect(
         state.tracks_mut(p.opponent()).treaty_points += 1;
         state.reveal_ministry(p.opponent(), "M-19", data);
     }
+}
+
+/// Unflags the highest-priority opponent-controlled unlocked space matching `predicate`
+/// (preferring Global Demand / Prestige / higher control cost) and recomputes Advantage control.
+fn unflag_best_enemy_space<F>(
+    state: &mut GameState,
+    actor: Faction,
+    predicate: F,
+    data: &GameData,
+) -> Option<usize>
+where
+    F: Fn(&crate::data::SpaceDef) -> bool,
+{
+    let opp_align = Alignment::from_faction(actor.opponent());
+    let best = data
+        .map_space_indices
+        .iter()
+        .copied()
+        .filter(|&idx| {
+            let sd = &data.spaces[idx];
+            is_space_unlocked(state, idx, data)
+                && state.spaces[idx].alignment == opp_align
+                && predicate(sd)
+        })
+        .max_by_key(|&idx| {
+            let sd = &data.spaces[idx];
+            let gd_hit: u8 = sd
+                .commodity
+                .map_or(0, |c| u8::from(state.global_demand.contains(&c)));
+            let prestige_hit: u8 = u8::from(sd.is_prestige);
+            (gd_hit, prestige_hit, sd.control_cost, usize::MAX - idx)
+        });
+
+    if let Some(target_idx) = best {
+        state.spaces[target_idx].alignment = Alignment::Neutral;
+        state.recompute_advantage_owners(data);
+    }
+    best
 }
 
 /// Places 1 Conflict Marker with the exact Advantage-specific `ConflictSource` counter
@@ -3247,18 +3539,56 @@ pub fn collect_public_action_logs(
                 ap_type
             ));
         }
+        Action::SpendTreatyPointForAp { ap_type } => {
+            entries.push(format!("{} spends 1 TP for +1 {:?} AP", actor_name, ap_type));
+        }
         Action::ActivateAdvantage { advantage_idx } => {
             if let Some(a) = data.advantages.get(*advantage_idx) {
-                let placed_space = data.map_space_indices.iter().copied().find(|&idx| {
+                let mut detail_parts = Vec::new();
+                if let Some(s_idx) = data.map_space_indices.iter().copied().find(|&idx| {
                     after.spaces[idx].conflict_markers > before.spaces[idx].conflict_markers
-                });
-                if let Some(s_idx) = placed_space {
-                    entries.push(format!(
-                        "{} activates Advantage [{}] -> places Conflict on {}",
-                        actor_name, a.name, data.spaces[s_idx].name
+                }) {
+                    detail_parts.push(format!("places Conflict on {}", data.spaces[s_idx].name));
+                }
+                if let Some(s_idx) = data.map_space_indices.iter().copied().find(|&idx| {
+                    before.spaces[idx].alignment != Alignment::Neutral
+                        && after.spaces[idx].alignment == Alignment::Neutral
+                }) {
+                    detail_parts.push(format!("unflags {}", data.spaces[s_idx].name));
+                }
+                if let Some(s_idx) = data.map_space_indices.iter().copied().find(|&idx| {
+                    before.spaces[idx].squadron.is_some() && after.spaces[idx].squadron.is_none()
+                }) {
+                    detail_parts.push(format!(
+                        "returns opposing Squadron from {} to Navy Box",
+                        data.spaces[s_idx].name
                     ));
-                } else {
+                }
+                if after.tracks(actor).unbuilt_squadrons < before.tracks(actor).unbuilt_squadrons {
+                    detail_parts.push("constructs 1 new Squadron".into());
+                }
+                if after.ar_india_unflag_discount > before.ar_india_unflag_discount {
+                    detail_parts.push("-1 EP to unflag India Markets this AR".into());
+                }
+                if after.ar_caribbean_unflag_discount > before.ar_caribbean_unflag_discount {
+                    detail_parts.push("-1 EP to unflag Caribbean Markets this AR".into());
+                }
+                if after.ar_na_unflag_discount > before.ar_na_unflag_discount {
+                    detail_parts.push("-1 EP to unflag North America Markets this AR".into());
+                }
+                let debt_red = before.tracks(actor).debt.saturating_sub(after.tracks(actor).debt);
+                if debt_red > 0 {
+                    detail_parts.push(format!("reduces Debt by {}", debt_red));
+                }
+                if detail_parts.is_empty() {
                     entries.push(format!("{} activates Advantage [{}]", actor_name, a.name));
+                } else {
+                    entries.push(format!(
+                        "{} activates Advantage [{}] -> {}",
+                        actor_name,
+                        a.name,
+                        detail_parts.join("; ")
+                    ));
                 }
             }
         }
@@ -3659,47 +3989,71 @@ pub fn record_ap_audit_action(
             round.accrued_summary.push_str(&format!(" | Debt: +{} {}", gained, ap_short(*ap_type)));
             (format!("Take Debt (+{} {})", gained, ap_short(*ap_type)), note)
         }
+        Action::SpendTreatyPointForAp { ap_type } => {
+            let note = format!("-1 TP -> +1 {} (Rule 9.1)", ap_short(*ap_type));
+            round.accrued_summary.push_str(&format!(" | TP: +1 {}", ap_short(*ap_type)));
+            (format!("Spend 1 TP (+1 {})", ap_short(*ap_type)), note)
+        }
         Action::ActivateAdvantage { advantage_idx } => {
             let aname = data
                 .advantages
                 .get(*advantage_idx)
                 .map_or("Advantage", |a| a.name.as_str());
-            let mut gains = Vec::new();
-            if delta_dip > 0 {
-                gains.push(format!("+{} DP", delta_dip));
+            let mut notes = Vec::new();
+            if delta_dip < 0 {
+                notes.push(format!("Paid {} DP", -delta_dip));
             }
-            if delta_mil > 0 {
-                gains.push(format!("+{} MP", delta_mil));
+            if delta_mil < 0 {
+                notes.push(format!("Paid {} MP", -delta_mil));
             }
-            if delta_econ > 0 {
-                gains.push(format!("+{} EP", delta_econ));
+            if delta_econ < 0 {
+                notes.push(format!("Paid {} EP", -delta_econ));
+            }
+            if after.ar_india_unflag_discount > before.ar_india_unflag_discount {
+                notes.push("-1 EP unflag India Markets this AR".into());
+            }
+            if after.ar_caribbean_unflag_discount > before.ar_caribbean_unflag_discount {
+                notes.push("-1 EP unflag Caribbean Markets this AR".into());
+            }
+            if after.ar_na_unflag_discount > before.ar_na_unflag_discount {
+                notes.push("-1 EP unflag NA Markets this AR".into());
+            }
+            if let Some(s_idx) = data.map_space_indices.iter().copied().find(|&idx| {
+                after.spaces[idx].conflict_markers > before.spaces[idx].conflict_markers
+            }) {
+                notes.push(format!("Conflict on {}", data.spaces[s_idx].name));
+            }
+            if let Some(s_idx) = data.map_space_indices.iter().copied().find(|&idx| {
+                before.spaces[idx].alignment != Alignment::Neutral
+                    && after.spaces[idx].alignment == Alignment::Neutral
+            }) {
+                notes.push(format!("Unflagged {}", data.spaces[s_idx].name));
+            }
+            if let Some(s_idx) = data.map_space_indices.iter().copied().find(|&idx| {
+                before.spaces[idx].squadron.is_some() && after.spaces[idx].squadron.is_none()
+            }) {
+                notes.push(format!("Returned Squadron from {}", data.spaces[s_idx].name));
+            }
+            if after.tracks(actor).unbuilt_squadrons < before.tracks(actor).unbuilt_squadrons {
+                notes.push("Constructed 1 Squadron".into());
             }
             let tp_gain = after
                 .tracks(actor)
                 .treaty_points
                 .saturating_sub(before.tracks(actor).treaty_points);
             if tp_gain > 0 {
-                gains.push(format!("+{} TP", tp_gain));
-            }
-            let placed_space = data.map_space_indices.iter().copied().find(|&idx| {
-                after.spaces[idx].conflict_markers > before.spaces[idx].conflict_markers
-            });
-            if let Some(s_idx) = placed_space {
-                gains.push(format!("Conflict on {}", data.spaces[s_idx].name));
+                notes.push(format!("+{} TP (Ministry)", tp_gain));
             }
             let debt_reduced = before.tracks(actor).debt.saturating_sub(after.tracks(actor).debt);
             if debt_reduced > 0 {
-                gains.push(format!("-{} Debt", debt_reduced));
+                notes.push(format!("-{} Debt", debt_reduced));
             }
-            let gain_str = if gains.is_empty() {
+            let note_str = if notes.is_empty() {
                 "Activated (0 AP)".into()
             } else {
-                gains.join(", ")
+                notes.join(" • ")
             };
-            if delta_dip > 0 || delta_mil > 0 || delta_econ > 0 {
-                round.accrued_summary.push_str(&format!(" | Adv [{}]: {}", aname, gain_str));
-            }
-            (format!("Activate Advantage [{}]", aname), gain_str)
+            (format!("Activate Advantage [{}]", aname), note_str)
         }
         Action::EndActionRound => (
             format!("End Action Round {}", before.action_round),

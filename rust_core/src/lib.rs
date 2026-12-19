@@ -11,8 +11,8 @@ use ai::{choose_action_with_difficulty, choose_best_action, Difficulty};
 use data::{ApType, GameData};
 use effects::get_event_card_valid_targets;
 use rules::{
-    apply_action, collect_public_action_logs, eligible_debt_ap_types, get_legal_actions,
-    record_ap_audit_action, Action, ApAuditRound,
+    apply_action, collect_public_action_logs, eligible_debt_ap_types, eligible_tp_ap_types,
+    get_legal_actions, record_ap_audit_action, Action, ApAuditRound,
 };
 use serde::{Deserialize, Serialize};
 use state::GameState;
@@ -107,6 +107,8 @@ struct UiStateSnapshot<'a> {
     event_card_targets: HashMap<usize, Vec<usize>>,
     /// Rule 6.1: Eligible AP types the active player may assign Taken Debt to during this Action Round.
     eligible_debt_ap_types: Vec<ApType>,
+    /// Rule 9.1: Eligible AP types the active player may convert Treaty Points (1 TP -> +1 AP) into this AR.
+    eligible_tp_ap_types: Vec<ApType>,
     /// Rule 5.6.1: Drawn Bonus War Tile details exposed to the drawing player for theater placement.
     pending_bonus_war_tile: Option<PendingWarTileView>,
 }
@@ -163,6 +165,7 @@ pub unsafe extern "C" fn get_ui_state_json(handle: *const EngineHandle) -> *mut 
             }
         }
         let eligible_debt_ap_types = eligible_debt_ap_types(&engine.state, &engine.data);
+        let eligible_tp_ap_types = eligible_tp_ap_types(&engine.state, &engine.data);
         let pending_bonus_war_tile = engine.state.pending_bonus_war_tile.as_ref().and_then(|p| {
             let wt = engine.data.war_tiles.get(p.tile_idx)?;
             let eff_text = if wt.bonus_effects_text.is_empty() {
@@ -189,6 +192,7 @@ pub unsafe extern "C" fn get_ui_state_json(handle: *const EngineHandle) -> *mut 
             ap_audit_rounds: &engine.ap_audit_rounds,
             event_card_targets,
             eligible_debt_ap_types,
+            eligible_tp_ap_types,
             pending_bonus_war_tile,
         };
         match serde_json::to_string(&snapshot) {

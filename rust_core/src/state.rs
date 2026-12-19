@@ -318,6 +318,15 @@ pub struct GameState {
     /// Temporary AR-scoped -1 DP discount for Britain unflagging FR spaces in Spain/Austria (EV_17 Pacte de Famille).
     #[serde(default)]
     pub ar_spain_austria_unflag_discount: bool,
+    /// Temporary AR-scoped -1 EP discount for unflagging opponent Markets in India (Silk / Textiles Advantages).
+    #[serde(default)]
+    pub ar_india_unflag_discount: u8,
+    /// Temporary AR-scoped -1 EP discount for unflagging opponent Markets in the Caribbean (Fruit / Rum Advantages).
+    #[serde(default)]
+    pub ar_caribbean_unflag_discount: u8,
+    /// Temporary AR-scoped -1 EP discount for unflagging opponent Markets in North America (Wheat Advantage).
+    #[serde(default)]
+    pub ar_na_unflag_discount: u8,
     /// Squadrons parked on the Turn Track (`[Britain, France]`) returning to Navy Box on next Reset Phase (EV_18, EV_25).
     #[serde(default)]
     pub turn_track_squadrons: [u8; 2],
@@ -449,6 +458,9 @@ impl GameState {
             ar_event_ap_types: Vec::new(),
             ar_squadron_cost_discount: 0,
             ar_spain_austria_unflag_discount: false,
+            ar_india_unflag_discount: 0,
+            ar_caribbean_unflag_discount: 0,
+            ar_na_unflag_discount: 0,
             turn_track_squadrons: [0, 0],
             ar_start_alignments: None,
             ar_start_squadrons: None,
