@@ -77,6 +77,12 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
     private int _brTp, _brDebt, _brDebtLimit = 6, _brNavyBox = 2, _brBonusWarTiles;
     private int _frTp, _frDebt, _frDebtLimit = 6, _frNavyBox = 1, _frBonusWarTiles;
+    private bool _isDebtDipEligible;
+    private bool _isDebtEconEligible;
+    private bool _isDebtMilEligible;
+    private string _takeDebtDipToolTip = "Take +1 Debt -> +1 Diplomacy AP (Rule 6.1)";
+    private string _takeDebtEconToolTip = "Take +1 Debt -> +1 Economic AP (Rule 6.1)";
+    private string _takeDebtMilToolTip = "Take +1 Debt -> +1 Military AP (Rule 6.1)";
 
     private bool _isPileModalOpen;
     private string _pileModalTitle = string.Empty;
@@ -120,7 +126,10 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         ConstructSquadronCommand = new AsyncRelayCommand(() => ExecuteHumanActionAsync(new ActionDto { Type = "ConstructSquadron" }), () => CanConstructSquadron);
         BuyBonusWarTileCommand = new AsyncRelayCommand(() => ExecuteHumanActionAsync(new ActionDto { Type = "BuyBonusWarTile" }), () => CanBuyBonusWarTile);
         ReduceDebtCommand = new AsyncRelayCommand(ReduceDebtAsync, () => CanReduceDebt);
-        TakeDebtCommand = new AsyncRelayCommand(TakeDebtAsync, () => CanTakeDebt);
+        TakeDebtCommand = new AsyncRelayCommand(() => TakeDebtForApAsync(null), () => CanTakeDebt);
+        TakeDebtDipCommand = new AsyncRelayCommand(() => TakeDebtForApAsync("Diplomacy"), () => CanTakeDebtDip);
+        TakeDebtEconCommand = new AsyncRelayCommand(() => TakeDebtForApAsync("Economic"), () => CanTakeDebtEcon);
+        TakeDebtMilCommand = new AsyncRelayCommand(() => TakeDebtForApAsync("Military"), () => CanTakeDebtMil);
 
         OpenDiscardPileCommand = new RelayCommand(() => OpenPileModal("Event Discard Pile", DiscardPileCards));
         OpenRemovedPileCommand = new RelayCommand(() => OpenPileModal("Removed From Game", RemovedPileCards));
@@ -186,6 +195,11 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
         _brTp = 2; _brDebt = 1; _brDebtLimit = 6; _brNavyBox = 2; _brBonusWarTiles = 1;
         _frTp = 1; _frDebt = 2; _frDebtLimit = 6; _frNavyBox = 1; _frBonusWarTiles = 2;
+        IsDebtDipEligible = true;
+        IsDebtEconEligible = false;
+        IsDebtMilEligible = true;
+        TakeDebtDipToolTip = "Rule 6.1: Take +1 Debt -> +1 Diplomacy AP (Drafted Tile Major)";
+        TakeDebtMilToolTip = "Rule 6.1: Take +1 Debt -> +1 Military AP (Drafted Tile Minor)";
         OnPropertyChanged(nameof(BritainSummary));
         OnPropertyChanged(nameof(FranceSummary));
 
@@ -953,6 +967,9 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     public AsyncRelayCommand BuyBonusWarTileCommand { get; }
     public AsyncRelayCommand ReduceDebtCommand { get; }
     public AsyncRelayCommand TakeDebtCommand { get; }
+    public AsyncRelayCommand TakeDebtDipCommand { get; }
+    public AsyncRelayCommand TakeDebtEconCommand { get; }
+    public AsyncRelayCommand TakeDebtMilCommand { get; }
     public RelayCommand OpenDiscardPileCommand { get; }
     public RelayCommand OpenRemovedPileCommand { get; }
     public RelayCommand ClosePileModalCommand { get; }
@@ -1005,9 +1022,67 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     public bool CanBuyBonusWarTile => !_isAiThinking && HasLegalAction("BuyBonusWarTile");
     public bool CanReduceDebt => !_isAiThinking && HasLegalAction("ReduceDebt");
     public bool CanTakeDebt => !_isAiThinking && HasLegalAction("TakeDebtForAp");
+    public bool CanTakeDebtDip => !_isAiThinking && HasTakeDebtLegalAction("Diplomacy");
+    public bool CanTakeDebtEcon => !_isAiThinking && HasTakeDebtLegalAction("Economic");
+    public bool CanTakeDebtMil => !_isAiThinking && HasTakeDebtLegalAction("Military");
+
+    public bool IsDebtDipEligible
+    {
+        get => _isDebtDipEligible;
+        private set
+        {
+            if (SetProperty(ref _isDebtDipEligible, value))
+                OnPropertyChanged(nameof(HasEligibleDebtOptions));
+        }
+    }
+
+    public bool IsDebtEconEligible
+    {
+        get => _isDebtEconEligible;
+        private set
+        {
+            if (SetProperty(ref _isDebtEconEligible, value))
+                OnPropertyChanged(nameof(HasEligibleDebtOptions));
+        }
+    }
+
+    public bool IsDebtMilEligible
+    {
+        get => _isDebtMilEligible;
+        private set
+        {
+            if (SetProperty(ref _isDebtMilEligible, value))
+                OnPropertyChanged(nameof(HasEligibleDebtOptions));
+        }
+    }
+
+    public bool HasEligibleDebtOptions => IsDebtDipEligible || IsDebtEconEligible || IsDebtMilEligible;
+
+    public string TakeDebtDipToolTip
+    {
+        get => _takeDebtDipToolTip;
+        private set => SetProperty(ref _takeDebtDipToolTip, value);
+    }
+
+    public string TakeDebtEconToolTip
+    {
+        get => _takeDebtEconToolTip;
+        private set => SetProperty(ref _takeDebtEconToolTip, value);
+    }
+
+    public string TakeDebtMilToolTip
+    {
+        get => _takeDebtMilToolTip;
+        private set => SetProperty(ref _takeDebtMilToolTip, value);
+    }
 
     private bool HasLegalAction(string type)
         => _activePlayer == _selectedHumanFaction && _snapshot.LegalActions.Any(a => a.Type == type);
+
+    private bool HasTakeDebtLegalAction(string apType)
+        => _activePlayer == _selectedHumanFaction
+           && _snapshot.LegalActions.Any(a => a.Type == "TakeDebtForAp"
+               && string.Equals(a.ApType, apType, StringComparison.OrdinalIgnoreCase));
 
     // -----------------------------------------------------------------------
     // Board Hitbox Construction (172 board spaces + Navy Box + 22 Advantages + 4 Awards)
@@ -1531,9 +1606,13 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             await ExecuteHumanActionAsync(act);
     }
 
-    private async Task TakeDebtAsync()
+    private async Task TakeDebtForApAsync(string? apType)
     {
-        var act = _snapshot.LegalActions.FirstOrDefault(a => a.Type == "TakeDebtForAp");
+        ActionDto? act = string.IsNullOrWhiteSpace(apType)
+            ? _snapshot.LegalActions.FirstOrDefault(a => a.Type == "TakeDebtForAp")
+            : _snapshot.LegalActions.FirstOrDefault(a =>
+                a.Type == "TakeDebtForAp"
+                && string.Equals(a.ApType, apType, StringComparison.OrdinalIgnoreCase));
         if (act is not null)
             await ExecuteHumanActionAsync(act);
     }
@@ -1734,6 +1813,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         var legalMinistryIds = new HashSet<int>();
 
         bool isHumanTurn = st.ActivePlayer == _selectedHumanFaction;
+        UpdateEligibleDebtButtons(snap, isHumanTurn);
         if (isHumanTurn)
         {
             foreach (var act in snap.LegalActions)
@@ -3081,6 +3161,10 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(CanBuyBonusWarTile));
         OnPropertyChanged(nameof(CanReduceDebt));
         OnPropertyChanged(nameof(CanTakeDebt));
+        OnPropertyChanged(nameof(CanTakeDebtDip));
+        OnPropertyChanged(nameof(CanTakeDebtEcon));
+        OnPropertyChanged(nameof(CanTakeDebtMil));
+        OnPropertyChanged(nameof(HasEligibleDebtOptions));
         OnPropertyChanged(nameof(IsMinistrySelectionPhase));
         OnPropertyChanged(nameof(IsPlayEventPhase));
         OnPropertyChanged(nameof(IsSpendApPhase));
@@ -3094,7 +3178,58 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         BuyBonusWarTileCommand.RaiseCanExecuteChanged();
         ReduceDebtCommand.RaiseCanExecuteChanged();
         TakeDebtCommand.RaiseCanExecuteChanged();
+        TakeDebtDipCommand.RaiseCanExecuteChanged();
+        TakeDebtEconCommand.RaiseCanExecuteChanged();
+        TakeDebtMilCommand.RaiseCanExecuteChanged();
         RaiseMinistrySelectionState();
+    }
+
+    private void UpdateEligibleDebtButtons(UiStateSnapshotDto snap, bool isHumanTurn)
+    {
+        var st = snap.State;
+        bool showDebtChoices = isHumanTurn
+            && (st.Phase == "ActionRoundSpendAp" || st.Phase == "ActionRoundPlayEvent")
+            && snap.EligibleDebtApTypes.Count > 0;
+
+        if (!showDebtChoices)
+        {
+            IsDebtDipEligible = false;
+            IsDebtEconEligible = false;
+            IsDebtMilEligible = false;
+            return;
+        }
+
+        var eligible = new HashSet<string>(snap.EligibleDebtApTypes, StringComparer.OrdinalIgnoreCase);
+        IsDebtDipEligible = eligible.Contains("Diplomacy");
+        IsDebtEconEligible = eligible.Contains("Economic");
+        IsDebtMilEligible = eligible.Contains("Military");
+
+        int humanDebt = _selectedHumanFaction == "Britain" ? _brDebt : _frDebt;
+        int humanDebtLimit = _selectedHumanFaction == "Britain" ? _brDebtLimit : _frDebtLimit;
+        bool atLimit = humanDebt >= humanDebtLimit;
+        bool maxPerAr = st.DebtTakenThisAr >= 2;
+        bool waitingEvent = st.Phase == "ActionRoundPlayEvent";
+        var eventTypes = new HashSet<string>(st.ArEventApTypes, StringComparer.OrdinalIgnoreCase);
+
+        string BuildToolTip(string apType, string shortCode)
+        {
+            string source = eventTypes.Contains(apType)
+                ? "Event AP / Tile"
+                : string.Equals(st.ActiveMajorAction, apType, StringComparison.OrdinalIgnoreCase)
+                    ? "Tile Major AP"
+                    : "Tile Minor AP";
+            if (atLimit)
+                return $"At Debt Limit ({humanDebt}/{humanDebtLimit}) — cannot take Debt into {shortCode}";
+            if (maxPerAr)
+                return $"Already took 2 Debt this Action Round (Rule 6.1 max) — cannot take more {shortCode}";
+            if (waitingEvent)
+                return $"Rule 6.1 ({source}): Play or Skip Event first, then take +1 Debt -> +1 {shortCode}";
+            return $"Rule 6.1 ({source}): Take +1 Debt ({humanDebt}/{humanDebtLimit}) -> +1 {shortCode}";
+        }
+
+        TakeDebtDipToolTip = BuildToolTip("Diplomacy", "DP");
+        TakeDebtEconToolTip = BuildToolTip("Economic", "EP");
+        TakeDebtMilToolTip = BuildToolTip("Military", "MP");
     }
 
     public void Dispose()

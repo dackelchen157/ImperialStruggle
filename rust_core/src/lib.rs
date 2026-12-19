@@ -8,11 +8,11 @@ pub mod state;
 mod tests;
 
 use ai::{choose_action_with_difficulty, choose_best_action, Difficulty};
-use data::GameData;
+use data::{ApType, GameData};
 use effects::get_event_card_valid_targets;
 use rules::{
-    apply_action, collect_public_action_logs, get_legal_actions, record_ap_audit_action, Action,
-    ApAuditRound,
+    apply_action, collect_public_action_logs, eligible_debt_ap_types, get_legal_actions,
+    record_ap_audit_action, Action, ApAuditRound,
 };
 use serde::{Deserialize, Serialize};
 use state::GameState;
@@ -86,6 +86,8 @@ struct UiStateSnapshot<'a> {
     ap_audit_rounds: &'a [ApAuditRound],
     /// Maps each playable Event Card's `card_idx` -> list of valid selectable board `space_idx` targets.
     event_card_targets: HashMap<usize, Vec<usize>>,
+    /// Rule 6.1: Eligible AP types the active player may assign Taken Debt to during this Action Round.
+    eligible_debt_ap_types: Vec<ApType>,
 }
 
 /// Initializes a new Imperial Struggle game engine from the JSON `data/` directory.
@@ -139,12 +141,14 @@ pub unsafe extern "C" fn get_ui_state_json(handle: *const EngineHandle) -> *mut 
                 }
             }
         }
+        let eligible_debt_ap_types = eligible_debt_ap_types(&engine.state, &engine.data);
         let snapshot = UiStateSnapshot {
             state: &engine.state,
             legal_actions,
             public_log: &engine.public_log,
             ap_audit_rounds: &engine.ap_audit_rounds,
             event_card_targets,
+            eligible_debt_ap_types,
         };
         match serde_json::to_string(&snapshot) {
             Ok(json) => CString::new(json).map_or(std::ptr::null_mut(), CString::into_raw),

@@ -292,6 +292,10 @@ pub struct GameState {
     pub event_played_this_ar: bool,
     pub advantage_used_this_ar: bool,
     pub debt_taken_this_ar: u8,
+    /// Rule 6.1: AP types granted by an Event card played during the current Action Round
+    /// (eligible for Taking Debt in addition to the drafted Investment Tile's Major & Minor AP types).
+    #[serde(default)]
+    pub ar_event_ap_types: Vec<ApType>,
     /// Temporary AR-scoped Squadron construction discount (EV_04 South Sea Speculation Bonus: -2 MP).
     #[serde(default)]
     pub ar_squadron_cost_discount: u8,
@@ -423,6 +427,7 @@ impl GameState {
             event_played_this_ar: false,
             advantage_used_this_ar: false,
             debt_taken_this_ar: 0,
+            ar_event_ap_types: Vec::new(),
             ar_squadron_cost_discount: 0,
             ar_spain_austria_unflag_discount: false,
             turn_track_squadrons: [0, 0],

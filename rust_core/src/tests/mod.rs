@@ -2258,3 +2258,209 @@ fn test_c_abi_save_and_load_roundtrip_exact_state_and_snapshot() {
         free_game(h2);
     }
 }
+
+#[test]
+fn test_rule_6_1_debt_ap_choice_major_minor_and_event_ap() {
+    use crate::data::ApType;
+    use crate::rules::{eligible_debt_ap_types, record_ap_audit_action, ApAuditRound};
+
+    let data = load_repo_data();
+    let mut state = GameState::new(&data, 6101);
+    apply_action(&mut state, &data, &Action::SetupTurn).unwrap();
+
+    // Complete Ministry Selection for both factions
+    for _ in 0..4 {
+        let act = get_legal_actions(&state, &data)
+            .into_iter()
+            .find(|a| matches!(a, Action::SelectMinistry { .. }))
+            .unwrap();
+        apply_action(&mut state, &data, &act).unwrap();
+    }
+    assert_eq!(state.phase, Phase::ActionRoundSelectTile);
+
+    // Force active player to Britain and place a Major=Diplomacy / Minor=Military (+Event) tile in pool
+    state.active_player = Faction::Britain;
+    let dp_mil_event_tile = data
+        .investment_tiles
+        .iter()
+        .find(|t| {
+            t.major_action == ApType::Diplomacy
+                && t.minor_action == ApType::Military
+                && t.major_event
+        })
+        .expect("Expected a Diplomacy Major / Military Minor + Event tile");
+    if !state.available_tiles.contains(&dp_mil_event_tile.idx) {
+        state.available_tiles.push(dp_mil_event_tile.idx);
+    }
+
+    // 1. Draft DP/MP tile and skip event -> eligible Debt AP types must be strictly [Diplomacy, Military]
+    let mut audit_rounds: Vec<ApAuditRound> = Vec::new();
+    let draft_act = Action::DraftInvestmentTile {
+        tile_idx: dp_mil_event_tile.idx,
+    };
+    let snap_before_draft = state.clone();
+    apply_action(&mut state, &data, &draft_act).unwrap();
+    record_ap_audit_action(&mut audit_rounds, &snap_before_draft, &state, &draft_act, &data);
+    assert_eq!(
+        eligible_debt_ap_types(&state, &data),
+        vec![ApType::Diplomacy, ApType::Military]
+    );
+    apply_action(&mut state, &data, &Action::SkipEvent).unwrap();
+    assert_eq!(state.phase, Phase::ActionRoundSpendAp);
+
+    let legal = get_legal_actions(&state, &data);
+    assert!(
+        legal.contains(&Action::TakeDebtForAp {
+            ap_type: ApType::Diplomacy
+        }),
+        "Major AP type (Diplomacy) must be legal for TakeDebtForAp"
+    );
+    assert!(
+        legal.contains(&Action::TakeDebtForAp {
+            ap_type: ApType::Military
+        }),
+        "Minor AP type (Military) must be legal for TakeDebtForAp"
+    );
+    assert!(
+        !legal.contains(&Action::TakeDebtForAp {
+            ap_type: ApType::Economic
+        }),
+        "Economic AP must NOT be legal for TakeDebtForAp without an Event granting EP"
+    );
+
+    // Direct attempt to take Debt into ineligible Economic AP must fail
+    assert!(
+        apply_action(
+            &mut state,
+            &data,
+            &Action::TakeDebtForAp {
+                ap_type: ApType::Economic
+            }
+        )
+        .is_err(),
+        "Rule 6.1 must reject TakeDebtForAp(Economic) when neither tile nor Event granted EP"
+    );
+
+    // Taking 1 Debt into Minor AP (Military) must succeed and record +1 MP in AP Audit Ledger
+    let mil_before = state.mil_ap;
+    let debt_before = state.tracks(Faction::Britain).debt;
+    let snap_before_mil = state.clone();
+    let act_mil = Action::TakeDebtForAp {
+        ap_type: ApType::Military,
+    };
+    apply_action(&mut state, &data, &act_mil).unwrap();
+    record_ap_audit_action(&mut audit_rounds, &snap_before_mil, &state, &act_mil, &data);
+    assert_eq!(state.mil_ap, mil_before + 1);
+    assert_eq!(state.tracks(Faction::Britain).debt, debt_before + 1);
+    assert!(
+        audit_rounds
+            .last()
+            .unwrap()
+            .steps
+            .last()
+            .unwrap()
+            .action_label
+            .contains("+1 MP"),
+        "AP Audit Ledger must record +1 MP for Military Debt"
+    );
+
+    // Taking 2nd Debt into Major AP (Diplomacy) must also succeed
+    let dip_before = state.dip_ap;
+    apply_action(
+        &mut state,
+        &data,
+        &Action::TakeDebtForAp {
+            ap_type: ApType::Diplomacy,
+        },
+    )
+    .unwrap();
+    assert_eq!(state.dip_ap, dip_before + 1);
+    assert_eq!(state.debt_taken_this_ar, 2);
+
+    // End Action Round and test Event granting Economic AP (EV_11 Calico Acts: Britain gains +2 EP)
+    apply_action(&mut state, &data, &Action::EndActionRound).unwrap();
+    assert!(
+        state.ar_event_ap_types.is_empty(),
+        "ar_event_ap_types must reset at EndActionRound"
+    );
+
+    state.active_player = Faction::Britain;
+    if !state.available_tiles.contains(&dp_mil_event_tile.idx) {
+        state.available_tiles.push(dp_mil_event_tile.idx);
+    }
+    let calico_idx = data
+        .event_cards
+        .iter()
+        .find(|c| c.number == 11)
+        .expect("EV_11 Calico Acts must exist")
+        .idx;
+    state.card_zones[calico_idx] = CardZone::InBritainHand;
+    state.tracks_mut(Faction::Britain).treaty_points = 2;
+
+    apply_action(
+        &mut state,
+        &data,
+        &Action::DraftInvestmentTile {
+            tile_idx: dp_mil_event_tile.idx,
+        },
+    )
+    .unwrap();
+    apply_action(
+        &mut state,
+        &data,
+        &Action::PlayEventCard {
+            card_idx: calico_idx,
+            pay_tp: true,
+            target_space_idx: None,
+        },
+    )
+    .unwrap();
+
+    assert!(
+        state.ar_event_ap_types.contains(&ApType::Economic),
+        "Playing EV_11 Calico Acts (+2 EP) must record Economic in ar_event_ap_types"
+    );
+    assert_eq!(
+        eligible_debt_ap_types(&state, &data),
+        vec![ApType::Diplomacy, ApType::Military, ApType::Economic]
+    );
+    let legal_with_event = get_legal_actions(&state, &data);
+    assert!(
+        legal_with_event.contains(&Action::TakeDebtForAp {
+            ap_type: ApType::Economic
+        }),
+        "Economic AP must now be eligible for TakeDebtForAp after Event granted EP"
+    );
+
+    let econ_before = state.econ_ap;
+    apply_action(
+        &mut state,
+        &data,
+        &Action::TakeDebtForAp {
+            ap_type: ApType::Economic,
+        },
+    )
+    .unwrap();
+    assert_eq!(state.econ_ap, econ_before + 1);
+
+    // At Debt Limit, no TakeDebtForAp actions may be legal
+    let limit = state.tracks(Faction::Britain).debt_limit;
+    state.tracks_mut(Faction::Britain).debt = limit;
+    let legal_at_limit = get_legal_actions(&state, &data);
+    assert!(
+        !legal_at_limit
+            .iter()
+            .any(|a| matches!(a, Action::TakeDebtForAp { .. })),
+        "No TakeDebtForAp action may be legal when at Debt Limit"
+    );
+    assert!(
+        apply_action(
+            &mut state,
+            &data,
+            &Action::TakeDebtForAp {
+                ap_type: ApType::Diplomacy
+            }
+        )
+        .is_err()
+    );
+}

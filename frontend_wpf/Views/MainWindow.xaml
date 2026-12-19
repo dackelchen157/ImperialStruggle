@@ -119,10 +119,59 @@
                         </Border>
                     </StackPanel>
 
-                    <TextBlock Text="{Binding StatusBanner}"
-                               FontSize="11.5"
-                               Foreground="#F5EEDB"
-                               TextTrimming="CharacterEllipsis" />
+                    <DockPanel LastChildFill="True">
+                        <!-- Rule 6.1 Color-Coded Take Debt AP Buttons (visible for eligible AR AP types; disabled at Debt Limit) -->
+                        <StackPanel DockPanel.Dock="Right"
+                                    Orientation="Horizontal"
+                                    VerticalAlignment="Center"
+                                    Margin="10,0,0,0"
+                                    Visibility="{Binding HasEligibleDebtOptions, Converter={StaticResource BoolToVis}}">
+                            <Button Content="+1 Debt → +1 DP"
+                                    Command="{Binding TakeDebtDipCommand}"
+                                    Visibility="{Binding IsDebtDipEligible, Converter={StaticResource BoolToVis}}"
+                                    ToolTip="{Binding TakeDebtDipToolTip}"
+                                    ToolTipService.ShowOnDisabled="True"
+                                    Style="{StaticResource RoyalButtonStyle}"
+                                    Background="#201E4D"
+                                    BorderBrush="#528BF0"
+                                    Foreground="#D6E7FF"
+                                    FontSize="10.5"
+                                    FontWeight="SemiBold"
+                                    Padding="7,2"
+                                    Margin="0,0,4,0" />
+                            <Button Content="+1 Debt → +1 EP"
+                                    Command="{Binding TakeDebtEconCommand}"
+                                    Visibility="{Binding IsDebtEconEligible, Converter={StaticResource BoolToVis}}"
+                                    ToolTip="{Binding TakeDebtEconToolTip}"
+                                    ToolTipService.ShowOnDisabled="True"
+                                    Style="{StaticResource RoyalButtonStyle}"
+                                    Background="#47281C"
+                                    BorderBrush="#E8BC52"
+                                    Foreground="#FFF0C2"
+                                    FontSize="10.5"
+                                    FontWeight="SemiBold"
+                                    Padding="7,2"
+                                    Margin="0,0,4,0" />
+                            <Button Content="+1 Debt → +1 MP"
+                                    Command="{Binding TakeDebtMilCommand}"
+                                    Visibility="{Binding IsDebtMilEligible, Converter={StaticResource BoolToVis}}"
+                                    ToolTip="{Binding TakeDebtMilToolTip}"
+                                    ToolTipService.ShowOnDisabled="True"
+                                    Style="{StaticResource RoyalButtonStyle}"
+                                    Background="#4D172B"
+                                    BorderBrush="#E85A68"
+                                    Foreground="#FFD1D6"
+                                    FontSize="10.5"
+                                    FontWeight="SemiBold"
+                                    Padding="7,2" />
+                        </StackPanel>
+
+                        <TextBlock Text="{Binding StatusBanner}"
+                                   VerticalAlignment="Center"
+                                   FontSize="11.5"
+                                   Foreground="#F5EEDB"
+                                   TextTrimming="CharacterEllipsis" />
+                    </DockPanel>
                 </StackPanel>
 
                 <!-- Right: VP & Faction Track Summaries -->

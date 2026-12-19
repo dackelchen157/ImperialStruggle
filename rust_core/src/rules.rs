@@ -492,6 +492,29 @@ pub fn squadron_construct_cost(state: &GameState, faction: Faction, data: &GameD
 }
 
 /// Returns all legal actions available in the current `GameState`.
+/// Rule 6.1: Returns the eligible AP types that the active player may assign Taken Debt to
+/// during the current Action Round — the deduplicated union of:
+/// (a) the drafted Investment Tile's Major AP type,
+/// (b) the drafted Investment Tile's Minor AP type, and
+/// (c) any AP type granted by an Event card played during this Action Round.
+pub fn eligible_debt_ap_types(state: &GameState, data: &GameData) -> Vec<ApType> {
+    let mut out = Vec::with_capacity(3);
+    if let Some(tid) = state.selected_tile {
+        if let Some(tdef) = data.investment_tiles.get(tid) {
+            out.push(tdef.major_action);
+            if !out.contains(&tdef.minor_action) {
+                out.push(tdef.minor_action);
+            }
+        }
+    }
+    for &ap in &state.ar_event_ap_types {
+        if !out.contains(&ap) {
+            out.push(ap);
+        }
+    }
+    out
+}
+
 pub fn get_legal_actions(state: &GameState, data: &GameData) -> Vec<Action> {
     let mut actions = Vec::new();
     match state.phase {
@@ -722,17 +745,13 @@ pub fn get_legal_actions(state: &GameState, data: &GameData) -> Vec<Action> {
                 }
             }
 
-            // 5. Take Debt for +1 AP (up to Debt Limit, max 2 per Action Round)
+            // 5. Rule 6.1: Take Debt for +1 AP into any eligible AP type
+            //    (drafted Investment Tile's Major AP, Minor AP, or any AP granted by an Event this AR),
+            //    up to Debt Limit, max 2 per Action Round.
             if state.debt_taken_this_ar < 2 && state.tracks(p).debt < state.tracks(p).debt_limit {
-                actions.push(Action::TakeDebtForAp {
-                    ap_type: ApType::Diplomacy,
-                });
-                actions.push(Action::TakeDebtForAp {
-                    ap_type: ApType::Military,
-                });
-                actions.push(Action::TakeDebtForAp {
-                    ap_type: ApType::Economic,
-                });
+                for ap_type in eligible_debt_ap_types(state, data) {
+                    actions.push(Action::TakeDebtForAp { ap_type });
+                }
             }
 
             // 6. Activate an owned ready (not newly acquired and not exhausted) Advantage tile (once per AR)
@@ -932,6 +951,7 @@ pub fn apply_action(
             state.event_played_this_ar = false;
             state.advantage_used_this_ar = false;
             state.debt_taken_this_ar = 0;
+            state.ar_event_ap_types.clear();
             state.ar_squadron_cost_discount = 0;
             state.ar_spain_austria_unflag_discount = false;
 
@@ -998,8 +1018,18 @@ pub fn apply_action(
             };
             state.event_played_this_ar = true;
 
+            let (pre_dip, pre_mil, pre_econ) = (state.dip_ap, state.mil_ap, state.econ_ap);
             let eff = event_card_effect(cdef.number);
             let bonus_hit = execute_card_effect_with_target(state, p, &eff, *target_space_idx, data);
+            if state.dip_ap > pre_dip && !state.ar_event_ap_types.contains(&ApType::Diplomacy) {
+                state.ar_event_ap_types.push(ApType::Diplomacy);
+            }
+            if state.mil_ap > pre_mil && !state.ar_event_ap_types.contains(&ApType::Military) {
+                state.ar_event_ap_types.push(ApType::Military);
+            }
+            if state.econ_ap > pre_econ && !state.ar_event_ap_types.contains(&ApType::Economic) {
+                state.ar_event_ap_types.push(ApType::Economic);
+            }
 
             // M-26 Lavoisier: +1 AP to Major/Minor action when Event bonus triggers
             if bonus_hit && state.has_active_ministry(p, "M-26", data) {
@@ -1220,6 +1250,12 @@ pub fn apply_action(
             if state.debt_taken_this_ar >= 2 || state.tracks(p).debt >= state.tracks(p).debt_limit {
                 return Err("Cannot take more Debt this Action Round.".into());
             }
+            if !eligible_debt_ap_types(state, data).contains(ap_type) {
+                return Err(format!(
+                    "Rule 6.1: {:?} AP is not eligible for Taking Debt this Action Round.",
+                    ap_type
+                ));
+            }
             state.debt_taken_this_ar += 1;
             state.add_debt(p, 1, data);
             // M-23 Turgot: first Debt taken per AR grants +1 extra AP if FR has more Available Debt
@@ -1277,6 +1313,7 @@ pub fn apply_action(
             state.active_major_action = None;
             state.can_play_event = false;
             state.can_mil_upgrade = false;
+            state.ar_event_ap_types.clear();
             state.ar_squadron_cost_discount = 0;
             state.ar_spain_austria_unflag_discount = false;
             state.ar_start_alignments = None;
@@ -2836,7 +2873,17 @@ pub fn collect_public_action_logs(
             entries.push(format!("{} reduces Debt by 1 ({:?})", actor_name, ap_type));
         }
         Action::TakeDebtForAp { ap_type } => {
-            entries.push(format!("{} takes +1 Debt for +1 {:?} AP", actor_name, ap_type));
+            let gained = match ap_type {
+                ApType::Diplomacy => after.dip_ap.saturating_sub(before.dip_ap),
+                ApType::Military => after.mil_ap.saturating_sub(before.mil_ap),
+                ApType::Economic => after.econ_ap.saturating_sub(before.econ_ap),
+            };
+            entries.push(format!(
+                "{} takes +1 Debt for +{} {:?} AP",
+                actor_name,
+                gained.max(1),
+                ap_type
+            ));
         }
         Action::ActivateAdvantage { advantage_idx } => {
             if let Some(a) = data.advantages.get(*advantage_idx) {

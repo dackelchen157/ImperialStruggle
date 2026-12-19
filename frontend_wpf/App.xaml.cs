@@ -336,6 +336,9 @@ public partial class App : Application
 
             if (vm.Phase == "ActionRoundSpendAp" && vm.ActivePlayer == "Britain")
             {
+                if (!vm.HasEligibleDebtOptions || !vm.IsDebtMilEligible || !vm.IsDebtDipEligible || !vm.CanTakeDebtMil || !vm.CanTakeDebtDip)
+                    throw new Exception($"Expected Rule 6.1 eligible Debt AP buttons for drafted Military/Diplomacy tile, got Dip={vm.IsDebtDipEligible}/{vm.CanTakeDebtDip}, Econ={vm.IsDebtEconEligible}/{vm.CanTakeDebtEcon}, Mil={vm.IsDebtMilEligible}/{vm.CanTakeDebtMil}");
+                Console.WriteLine($"[SmokeTest] Verified Rule 6.1 Debt AP buttons (DP={vm.IsDebtDipEligible}, EP={vm.IsDebtEconEligible}, MP={vm.IsDebtMilEligible})!");
                 var legalSpace = vm.BoardSpaces.FirstOrDefault(s => s.IsLegalTarget && s.SpaceIndex.HasValue);
                 if (legalSpace is not null)
                 {

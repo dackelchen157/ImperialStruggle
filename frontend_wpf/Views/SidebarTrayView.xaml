@@ -653,11 +653,64 @@
                                 </Border>
                             </UniformGrid>
 
-                            <UniformGrid Columns="2">
-                                <Button Content="Reduce Debt (-2 AP)" Style="{StaticResource QuickActionBtnStyle}" Command="{Binding ReduceDebtCommand}" FontSize="11" Margin="0,0,3,3" HorizontalAlignment="Stretch" />
-                                <Button Content="Take Debt (+1 AP)" Style="{StaticResource QuickActionBtnStyle}" Command="{Binding TakeDebtCommand}" FontSize="11" Margin="3,0,0,3" HorizontalAlignment="Stretch" />
-                                <Button Content="Build Squadron" Style="{StaticResource QuickActionBtnStyle}" Command="{Binding ConstructSquadronCommand}" FontSize="11" Margin="0,3,3,0" HorizontalAlignment="Stretch" />
-                                <Button Content="+1 Bonus War Tile" Style="{StaticResource QuickActionBtnStyle}" Command="{Binding BuyBonusWarTileCommand}" FontSize="11" Margin="3,3,0,0" HorizontalAlignment="Stretch" />
+                            <!-- Rule 6.1 Color-Coded Take Debt AP Choice Strip -->
+                            <StackPanel Visibility="{Binding HasEligibleDebtOptions, Converter={StaticResource BoolToVis}}"
+                                        Margin="0,0,0,6">
+                                <TextBlock Text="TAKE DEBT FOR AP (RULE 6.1)"
+                                           FontSize="9.5"
+                                           FontWeight="Bold"
+                                           Foreground="#D4BFE0"
+                                           Margin="0,0,0,4" />
+                                <UniformGrid Rows="1" Margin="-2,0">
+                                    <Button Content="+1 Debt → +1 DP"
+                                            Command="{Binding TakeDebtDipCommand}"
+                                            Visibility="{Binding IsDebtDipEligible, Converter={StaticResource BoolToVis}}"
+                                            ToolTip="{Binding TakeDebtDipToolTip}"
+                                            ToolTipService.ShowOnDisabled="True"
+                                            Style="{StaticResource RoyalButtonStyle}"
+                                            Background="#201E4D"
+                                            BorderBrush="#528BF0"
+                                            Foreground="#D6E7FF"
+                                            FontSize="10.5"
+                                            FontWeight="SemiBold"
+                                            Padding="4,4"
+                                            Margin="2,0"
+                                            HorizontalAlignment="Stretch" />
+                                    <Button Content="+1 Debt → +1 EP"
+                                            Command="{Binding TakeDebtEconCommand}"
+                                            Visibility="{Binding IsDebtEconEligible, Converter={StaticResource BoolToVis}}"
+                                            ToolTip="{Binding TakeDebtEconToolTip}"
+                                            ToolTipService.ShowOnDisabled="True"
+                                            Style="{StaticResource RoyalButtonStyle}"
+                                            Background="#47281C"
+                                            BorderBrush="#E8BC52"
+                                            Foreground="#FFF0C2"
+                                            FontSize="10.5"
+                                            FontWeight="SemiBold"
+                                            Padding="4,4"
+                                            Margin="2,0"
+                                            HorizontalAlignment="Stretch" />
+                                    <Button Content="+1 Debt → +1 MP"
+                                            Command="{Binding TakeDebtMilCommand}"
+                                            Visibility="{Binding IsDebtMilEligible, Converter={StaticResource BoolToVis}}"
+                                            ToolTip="{Binding TakeDebtMilToolTip}"
+                                            ToolTipService.ShowOnDisabled="True"
+                                            Style="{StaticResource RoyalButtonStyle}"
+                                            Background="#4D172B"
+                                            BorderBrush="#E85A68"
+                                            Foreground="#FFD1D6"
+                                            FontSize="10.5"
+                                            FontWeight="SemiBold"
+                                            Padding="4,4"
+                                            Margin="2,0"
+                                            HorizontalAlignment="Stretch" />
+                                </UniformGrid>
+                            </StackPanel>
+
+                            <UniformGrid Columns="3">
+                                <Button Content="Reduce Debt" ToolTip="Spend 2 AP to reduce Debt by 1" Style="{StaticResource QuickActionBtnStyle}" Command="{Binding ReduceDebtCommand}" FontSize="10.5" Padding="4,5" Margin="0,0,3,0" HorizontalAlignment="Stretch" />
+                                <Button Content="Build Squadron" ToolTip="Spend 2 MP to build a Squadron into Navy Box" Style="{StaticResource QuickActionBtnStyle}" Command="{Binding ConstructSquadronCommand}" FontSize="10.5" Padding="4,5" Margin="1.5,0" HorizontalAlignment="Stretch" />
+                                <Button Content="+1 War Tile" ToolTip="Spend 2 MP (Rule 5.6.1) to place a hidden Bonus War Tile" Style="{StaticResource QuickActionBtnStyle}" Command="{Binding BuyBonusWarTileCommand}" FontSize="10.5" Padding="4,5" Margin="3,0,0,0" HorizontalAlignment="Stretch" />
                             </UniformGrid>
                         </StackPanel>
                     </Border>
