@@ -138,7 +138,13 @@ public sealed class RustEngineBridge : IDisposable
     private static string MarshalAndFree(IntPtr ptr, string operation)
     {
         if (ptr == IntPtr.Zero)
-            throw new InvalidOperationException($"Rust engine returned null pointer for {operation}.");
+        {
+            string? detail = ReadLastEngineError();
+            string msg = string.IsNullOrWhiteSpace(detail)
+                ? $"Rust engine returned null pointer for {operation}."
+                : $"Rust engine returned null pointer for {operation}. Rust detail: {detail}";
+            throw new InvalidOperationException(msg);
+        }
 
         try
         {
@@ -148,6 +154,28 @@ public sealed class RustEngineBridge : IDisposable
         finally
         {
             NativeMethods.free_string(ptr);
+        }
+    }
+
+    private static string? ReadLastEngineError()
+    {
+        try
+        {
+            IntPtr errPtr = NativeMethods.get_last_engine_error();
+            if (errPtr == IntPtr.Zero)
+                return null;
+            try
+            {
+                return Marshal.PtrToStringUTF8(errPtr);
+            }
+            finally
+            {
+                NativeMethods.free_string(errPtr);
+            }
+        }
+        catch
+        {
+            return null;
         }
     }
 
@@ -210,6 +238,9 @@ public sealed class RustEngineBridge : IDisposable
 
         [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         internal static extern void free_game(IntPtr handle);
+
+        [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern IntPtr get_last_engine_error();
 
         [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         internal static extern void free_string(IntPtr ptr);

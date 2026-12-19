@@ -226,7 +226,7 @@ pub fn run_ismcts_search(
                     let mut best_p = f64::NEG_INFINITY;
                     for (i, a) in untried.iter().enumerate() {
                         let p = score_action_prior(&sim, a, sim.active_player, data);
-                        if p > best_p {
+                        if p.is_finite() && p > best_p {
                             best_p = p;
                             best_i = i;
                         }
@@ -292,7 +292,7 @@ pub fn run_ismcts_search(
                 for (i, a) in legal.iter().enumerate() {
                     let jitter = (rng.next_u64() & 0xFF) as f64 * 0.001;
                     let s = score_action_prior(&sim, a, sim.active_player, data) + jitter;
-                    if s > best_s {
+                    if s.is_finite() && s > best_s {
                         best_s = s;
                         best_i = i;
                     }
@@ -366,8 +366,14 @@ pub fn run_ismcts_search(
     };
 
     let (best_action, est_prob) = match chosen_entry {
-        Some((ch_idx, _, q)) => (nodes[ch_idx].action.clone(), q),
-        None => (Some(root_legal[0].clone()), evaluate_state(state, faction, data)),
+        Some((ch_idx, _, q)) => (
+            nodes
+                .get(ch_idx)
+                .and_then(|n| n.action.clone())
+                .or_else(|| root_legal.first().cloned()),
+            q,
+        ),
+        None => (root_legal.first().cloned(), evaluate_state(state, faction, data)),
     };
 
     SearchStats {

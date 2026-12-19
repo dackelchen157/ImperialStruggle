@@ -3315,3 +3315,183 @@ fn test_silk_and_22_advantages_plus_rule_9_1_tp_conversion() {
             .any(|a| matches!(a, Action::SpendTreatyPointForAp { .. }))
     );
 }
+
+#[test]
+fn test_compute_ai_move_never_returns_null_across_full_ai_turns() {
+    use crate::ai::mcts::run_ismcts_search;
+    use crate::state::PendingWarTileDraw;
+    use crate::{
+        apply_action_json, compute_ai_move_json, compute_ai_move_ms_json, free_game, free_string,
+        get_last_engine_error, init_game,
+    };
+    use std::ffi::{CStr, CString};
+
+    let data = load_repo_data();
+    let data_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../data");
+    let c_dir = CString::new(data_dir.to_str().unwrap()).unwrap();
+
+    // 1. Explicitly exercise AI BuyBonusWarTile -> PlaceBonusWarTile (including 2/2 bumping!),
+    //    ActivateAdvantage (Algonquin Raids), and SpendTreatyPointForAp via C FFI compute_ai_move_json(difficulty=1)
+    unsafe {
+        let h = init_game(c_dir.as_ptr(), 9911);
+        assert!(!h.is_null());
+        {
+            let eng = &mut *h;
+            apply_action(&mut eng.state, &eng.data, &Action::SetupTurn).unwrap();
+            // Draft a tile with Military Major/Minor so BuyBonusWarTile + SpendTreatyPointForAp are both legal
+            let mil_tile = eng
+                .state
+                .available_tiles
+                .iter()
+                .copied()
+                .find(|&tid| eng.data.investment_tiles[tid].military_ap > 0)
+                .unwrap_or(eng.state.available_tiles[0]);
+            eng.state.phase = Phase::ActionRoundSelectTile;
+            eng.state.active_player = Faction::France;
+            eng.state.action_round = 1;
+            apply_action(
+                &mut eng.state,
+                &eng.data,
+                &Action::DraftInvestmentTile { tile_idx: mil_tile },
+            )
+            .unwrap();
+            if eng.state.phase == Phase::ActionRoundPlayEvent {
+                apply_action(&mut eng.state, &eng.data, &Action::SkipEvent).unwrap();
+            }
+            eng.state.mil_ap = 4;
+            eng.state.dip_ap = 2;
+            eng.state.econ_ap = 2;
+            eng.state.tracks_mut(Faction::France).treaty_points = 5;
+
+            // Verify ActivateAdvantage + SpendTreatyPointForAp + BuyBonusWarTile are all legal in this AI state
+            let legal_before = get_legal_actions(&eng.state, &eng.data);
+            assert!(legal_before.iter().any(|a| matches!(a, Action::BuyBonusWarTile)));
+            assert!(legal_before.iter().any(|a| matches!(a, Action::ActivateAdvantage { .. })));
+            assert!(legal_before.iter().any(|a| matches!(a, Action::SpendTreatyPointForAp { .. })));
+
+            // Fill France's Theater 0 to 2/2 Bonus tiles (1 Basic + 2 Bonus) so bumping options are generated!
+            let _ = eng.state.assign_bonus_war_tile(Faction::France, Some(0));
+            assert_eq!(eng.state.theater_bonus_tile_count(Faction::France, 0, &eng.data), 2);
+
+            // Trigger BuyBonusWarTile -> enters pending_bonus_war_tile state for France AI
+            apply_action(&mut eng.state, &eng.data, &Action::BuyBonusWarTile).unwrap();
+            assert!(eng.state.pending_bonus_war_tile.is_some());
+            assert!(
+                get_legal_actions(&eng.state, &eng.data)
+                    .iter()
+                    .any(|a| matches!(a, Action::PlaceBonusWarTile { bump_tile_idx: Some(_), .. })),
+                "2/2 theater must expose bumping PlaceBonusWarTile candidates to AI"
+            );
+        }
+
+        // Must return a valid PlaceBonusWarTile JSON (non-null) at Normal difficulty (1)
+        let ptr_place = compute_ai_move_json(h, 1);
+        assert!(
+            !ptr_place.is_null(),
+            "compute_ai_move_json(1) returned NULL on pending_bonus_war_tile!"
+        );
+        let place_json = CStr::from_ptr(ptr_place).to_str().unwrap().to_string();
+        assert!(
+            place_json.contains("PlaceBonusWarTile"),
+            "Expected PlaceBonusWarTile, got {}",
+            place_json
+        );
+        let next_ptr = apply_action_json(h, ptr_place);
+        free_string(ptr_place);
+        assert!(!next_ptr.is_null());
+        free_string(next_ptr);
+        assert!((&*h).state.pending_bonus_war_tile.is_none());
+
+        // 1b. Defensive edge case: force pending_bonus_war_tile when ALL 4 active theaters are ALREADY 2/2 full!
+        //     Verify compute_ai_move_json(1) still returns non-null and cleanly releases the pending tile.
+        {
+            let eng = &mut *h;
+            for t_i in 0..4 {
+                while eng.state.theater_bonus_tile_count(Faction::France, t_i, &eng.data) < 2 {
+                    assert!(eng.state.assign_bonus_war_tile(Faction::France, Some(t_i)));
+                }
+            }
+            assert!(
+                !eng.state.can_assign_bonus_war_tile_checked(Faction::France, &eng.data),
+                "All 4 theaters at 2/2 must report can_assign_bonus_war_tile_checked == false"
+            );
+            let stray_tid = eng
+                .state
+                .upcoming_war
+                .as_mut()
+                .unwrap()
+                .remaining_bonus_pool[Faction::France.idx()]
+                .pop()
+                .unwrap();
+            eng.state.pending_bonus_war_tile = Some(PendingWarTileDraw {
+                faction: Faction::France,
+                tile_idx: stray_tid,
+                forced_theater_idx: None,
+                remaining_draws_after: 0,
+                return_phase: Phase::ActionRoundSpendAp,
+            });
+        }
+        let ptr_overflow = compute_ai_move_json(h, 1);
+        assert!(
+            !ptr_overflow.is_null(),
+            "compute_ai_move_json(1) must NOT return NULL even if pending_bonus_war_tile overflows all 2/2 theaters!"
+        );
+        let next_ov = apply_action_json(h, ptr_overflow);
+        free_string(ptr_overflow);
+        assert!(!next_ov.is_null(), "apply_action_json must cleanly release overflowing pending_bonus_war_tile");
+        free_string(next_ov);
+        assert!((&*h).state.pending_bonus_war_tile.is_none());
+
+        // 1c. Verify get_last_engine_error returns empty/clean after successful calls and runs 40 more AI steps
+        let err_ptr = get_last_engine_error();
+        assert!(!err_ptr.is_null());
+        let err_str = CStr::from_ptr(err_ptr).to_str().unwrap().to_string();
+        free_string(err_ptr);
+        assert!(err_str.is_empty(), "Expected clean last error, got: {}", err_str);
+
+        for step_i in 0..40 {
+            if (&*h).state.phase == Phase::GameOver {
+                break;
+            }
+            let ptr = if step_i < 3 {
+                compute_ai_move_json(h, 1)
+            } else {
+                compute_ai_move_ms_json(h, 10)
+            };
+            assert!(
+                !ptr.is_null(),
+                "compute_ai_move returned NULL during AI turn at step {}!",
+                step_i
+            );
+            let next_ptr = apply_action_json(h, ptr);
+            free_string(ptr);
+            assert!(!next_ptr.is_null());
+            free_string(next_ptr);
+        }
+        free_game(h);
+    }
+
+    // 2. Stress test 10 full AI-vs-AI games across all phases (T1..T6, Wars, Ministries, BWT, TP, Advantages)
+    for seed in 1..=10u64 {
+        let mut st = GameState::new(&data, seed * 31337);
+        for step_i in 0..600 {
+            if st.phase == Phase::GameOver {
+                break;
+            }
+            let actor = st
+                .pending_bonus_war_tile
+                .as_ref()
+                .map_or(st.active_player, |p| p.faction);
+            let stats = run_ismcts_search(&st, actor, 5, 6, 0.0, seed + step_i, &data);
+            let act = stats.best_action.unwrap_or_else(|| {
+                panic!(
+                    "IS-MCTS returned None! seed={} step={} phase={:?} active={:?} turn={} ar={} pending_bwt={:?}",
+                    seed, step_i, st.phase, st.active_player, st.turn, st.action_round, st.pending_bonus_war_tile
+                )
+            });
+            apply_action(&mut st, &data, &act).unwrap_or_else(|e| {
+                panic!("apply_action failed on AI move {:?}: {}", act, e);
+            });
+        }
+    }
+}

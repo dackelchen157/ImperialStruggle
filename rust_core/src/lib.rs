@@ -20,6 +20,44 @@ use std::collections::HashMap;
 use std::ffi::{CStr, CString};
 use std::os::raw::c_char;
 use std::path::Path;
+use std::sync::{Mutex, OnceLock};
+
+static LAST_ENGINE_ERROR: OnceLock<Mutex<String>> = OnceLock::new();
+
+fn set_last_engine_error(msg: impl Into<String>) {
+    let s = msg.into();
+    eprintln!("[imperial_struggle_core] {}", s);
+    if let Ok(mut guard) = LAST_ENGINE_ERROR.get_or_init(|| Mutex::new(String::new())).lock() {
+        *guard = s;
+    }
+}
+
+fn clear_last_engine_error() {
+    if let Ok(mut guard) = LAST_ENGINE_ERROR.get_or_init(|| Mutex::new(String::new())).lock() {
+        guard.clear();
+    }
+}
+
+fn panic_payload_to_string(payload: Box<dyn std::any::Any + Send>) -> String {
+    if let Some(s) = payload.downcast_ref::<&str>() {
+        (*s).to_string()
+    } else if let Some(s) = payload.downcast_ref::<String>() {
+        s.clone()
+    } else {
+        "Unknown panic payload".to_string()
+    }
+}
+
+/// Returns the last Rust FFI error or captured panic message as a UTF-8 C string (free with `free_string`).
+#[no_mangle]
+pub unsafe extern "C" fn get_last_engine_error() -> *mut c_char {
+    let msg = LAST_ENGINE_ERROR
+        .get_or_init(|| Mutex::new(String::new()))
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or_default();
+    CString::new(msg).map_or(std::ptr::null_mut(), CString::into_raw)
+}
 
 /// Container held across the C-ABI boundary for C# / WPF P/Invoke interop.
 pub struct EngineHandle {
@@ -142,8 +180,10 @@ pub unsafe extern "C" fn init_game(data_dir_path: *const c_char, seed: u64) -> *
 /// Caller must free the returned string with `free_string`.
 #[no_mangle]
 pub unsafe extern "C" fn get_ui_state_json(handle: *const EngineHandle) -> *mut c_char {
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+    clear_last_engine_error();
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         if handle.is_null() {
+            set_last_engine_error("get_ui_state_json received null EngineHandle");
             return std::ptr::null_mut();
         }
         let engine = &*handle;
@@ -196,11 +236,28 @@ pub unsafe extern "C" fn get_ui_state_json(handle: *const EngineHandle) -> *mut 
             pending_bonus_war_tile,
         };
         match serde_json::to_string(&snapshot) {
-            Ok(json) => CString::new(json).map_or(std::ptr::null_mut(), CString::into_raw),
-            Err(_) => std::ptr::null_mut(),
+            Ok(json) => CString::new(json).map_or_else(
+                |e| {
+                    set_last_engine_error(format!("CString error in get_ui_state_json: {}", e));
+                    std::ptr::null_mut()
+                },
+                CString::into_raw,
+            ),
+            Err(e) => {
+                set_last_engine_error(format!("JSON serialize error in get_ui_state_json: {}", e));
+                std::ptr::null_mut()
+            }
         }
-    }))
-    .unwrap_or(std::ptr::null_mut())
+    })) {
+        Ok(ptr) => ptr,
+        Err(payload) => {
+            set_last_engine_error(format!(
+                "PANIC in get_ui_state_json: {}",
+                panic_payload_to_string(payload)
+            ));
+            std::ptr::null_mut()
+        }
+    }
 }
 
 /// Parses a JSON-encoded `Action`, applies it to the engine, and returns the updated UI JSON snapshot.
@@ -209,19 +266,24 @@ pub unsafe extern "C" fn apply_action_json(
     handle: *mut EngineHandle,
     action_json: *const c_char,
 ) -> *mut c_char {
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+    clear_last_engine_error();
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         if handle.is_null() || action_json.is_null() {
+            set_last_engine_error("apply_action_json received null handle or action_json");
             return std::ptr::null_mut();
         }
         let engine = &mut *handle;
         let Ok(json_str) = CStr::from_ptr(action_json).to_str() else {
+            set_last_engine_error("apply_action_json received invalid UTF-8");
             return std::ptr::null_mut();
         };
         let Ok(action) = serde_json::from_str::<Action>(json_str) else {
+            set_last_engine_error(format!("apply_action_json failed to parse Action JSON: {}", json_str));
             return std::ptr::null_mut();
         };
         let before = engine.state.clone();
-        if apply_action(&mut engine.state, &engine.data, &action).is_err() {
+        if let Err(err) = apply_action(&mut engine.state, &engine.data, &action) {
+            set_last_engine_error(format!("apply_action rejected {:?}: {}", action, err));
             return std::ptr::null_mut();
         }
         let mut new_logs = collect_public_action_logs(&before, &engine.state, &action, &engine.data);
@@ -234,8 +296,16 @@ pub unsafe extern "C" fn apply_action_json(
             &engine.data,
         );
         get_ui_state_json(handle)
-    }))
-    .unwrap_or(std::ptr::null_mut())
+    })) {
+        Ok(ptr) => ptr,
+        Err(payload) => {
+            set_last_engine_error(format!(
+                "PANIC in apply_action_json: {}",
+                panic_payload_to_string(payload)
+            ));
+            std::ptr::null_mut()
+        }
+    }
 }
 
 /// Computes the AI's recommended move as a JSON-encoded `Action` string using
@@ -246,24 +316,57 @@ pub unsafe extern "C" fn compute_ai_move_json(
     handle: *const EngineHandle,
     difficulty_level: u32,
 ) -> *mut c_char {
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+    clear_last_engine_error();
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         if handle.is_null() {
+            set_last_engine_error("compute_ai_move_json received null EngineHandle");
             return std::ptr::null_mut();
         }
         let engine = &*handle;
         let difficulty = Difficulty::from_level(difficulty_level);
-        let faction = engine.state.active_player;
-        let Some(action) =
-            choose_action_with_difficulty(&engine.state, faction, difficulty, &engine.data)
-        else {
+        let faction = engine
+            .state
+            .pending_bonus_war_tile
+            .as_ref()
+            .map_or(engine.state.active_player, |p| p.faction);
+        let action = choose_action_with_difficulty(&engine.state, faction, difficulty, &engine.data)
+            .or_else(|| get_legal_actions(&engine.state, &engine.data).into_iter().next());
+        let Some(action) = action else {
+            set_last_engine_error(format!(
+                "compute_ai_move_json(difficulty={}): no legal actions (phase={:?}, active={:?}, turn={}, ar={}, pending_bwt={:?})",
+                difficulty_level,
+                engine.state.phase,
+                engine.state.active_player,
+                engine.state.turn,
+                engine.state.action_round,
+                engine.state.pending_bonus_war_tile
+            ));
             return std::ptr::null_mut();
         };
         match serde_json::to_string(&action) {
-            Ok(json) => CString::new(json).map_or(std::ptr::null_mut(), CString::into_raw),
-            Err(_) => std::ptr::null_mut(),
+            Ok(json) => CString::new(json).map_or_else(
+                |e| {
+                    set_last_engine_error(format!("CString error in compute_ai_move_json: {}", e));
+                    std::ptr::null_mut()
+                },
+                CString::into_raw,
+            ),
+            Err(e) => {
+                set_last_engine_error(format!("JSON serialize error in compute_ai_move_json: {}", e));
+                std::ptr::null_mut()
+            }
         }
-    }))
-    .unwrap_or(std::ptr::null_mut())
+    })) {
+        Ok(ptr) => ptr,
+        Err(payload) => {
+            set_last_engine_error(format!(
+                "PANIC in compute_ai_move_json(difficulty={}): {}",
+                difficulty_level,
+                panic_payload_to_string(payload)
+            ));
+            std::ptr::null_mut()
+        }
+    }
 }
 
 /// Computes the AI's recommended move as a JSON-encoded `Action` string using
@@ -274,22 +377,56 @@ pub unsafe extern "C" fn compute_ai_move_ms_json(
     handle: *const EngineHandle,
     time_budget_ms: u64,
 ) -> *mut c_char {
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+    clear_last_engine_error();
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         if handle.is_null() {
+            set_last_engine_error("compute_ai_move_ms_json received null EngineHandle");
             return std::ptr::null_mut();
         }
         let engine = &*handle;
-        let faction = engine.state.active_player;
-        let Some(action) = choose_best_action(&engine.state, faction, time_budget_ms, &engine.data)
-        else {
+        let faction = engine
+            .state
+            .pending_bonus_war_tile
+            .as_ref()
+            .map_or(engine.state.active_player, |p| p.faction);
+        let action = choose_best_action(&engine.state, faction, time_budget_ms, &engine.data)
+            .or_else(|| get_legal_actions(&engine.state, &engine.data).into_iter().next());
+        let Some(action) = action else {
+            set_last_engine_error(format!(
+                "compute_ai_move_ms_json(ms={}): no legal actions (phase={:?}, active={:?}, turn={}, ar={}, pending_bwt={:?})",
+                time_budget_ms,
+                engine.state.phase,
+                engine.state.active_player,
+                engine.state.turn,
+                engine.state.action_round,
+                engine.state.pending_bonus_war_tile
+            ));
             return std::ptr::null_mut();
         };
         match serde_json::to_string(&action) {
-            Ok(json) => CString::new(json).map_or(std::ptr::null_mut(), CString::into_raw),
-            Err(_) => std::ptr::null_mut(),
+            Ok(json) => CString::new(json).map_or_else(
+                |e| {
+                    set_last_engine_error(format!("CString error in compute_ai_move_ms_json: {}", e));
+                    std::ptr::null_mut()
+                },
+                CString::into_raw,
+            ),
+            Err(e) => {
+                set_last_engine_error(format!("JSON serialize error in compute_ai_move_ms_json: {}", e));
+                std::ptr::null_mut()
+            }
         }
-    }))
-    .unwrap_or(std::ptr::null_mut())
+    })) {
+        Ok(ptr) => ptr,
+        Err(payload) => {
+            set_last_engine_error(format!(
+                "PANIC in compute_ai_move_ms_json(ms={}): {}",
+                time_budget_ms,
+                panic_payload_to_string(payload)
+            ));
+            std::ptr::null_mut()
+        }
+    }
 }
 
 /// Exports the complete engine session (`GameState`, sanitized `public_log`, and `ap_audit_rounds`)

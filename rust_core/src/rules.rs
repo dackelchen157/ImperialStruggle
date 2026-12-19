@@ -672,6 +672,9 @@ pub fn can_activate_advantage(
 
 pub fn get_legal_actions(state: &GameState, data: &GameData) -> Vec<Action> {
     let mut actions = Vec::new();
+    if state.phase == Phase::GameOver {
+        return actions;
+    }
 
     // Rule 5.6.1: If a drawn Bonus War Tile is awaiting theater assignment, ONLY PlaceBonusWarTile is legal.
     if let Some(pending) = &state.pending_bonus_war_tile {
@@ -737,6 +740,15 @@ pub fn get_legal_actions(state: &GameState, data: &GameData) -> Vec<Action> {
                 }
             }
         }
+        // Defensive fallback: if all active theaters are already 2/2 full (or no upcoming war),
+        // expose a release PlaceBonusWarTile so the engine & AI can never deadlock with 0 legal actions.
+        if actions.is_empty() {
+            actions.push(Action::PlaceBonusWarTile {
+                theater_idx: 0,
+                bump_tile_idx: None,
+                relocate_theater_idx: None,
+            });
+        }
         return actions;
     }
 
@@ -784,6 +796,9 @@ pub fn get_legal_actions(state: &GameState, data: &GameData) -> Vec<Action> {
                 if !fresh.is_empty() {
                     return fresh;
                 }
+                if actions.is_empty() {
+                    actions.push(Action::FinishMinistryPhase);
+                }
                 return actions;
             }
 
@@ -816,6 +831,9 @@ pub fn get_legal_actions(state: &GameState, data: &GameData) -> Vec<Action> {
         Phase::ActionRoundSelectTile => {
             for &tile_idx in &state.available_tiles {
                 actions.push(Action::DraftInvestmentTile { tile_idx });
+            }
+            if actions.is_empty() {
+                actions.push(Action::ResolveScoring);
             }
             return actions;
         }
@@ -944,8 +962,8 @@ pub fn get_legal_actions(state: &GameState, data: &GameData) -> Vec<Action> {
                 actions.push(Action::ConstructSquadron);
             }
 
-            // 3. Buy Bonus War Tile (Rule 5.6.1: 2 Military AP, or free with Military Upgrade icon; max 3 tiles per active theater)
-            if state.can_assign_bonus_war_tile(p) && (state.mil_ap >= 2 || state.can_mil_upgrade) {
+            // 3. Buy Bonus War Tile (Rule 5.6.1: 2 Military AP, or free with Military Upgrade icon; max 2 Bonus tiles per active theater)
+            if state.can_assign_bonus_war_tile_checked(p, data) && (state.mil_ap >= 2 || state.can_mil_upgrade) {
                 actions.push(Action::BuyBonusWarTile);
             }
 
@@ -1142,10 +1160,19 @@ pub fn apply_action(
                 return Err("FinishMinistryPhase is only valid during MinistrySelection phase.".into());
             }
             let p = state.active_player;
-            if state.tracks(p).active_ministries[0].is_none()
-                || state.tracks(p).active_ministries[1].is_none()
-            {
-                return Err("Must select 2 Ministry cards before finishing Ministry phase.".into());
+            let has_empty = state.tracks(p).active_ministries[0].is_none()
+                || state.tracks(p).active_ministries[1].is_none();
+            if has_empty {
+                let chosen = state.tracks(p).active_ministries;
+                let any_selectable = data.ministry_cards.iter().any(|m| {
+                    m.faction == p
+                        && !state.removed_ministries[m.idx]
+                        && m.available_eras.contains(&state.era)
+                        && !chosen.iter().flatten().any(|slot| slot.ministry_idx == m.idx)
+                });
+                if any_selectable {
+                    return Err("Must select 2 Ministry cards before finishing Ministry phase.".into());
+                }
             }
             state.ministry_phase_done[p.idx()] = true;
             advance_after_ministry_step(state);
@@ -1471,7 +1498,7 @@ pub fn apply_action(
                 return Err("BuyBonusWarTile only valid in ActionRoundSpendAp.".into());
             }
             let p = state.active_player;
-            if !state.can_assign_bonus_war_tile(p) {
+            if !state.can_assign_bonus_war_tile_checked(p, data) {
                 return Err("No eligible War Theater slot (< 2 Bonus tiles) or Bonus War Tiles remaining.".into());
             }
             if state.can_mil_upgrade {
@@ -1479,7 +1506,7 @@ pub fn apply_action(
             } else {
                 spend_ap(state, ApType::Military, 2)?;
             }
-            if !state.draw_pending_bonus_war_tile(p, None, 0, Phase::ActionRoundSpendAp) {
+            if !state.draw_pending_bonus_war_tile(p, None, 0, Phase::ActionRoundSpendAp, data) {
                 return Err("Failed to draw Bonus War Tile from pool.".into());
             }
         }
@@ -1493,6 +1520,22 @@ pub fn apply_action(
                 .clone()
                 .ok_or("No pending Bonus War Tile awaiting placement.")?;
             let p = pending.faction;
+
+            // Defensive release if no upcoming War exists or every active theater is already at 2/2 Bonus tiles
+            let has_open_slot = state.upcoming_war.as_ref().map_or(false, |uw| {
+                (0..4).any(|i| uw.theaters[i].is_used && state.theater_bonus_tile_count(p, i, data) < 2)
+            });
+            if !has_open_slot {
+                if let Some(uw) = &mut state.upcoming_war {
+                    uw.remaining_bonus_pool[p.idx()].push(pending.tile_idx);
+                }
+                state.pending_bonus_war_tile = None;
+                if state.phase != Phase::GameOver {
+                    state.phase = pending.return_phase;
+                }
+                return Ok(());
+            }
+
             if *theater_idx >= 4 {
                 return Err("Invalid War Theater index.".into());
             }
@@ -1514,7 +1557,10 @@ pub fn apply_action(
                             .into(),
                     );
                 }
-                let uw = state.upcoming_war.as_mut().unwrap();
+                let uw = state
+                    .upcoming_war
+                    .as_mut()
+                    .ok_or("No upcoming War active for Bonus War Tile placement.")?;
                 match p {
                     Faction::Britain => {
                         uw.theaters[*theater_idx].britain_tiles.push(pending.tile_idx);
@@ -1542,7 +1588,10 @@ pub fn apply_action(
                     return Err("relocate_theater_idx must be a different active War Theater.".into());
                 }
                 {
-                    let uw = state.upcoming_war.as_ref().unwrap();
+                    let uw = state
+                        .upcoming_war
+                        .as_ref()
+                        .ok_or("No upcoming War active for Bonus War Tile placement.")?;
                     if !uw.theaters[dest_idx].is_used {
                         return Err("Destination relocation theater is not used in this War.".into());
                     }
@@ -1551,7 +1600,10 @@ pub fn apply_action(
                     return Err("Destination relocation theater already has 2 Bonus War Tiles.".into());
                 }
 
-                let uw = state.upcoming_war.as_mut().unwrap();
+                let uw = state
+                    .upcoming_war
+                    .as_mut()
+                    .ok_or("No upcoming War active for Bonus War Tile placement.")?;
                 match p {
                     Faction::Britain => {
                         let src = &mut uw.theaters[*theater_idx].britain_tiles;
@@ -1586,12 +1638,13 @@ pub fn apply_action(
                 state.tracks(p).bonus_war_tiles_assigned.saturating_add(1);
             state.pending_bonus_war_tile = None;
 
-            if pending.remaining_draws_after > 0 && state.can_assign_bonus_war_tile(p) {
+            if pending.remaining_draws_after > 0 && state.can_assign_bonus_war_tile_checked(p, data) {
                 state.draw_pending_bonus_war_tile(
                     p,
                     pending.forced_theater_idx,
                     pending.remaining_draws_after - 1,
                     pending.return_phase,
+                    data,
                 );
             } else if state.phase != Phase::GameOver {
                 state.phase = pending.return_phase;
@@ -1727,7 +1780,9 @@ pub fn apply_action(
             }
         }
         Action::ResolveScoring => {
-            if state.phase != Phase::Scoring {
+            if state.phase != Phase::Scoring
+                && !(state.phase == Phase::ActionRoundSelectTile && state.available_tiles.is_empty())
+            {
                 return Err("ResolveScoring only valid in Scoring phase.".into());
             }
             apply_end_of_turn_scoring(state, data);
@@ -2336,16 +2391,19 @@ fn trim_hand_to_limit(state: &mut GameState, faction: Faction, max_hand: usize, 
 /// Returns `true` if the game ended immediately.
 fn check_vp_instant_victory(state: &mut GameState) -> bool {
     if state.phase == Phase::GameOver {
+        state.pending_bonus_war_tile = None;
         return true;
     }
     if state.vp == 0 {
         state.phase = Phase::GameOver;
         state.winner = Some(Faction::France);
+        state.pending_bonus_war_tile = None;
         return true;
     }
     if state.vp >= 30 {
         state.phase = Phase::GameOver;
         state.winner = Some(Faction::Britain);
+        state.pending_bonus_war_tile = None;
         return true;
     }
     false
@@ -3036,7 +3094,10 @@ fn apply_war_resolution(state: &mut GameState, data: &GameData) {
         state.setup_upcoming_war(war, data);
     }
 
-    let resolved_war = state.upcoming_war.take().unwrap();
+    let Some(resolved_war) = state.upcoming_war.take() else {
+        state.phase = Phase::TurnSetup;
+        return;
+    };
     let theater_tags = war.theater_tags();
     let mut total_vp_swing: i8 = 0;
 

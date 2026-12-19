@@ -659,8 +659,9 @@ impl GameState {
         forced_theater_idx: Option<usize>,
         extra_draws: u8,
         return_phase: Phase,
+        data: &GameData,
     ) -> bool {
-        if !self.can_assign_bonus_war_tile(faction) {
+        if !self.can_assign_bonus_war_tile_checked(faction, data) {
             return false;
         }
         if let Some(ref mut existing) = self.pending_bonus_war_tile {
@@ -686,6 +687,19 @@ impl GameState {
             return_phase,
         });
         true
+    }
+
+    /// Returns true if `faction` can still receive a Bonus War Tile in the upcoming War
+    /// (remaining pool non-empty AND at least one active theater has `< 2` Bonus War Tiles).
+    pub fn can_assign_bonus_war_tile_checked(&self, faction: Faction, data: &GameData) -> bool {
+        let Some(uw) = &self.upcoming_war else {
+            return false;
+        };
+        let f_idx = faction.idx();
+        if uw.remaining_bonus_pool[f_idx].is_empty() {
+            return false;
+        }
+        (0..4).any(|i| uw.theaters[i].is_used && self.theater_bonus_tile_count(faction, i, data) < 2)
     }
 
     /// Returns true if `faction` can still receive a Bonus War Tile in the upcoming War (< 3 tiles in at least one active theater).

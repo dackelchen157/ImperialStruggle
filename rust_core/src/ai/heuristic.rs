@@ -216,7 +216,9 @@ pub fn score_action_prior(
         Action::SetupTurn | Action::ResolveScoring | Action::ResolveWar => 10.0,
         Action::SelectMinistry { ministry_idx }
         | Action::ExchangeMinistry { ministry_idx, .. } => {
-            let m = &data.ministry_cards[*ministry_idx];
+            let Some(m) = data.ministry_cards.get(*ministry_idx) else {
+                return 1.0;
+            };
             // Prefer strong economy/VP/keyword ministries
             let mut s = 2.0 + m.keywords.len() as f64 * 0.6;
             if matches!(m.id.as_str(), "M-2" | "M-3" | "M-6" | "M-7" | "M-15" | "M-18" | "M-22" | "M-26") {
@@ -226,7 +228,9 @@ pub fn score_action_prior(
         }
         Action::FinishMinistryPhase => 2.6,
         Action::DraftInvestmentTile { tile_idx } => {
-            let t = &data.investment_tiles[*tile_idx];
+            let Some(t) = data.investment_tiles.get(*tile_idx) else {
+                return 1.0;
+            };
             let mut s = (t.diplomacy_ap + t.military_ap + t.economic_ap) as f64;
             if t.major_event && !state.hand_cards(faction).is_empty() {
                 s += 2.2;
@@ -241,8 +245,9 @@ pub fn score_action_prior(
         }
         Action::SkipEvent => 0.8,
         Action::ShiftSpace { space_idx, .. } => {
-            let sd = &data.spaces[*space_idx];
-            let st = &state.spaces[*space_idx];
+            let (Some(sd), Some(st)) = (data.spaces.get(*space_idx), state.spaces.get(*space_idx)) else {
+                return 0.5;
+            };
             let cost = shift_space_cost(state, faction, *space_idx, data) as f64;
             let mut value = 3.0;
             // Flipping an enemy flag is high tempo (swings region count by 1 + denies opponent)
@@ -285,7 +290,9 @@ pub fn score_action_prior(
             value / cost.max(1.0)
         }
         Action::BuildOrRepairFort { space_idx } => {
-            let sd = &data.spaces[*space_idx];
+            let Some(sd) = data.spaces.get(*space_idx) else {
+                return 1.0;
+            };
             let bonus = if WarCode::after_turn(state.turn).is_some() { 4.2 } else { 2.0 };
             bonus + if sd.war_theaters.is_empty() { 0.0 } else { 1.5 }
         }
@@ -314,7 +321,9 @@ pub fn score_action_prior(
             let Some(pending) = &state.pending_bonus_war_tile else {
                 return 1.0;
             };
-            let drawn_wt = &data.war_tiles[pending.tile_idx];
+            let Some(drawn_wt) = data.war_tiles.get(pending.tile_idx) else {
+                return 1.0;
+            };
             let drawn_val = drawn_wt.strength as f64
                 + if matches!(drawn_wt.bonus_effect, crate::data::WarTileBonusEffect::None) {
                     0.0
@@ -326,18 +335,21 @@ pub fn score_action_prior(
             let sign: f64 = if faction == Faction::Britain { 1.0 } else { -1.0 };
 
             let theater_margin = |t_i: usize| -> f64 {
+                let Some(th) = uw.theaters.get(t_i) else {
+                    return 0.0;
+                };
                 let tag = tags.get(t_i).map(String::as_str).unwrap_or("");
                 let (br_b, fr_b) =
                     crate::rules::compute_theater_bonus_strength(state, uw.war_code, t_i, tag, data);
                 let board_diff = (br_b as f64 - fr_b as f64) * sign;
-                let th = &uw.theaters[t_i];
                 let (own_tiles, opp_cnt) = match faction {
                     Faction::Britain => (&th.britain_tiles, th.france_tile_count as f64),
                     Faction::France => (&th.france_tiles, th.britain_tile_count as f64),
                 };
                 let own_tile_str: f64 = own_tiles
                     .iter()
-                    .map(|&tid| data.war_tiles[tid].strength as f64)
+                    .filter_map(|&tid| data.war_tiles.get(tid))
+                    .map(|wt| wt.strength as f64)
                     .sum();
                 // Expected opponent tile strength (~1.5 per tile) without peeking at opponent tiles
                 board_diff + own_tile_str - opp_cnt * 1.5
@@ -362,7 +374,10 @@ pub fn score_action_prior(
 
             let src_before = theater_margin(*theater_idx);
             let mut score = if let (Some(inc_tid), Some(dest_i)) = (bump_tile_idx, relocate_theater_idx) {
-                let inc_str = data.war_tiles[*inc_tid].strength as f64;
+                let inc_str = data
+                    .war_tiles
+                    .get(*inc_tid)
+                    .map_or(1.0, |wt| wt.strength as f64);
                 let dest_before = theater_margin(*dest_i);
                 let src_gain = marginal_gain(src_before, drawn_val - inc_str);
                 let dest_gain = marginal_gain(dest_before, inc_str);
@@ -377,7 +392,7 @@ pub fn score_action_prior(
             if *theater_idx <= 1 {
                 score += 0.25;
             }
-            score.max(0.2)
+            if score.is_finite() { score.max(0.2) } else { 1.0 }
         }
         Action::ActivateAdvantage { .. } => 4.2,
         Action::ReduceDebt { .. } => {

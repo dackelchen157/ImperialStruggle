@@ -1981,6 +1981,7 @@ fn execute_card_effect_inner(
                         None,
                         count.saturating_sub(1),
                         crate::state::Phase::ActionRoundSpendAp,
+                        data,
                     );
                 } else {
                     for _ in 0..*count {
@@ -2005,6 +2006,7 @@ fn execute_card_effect_inner(
                         Some(*theater_idx),
                         (count as u8).saturating_sub(1),
                         crate::state::Phase::ActionRoundSpendAp,
+                        data,
                     );
                 } else {
                     for _ in 0..count {

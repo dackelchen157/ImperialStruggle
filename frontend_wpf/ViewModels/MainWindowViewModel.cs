@@ -42,6 +42,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     private string _selectedHumanFaction = "Britain";
     private string _selectedDifficulty = "Normal";
     private bool _isAiThinking;
+    private bool _isAdvancingEngine;
     private string _statusBanner = "Ready. Choose your faction and click New Game.";
 
     private int _vp = 15;
@@ -1921,76 +1922,92 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     /// </summary>
     public async Task AdvanceEngineAndAiTurnsAsync(uint? difficultyOverride = null)
     {
-        if (_bridge is null)
+        if (_bridge is null || _isAdvancingEngine)
             return;
 
+        _isAdvancingEngine = true;
         uint diff = difficultyOverride ?? DifficultyLevel;
 
-        while (_snapshot.State.Phase != "GameOver")
+        try
         {
-            var phase = _snapshot.State.Phase;
-            if (phase is "TurnSetup" or "Scoring" or "WarResolution")
+            while (_snapshot.State.Phase != "GameOver")
             {
-                string stepType = phase switch
+                var phase = _snapshot.State.Phase;
+                if (phase is "TurnSetup" or "Scoring" or "WarResolution")
                 {
-                    "TurnSetup" => "SetupTurn",
-                    "Scoring" => "ResolveScoring",
-                    _ => "ResolveWar"
-                };
-                var beforeSnap = _snapshot;
-                string nextJson = _bridge.ApplyActionJson(JsonSerializer.Serialize(new ActionDto { Type = stepType }, JsonOpts));
-                ApplySnapshot(nextJson);
-                LogEngineTransition(stepType, beforeSnap, _snapshot);
-                LogNewlyRevealedMinistries(beforeSnap, _snapshot);
-                continue;
-            }
-
-            if (phase == "ActionRoundPlayEvent"
-                && _snapshot.State.ActivePlayer == _selectedHumanFaction
-                && !_snapshot.LegalActions.Any(a => a.Type == "PlayEventCard")
-                && _snapshot.LegalActions.Any(a => a.Type == "SkipEvent"))
-            {
-                // Auto-advance past ActionRoundPlayEvent if no Event Card can legally be played (e.g. legacy save or non-Event tile)
-                string nextJson = _bridge.ApplyActionJson(JsonSerializer.Serialize(new ActionDto { Type = "SkipEvent" }, JsonOpts));
-                ApplySnapshot(nextJson);
-                continue;
-            }
-
-            if (_snapshot.State.ActivePlayer == _selectedHumanFaction)
-            {
-                WriteRollingAutosaveSafe();
-                StatusBanner = BuildHumanPromptBanner();
-                break;
-            }
-
-            // AI's turn -> execute IS-MCTS asynchronously off the UI thread
-            IsAiThinking = true;
-            string aiFaction = _snapshot.State.ActivePlayer;
-            StatusBanner = $"AI Thinking... ({aiFaction} — {SelectedDifficulty})";
-            try
-            {
-                var beforeSnap = _snapshot;
-                string aiActionJson = await Task.Run(() => _bridge.ComputeAiMoveJson(diff));
-                var aiAction = JsonSerializer.Deserialize<ActionDto>(aiActionJson, JsonOpts);
-                string nextJson = _bridge.ApplyActionJson(aiActionJson);
-                if (aiAction is not null)
-                    RecordEventIfPlayed(aiAction, aiFaction, isAiPlay: true);
-                ApplySnapshot(nextJson);
-                if (aiAction is not null)
-                {
-                    LogAiActionSanitized(aiFaction, aiAction, beforeSnap, _snapshot);
+                    string stepType = phase switch
+                    {
+                        "TurnSetup" => "SetupTurn",
+                        "Scoring" => "ResolveScoring",
+                        _ => "ResolveWar"
+                    };
+                    var beforeSnap = _snapshot;
+                    string nextJson = _bridge.ApplyActionJson(JsonSerializer.Serialize(new ActionDto { Type = stepType }, JsonOpts));
+                    ApplySnapshot(nextJson);
+                    LogEngineTransition(stepType, beforeSnap, _snapshot);
                     LogNewlyRevealedMinistries(beforeSnap, _snapshot);
+                    continue;
+                }
+
+                if (phase == "ActionRoundPlayEvent"
+                    && _snapshot.State.ActivePlayer == _selectedHumanFaction
+                    && !_snapshot.LegalActions.Any(a => a.Type == "PlayEventCard")
+                    && _snapshot.LegalActions.Any(a => a.Type == "SkipEvent"))
+                {
+                    // Auto-advance past ActionRoundPlayEvent if no Event Card can legally be played (e.g. legacy save or non-Event tile)
+                    string nextJson = _bridge.ApplyActionJson(JsonSerializer.Serialize(new ActionDto { Type = "SkipEvent" }, JsonOpts));
+                    ApplySnapshot(nextJson);
+                    continue;
+                }
+
+                // If a Bonus War Tile placement is pending for the human player, stop and let the modal handle it
+                if (_snapshot.PendingBonusWarTile is { } pbwt && pbwt.Faction == _selectedHumanFaction)
+                {
+                    StatusBanner = BuildHumanPromptBanner();
+                    break;
+                }
+
+                if (_snapshot.State.ActivePlayer == _selectedHumanFaction
+                    && (_snapshot.PendingBonusWarTile is null || _snapshot.PendingBonusWarTile.Faction == _selectedHumanFaction))
+                {
+                    WriteRollingAutosaveSafe();
+                    StatusBanner = BuildHumanPromptBanner();
+                    break;
+                }
+
+                // AI's turn -> execute IS-MCTS asynchronously off the UI thread
+                IsAiThinking = true;
+                string aiFaction = _snapshot.PendingBonusWarTile?.Faction ?? _snapshot.State.ActivePlayer;
+                StatusBanner = $"AI Thinking... ({aiFaction} — {SelectedDifficulty})";
+                try
+                {
+                    var beforeSnap = _snapshot;
+                    string aiActionJson = await Task.Run(() => _bridge.ComputeAiMoveJson(diff));
+                    var aiAction = JsonSerializer.Deserialize<ActionDto>(aiActionJson, JsonOpts);
+                    string nextJson = _bridge.ApplyActionJson(aiActionJson);
+                    if (aiAction is not null)
+                        RecordEventIfPlayed(aiAction, aiFaction, isAiPlay: true);
+                    ApplySnapshot(nextJson);
+                    if (aiAction is not null)
+                    {
+                        LogAiActionSanitized(aiFaction, aiAction, beforeSnap, _snapshot);
+                        LogNewlyRevealedMinistries(beforeSnap, _snapshot);
+                    }
+                }
+                finally
+                {
+                    IsAiThinking = false;
                 }
             }
-            finally
+
+            if (_snapshot.State.Phase == "GameOver")
             {
-                IsAiThinking = false;
+                StatusBanner = $"GAME OVER — Winner: {_snapshot.State.Winner} (Final VP: {_snapshot.State.Vp})";
             }
         }
-
-        if (_snapshot.State.Phase == "GameOver")
+        finally
         {
-            StatusBanner = $"GAME OVER — Winner: {_snapshot.State.Winner} (Final VP: {_snapshot.State.Vp})";
+            _isAdvancingEngine = false;
         }
     }
 
