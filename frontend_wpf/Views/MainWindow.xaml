@@ -1217,6 +1217,12 @@
                                                             </DataTemplate>
                                                         </ItemsControl.ItemTemplate>
                                                     </ItemsControl>
+                                                    <TextBlock Text="{Binding BritainBonusBreakdownText}"
+                                                               Visibility="{Binding HasBritainBonusBreakdown, Converter={StaticResource BoolToVis}}"
+                                                               FontSize="9.5"
+                                                               Foreground="#F2C8CC"
+                                                               TextWrapping="Wrap"
+                                                               Margin="0,2,0,0" />
                                                 </StackPanel>
                                             </Border>
 
@@ -1342,6 +1348,12 @@
                                                             </DataTemplate>
                                                         </ItemsControl.ItemTemplate>
                                                     </ItemsControl>
+                                                    <TextBlock Text="{Binding FranceBonusBreakdownText}"
+                                                               Visibility="{Binding HasFranceBonusBreakdown, Converter={StaticResource BoolToVis}}"
+                                                               FontSize="9.5"
+                                                               Foreground="#C4E0FF"
+                                                               TextWrapping="Wrap"
+                                                               Margin="0,2,0,0" />
                                                 </StackPanel>
                                             </Border>
                                         </Grid>

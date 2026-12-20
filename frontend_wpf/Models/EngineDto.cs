@@ -164,6 +164,12 @@ public sealed class WarTheaterResolutionViewDto
     [JsonPropertyName("outcome_summary")]
     public string OutcomeSummary { get; set; } = string.Empty;
 
+    [JsonPropertyName("britain_bonus_breakdown")]
+    public List<string> BritainBonusBreakdown { get; set; } = new();
+
+    [JsonPropertyName("france_bonus_breakdown")]
+    public List<string> FranceBonusBreakdown { get; set; } = new();
+
     [JsonPropertyName("cp_spent_log")]
     public List<string> CpSpentLog { get; set; } = new();
 

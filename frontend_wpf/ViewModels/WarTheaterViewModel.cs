@@ -168,6 +168,10 @@ public sealed class WarTheaterResolutionItemViewModel : ViewModelBase
     public string OutcomeSummary { get; init; } = string.Empty;
     public string DetailsSummary { get; init; } = string.Empty;
     public bool HasDetailsSummary => !string.IsNullOrWhiteSpace(DetailsSummary);
+    public string BritainBonusBreakdownText { get; init; } = string.Empty;
+    public bool HasBritainBonusBreakdown => !string.IsNullOrWhiteSpace(BritainBonusBreakdownText);
+    public string FranceBonusBreakdownText { get; init; } = string.Empty;
+    public bool HasFranceBonusBreakdown => !string.IsNullOrWhiteSpace(FranceBonusBreakdownText);
 
     public IReadOnlyList<WarTileVisualViewModel> BritainTiles { get; init; } = new List<WarTileVisualViewModel>();
     public IReadOnlyList<WarTileVisualViewModel> FranceTiles { get; init; } = new List<WarTileVisualViewModel>();

@@ -173,6 +173,8 @@ struct WarTheaterResolutionView {
     cp_awarded: u8,
     loser_trp_awarded: u8,
     outcome_summary: String,
+    britain_bonus_breakdown: Vec<String>,
+    france_bonus_breakdown: Vec<String>,
     cp_spent_log: Vec<String>,
     special_notes: Vec<String>,
 }
@@ -367,6 +369,8 @@ fn build_ui_state_json_inner(engine: &EngineHandle) -> *mut c_char {
                     cp_awarded: th.cp_awarded,
                     loser_trp_awarded: th.loser_trp_awarded,
                     outcome_summary: format_theater_outcome(th),
+                    britain_bonus_breakdown: th.britain_bonus_breakdown.clone(),
+                    france_bonus_breakdown: th.france_bonus_breakdown.clone(),
                     cp_spent_log: th.cp_spent_log.clone(),
                     special_notes: th.special_notes.clone(),
                 }

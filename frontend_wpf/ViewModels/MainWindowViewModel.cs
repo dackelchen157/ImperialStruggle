@@ -4355,6 +4355,12 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                 Margin = th.Margin,
                 OutcomeSummary = th.OutcomeSummary,
                 DetailsSummary = string.Join("  •  ", details),
+                BritainBonusBreakdownText = th.BritainBonusBreakdown.Count > 0
+                    ? string.Join("\n", th.BritainBonusBreakdown)
+                    : (th.IsResolved ? "No Map/Ministry Bonus Strength (+0)" : string.Empty),
+                FranceBonusBreakdownText = th.FranceBonusBreakdown.Count > 0
+                    ? string.Join("\n", th.FranceBonusBreakdown)
+                    : (th.IsResolved ? "No Map/Ministry Bonus Strength (+0)" : string.Empty),
                 BritainTiles = brTiles,
                 FranceTiles = frTiles
             });

@@ -242,6 +242,10 @@ pub struct ResolvedTheaterSummary {
     pub vp_after: u8,
     pub cp_awarded: u8,
     pub loser_trp_awarded: u8,
+    #[serde(default)]
+    pub britain_bonus_breakdown: Vec<String>,
+    #[serde(default)]
+    pub france_bonus_breakdown: Vec<String>,
     pub cp_spent_log: Vec<String>,
     pub special_notes: Vec<String>,
 }
@@ -1137,13 +1141,15 @@ impl GameState {
             })
     }
 
-    /// Reveals the first active Ministry card belonging to `faction` that provides `keyword`.
+    /// Reveals ALL active Ministry cards belonging to `faction` that carry `keyword` (Rule 7.1.3).
+    /// Returns `true` if at least one matching Ministry card was found.
     pub fn reveal_keyword_ministry(
         &mut self,
         faction: Faction,
         keyword: &str,
         data: &GameData,
     ) -> bool {
+        let mut revealed_any = false;
         let slots = &mut self.tracks_mut(faction).active_ministries;
         for slot in slots.iter_mut().flatten() {
             if data.ministry_cards[slot.ministry_idx]
@@ -1152,10 +1158,10 @@ impl GameState {
                 .any(|k| k.eq_ignore_ascii_case(keyword))
             {
                 slot.is_revealed = true;
-                return true;
+                revealed_any = true;
             }
         }
-        false
+        revealed_any
     }
 
     /// Initializes starting Advantage Tile placement at Turn 1 setup:

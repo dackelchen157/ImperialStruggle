@@ -3225,7 +3225,7 @@
                                                "Space_069"
                                            ],
                        "dashed_connections":  [
-
+                                                  "Space_065"
                                               ],
                        "center":  {
                                       "x":  1476.0,
@@ -3349,6 +3349,7 @@
                                                "Space_069"
                                            ],
                        "dashed_connections":  [
+                                                  "Space_062",
                                                   "Space_079"
                                               ],
                        "center":  {

@@ -3186,14 +3186,242 @@ fn theater_bonus_keyword(war: WarCode, t_idx: usize) -> Option<&'static str> {
     }
 }
 
+/// Itemized Rule 7.1.3 Bonus Strength breakdown for a single regional conflict.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TheaterBonusBreakdown {
+    pub britain_total: i16,
+    pub france_total: i16,
+    pub britain_alliances: i16,
+    pub france_alliances: i16,
+    pub britain_keywords: i16,
+    pub france_keywords: i16,
+    pub britain_conflicts: i16,
+    pub france_conflicts: i16,
+    pub britain_squadrons: i16,
+    pub france_squadrons: i16,
+    pub britain_forts: i16,
+    pub france_forts: i16,
+    pub britain_lines: Vec<String>,
+    pub france_lines: Vec<String>,
+}
+
+/// Computes exact 2nd Printing Rule 7.1.3 Bonus Strength Box totals and itemized breakdown
+/// for regional conflict `(war, t_idx, tag)`:
+/// 1. Alliances: +1 per flagged Political space marked Alliance (or Alliance_Prestige / Sons of Liberty in AWI1)
+///    in each country listed on the Theater's Bonus Strength box (never Prestige-only spaces).
+/// 2. Ministry Card Keywords: +1 per active Ministry card carrying the listed keyword (`Governance` in WSS2,
+///    `Style` in WSS4 / WAS4).
+/// 3. Conflict Markers: When listed, each Conflict marker on a flagged space in the Theater's Region(s)
+///    grants +1 strength to the OPPONENT of the player who controls that flagged space.
+/// 4. Squadrons: +1 per deployed Squadron in every Region listed on the Theater's Bonus Strength box
+///    (including multi-Region 7YW1 Caribbean/Europe/NA and 7YW3 Caribbean/NA).
+/// 5. Undamaged Forts: +1 per undamaged Fort in the Theater (damaged Fort = 0).
+pub fn compute_theater_bonus_strength_detailed(
+    state: &GameState,
+    war: WarCode,
+    t_idx: usize,
+    tag: &str,
+    data: &GameData,
+) -> TheaterBonusBreakdown {
+    let mut bd = TheaterBonusBreakdown::default();
+    let mut br_ally_names: Vec<&str> = Vec::new();
+    let mut fr_ally_names: Vec<&str> = Vec::new();
+    let mut br_fort_names: Vec<&str> = Vec::new();
+    let mut fr_fort_names: Vec<&str> = Vec::new();
+    let mut br_sq_names: Vec<&str> = Vec::new();
+    let mut fr_sq_names: Vec<&str> = Vec::new();
+
+    if let Some(sp_list) = data.spaces_by_war_theater.get(tag) {
+        for &s_idx in sp_list {
+            let sd = &data.spaces[s_idx];
+            let st = &state.spaces[s_idx];
+            match sd.category {
+                SpaceCategory::Political => {
+                    // Rule 7.1.3: ONLY Alliance spaces (and Sons of Liberty in AWI1), never Prestige-only spaces
+                    if matches!(
+                        sd.sub_category,
+                        SpaceSubCategory::Alliance
+                            | SpaceSubCategory::AlliancePrestige
+                            | SpaceSubCategory::LocalAlliance
+                    ) {
+                        match st.alignment {
+                            Alignment::Britain => {
+                                bd.britain_alliances += 1;
+                                br_ally_names.push(sd.name.as_str());
+                            }
+                            Alignment::France => {
+                                bd.france_alliances += 1;
+                                fr_ally_names.push(sd.name.as_str());
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+                SpaceCategory::Fort if sd.sub_category == SpaceSubCategory::Fort => {
+                    if !st.fort_damaged {
+                        match st.alignment {
+                            Alignment::Britain => {
+                                bd.britain_forts += 1;
+                                br_fort_names.push(sd.name.as_str());
+                            }
+                            Alignment::France => {
+                                bd.france_forts += 1;
+                                fr_fort_names.push(sd.name.as_str());
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+                SpaceCategory::Naval => match st.squadron {
+                    Some(Faction::Britain) => {
+                        bd.britain_squadrons += 1;
+                        br_sq_names.push(sd.name.as_str());
+                    }
+                    Some(Faction::France) => {
+                        bd.france_squadrons += 1;
+                        fr_sq_names.push(sd.name.as_str());
+                    }
+                    None => {}
+                },
+                // Territories (`SpaceCategory::Territory`) & Markets do not add Bonus Strength directly
+                _ => {}
+            }
+        }
+    }
+
+    if bd.britain_alliances > 0 {
+        bd.britain_lines.push(format!(
+            "Alliances +{} ({})",
+            bd.britain_alliances,
+            br_ally_names.join(", ")
+        ));
+    }
+    if bd.france_alliances > 0 {
+        bd.france_lines.push(format!(
+            "Alliances +{} ({})",
+            bd.france_alliances,
+            fr_ally_names.join(", ")
+        ));
+    }
+    if bd.britain_forts > 0 {
+        bd.britain_lines.push(format!(
+            "Undamaged Forts +{} ({})",
+            bd.britain_forts,
+            br_fort_names.join(", ")
+        ));
+    }
+    if bd.france_forts > 0 {
+        bd.france_lines.push(format!(
+            "Undamaged Forts +{} ({})",
+            bd.france_forts,
+            fr_fort_names.join(", ")
+        ));
+    }
+    if bd.britain_squadrons > 0 {
+        bd.britain_lines.push(format!(
+            "Squadrons +{} ({})",
+            bd.britain_squadrons,
+            br_sq_names.join(", ")
+        ));
+    }
+    if bd.france_squadrons > 0 {
+        bd.france_lines.push(format!(
+            "Squadrons +{} ({})",
+            bd.france_squadrons,
+            fr_sq_names.join(", ")
+        ));
+    }
+
+    // 2. Ministry Keyword Bonus Strength (+1 per active Ministry with Governance / Style)
+    if let Some(kw) = theater_bonus_keyword(war, t_idx) {
+        let mut br_kw_names: Vec<&str> = Vec::new();
+        let mut fr_kw_names: Vec<&str> = Vec::new();
+        for slot in state.tracks(Faction::Britain).active_ministries.iter().flatten() {
+            let mdef = &data.ministry_cards[slot.ministry_idx];
+            if mdef.keywords.iter().any(|k| k.eq_ignore_ascii_case(kw)) {
+                bd.britain_keywords += 1;
+                br_kw_names.push(mdef.title.as_str());
+            }
+        }
+        for slot in state.tracks(Faction::France).active_ministries.iter().flatten() {
+            let mdef = &data.ministry_cards[slot.ministry_idx];
+            if mdef.keywords.iter().any(|k| k.eq_ignore_ascii_case(kw)) {
+                bd.france_keywords += 1;
+                fr_kw_names.push(mdef.title.as_str());
+            }
+        }
+        if bd.britain_keywords > 0 {
+            bd.britain_lines.push(format!(
+                "Ministry {} +{} ({})",
+                kw,
+                bd.britain_keywords,
+                br_kw_names.join(", ")
+            ));
+        }
+        if bd.france_keywords > 0 {
+            bd.france_lines.push(format!(
+                "Ministry {} +{} ({})",
+                kw,
+                bd.france_keywords,
+                fr_kw_names.join(", ")
+            ));
+        }
+    }
+
+    // 3. Conflict Markers Bonus Strength (+1 to OPPONENT of the flagged space's controller in Theater Region(s))
+    if theater_uses_conflict_markers(war, t_idx) {
+        let regions = war_theater_regions(war, t_idx);
+        let mut br_cf_spaces: Vec<&str> = Vec::new();
+        let mut fr_cf_spaces: Vec<&str> = Vec::new();
+        for &s_idx in &data.map_space_indices {
+            let sd = &data.spaces[s_idx];
+            let st = &state.spaces[s_idx];
+            if st.conflict_markers == 0 || !regions.contains(&sd.region) {
+                continue;
+            }
+            match st.alignment {
+                Alignment::Britain => {
+                    bd.france_conflicts += st.conflict_markers as i16;
+                    fr_cf_spaces.push(sd.name.as_str());
+                }
+                Alignment::France => {
+                    bd.britain_conflicts += st.conflict_markers as i16;
+                    br_cf_spaces.push(sd.name.as_str());
+                }
+                _ => {}
+            }
+        }
+        if bd.britain_conflicts > 0 {
+            bd.britain_lines.push(format!(
+                "Conflict Markers +{} (on FR: {})",
+                bd.britain_conflicts,
+                br_cf_spaces.join(", ")
+            ));
+        }
+        if bd.france_conflicts > 0 {
+            bd.france_lines.push(format!(
+                "Conflict Markers +{} (on BR: {})",
+                bd.france_conflicts,
+                fr_cf_spaces.join(", ")
+            ));
+        }
+    }
+
+    bd.britain_total = bd.britain_alliances
+        + bd.britain_keywords
+        + bd.britain_conflicts
+        + bd.britain_squadrons
+        + bd.britain_forts;
+    bd.france_total = bd.france_alliances
+        + bd.france_keywords
+        + bd.france_conflicts
+        + bd.france_squadrons
+        + bd.france_forts;
+    bd
+}
+
 /// Computes exact 2nd Printing Map + Ministry Bonus Strength `(britain, france)` for regional
-/// conflict `(war, t_idx, tag)`:
-/// - Listed Political/Alliance spaces: +1 per controlled space
-/// - Listed undamaged Forts (`sub_category == Fort && !fort_damaged`): +1 (damaged Fort = 0)
-/// - Listed Naval spaces: +1 per deployed Squadron
-/// - Territories (`sub_category == Territory`): 0 Bonus Strength (tagged for CP Conquest targeting only)
-/// - Ministry keyword (`Governance` in WSS2, `Style` in WSS4/WAS4): +1 per matching active Ministry
-/// - Conflict Markers (when listed): +1 per Conflict marker on an opponent-controlled space in the theater's region(s)
+/// conflict `(war, t_idx, tag)`. Delegates to `compute_theater_bonus_strength_detailed`.
 pub fn compute_theater_bonus_strength(
     state: &GameState,
     war: WarCode,
@@ -3201,78 +3429,8 @@ pub fn compute_theater_bonus_strength(
     tag: &str,
     data: &GameData,
 ) -> (i16, i16) {
-    let mut br_str: i16 = 0;
-    let mut fr_str: i16 = 0;
-
-    if let Some(sp_list) = data.spaces_by_war_theater.get(tag) {
-        for &s_idx in sp_list {
-            let sd = &data.spaces[s_idx];
-            let st = &state.spaces[s_idx];
-            match sd.category {
-                SpaceCategory::Political => match st.alignment {
-                    Alignment::Britain => br_str += 1,
-                    Alignment::France => fr_str += 1,
-                    _ => {}
-                },
-                SpaceCategory::Fort if sd.sub_category == SpaceSubCategory::Fort => {
-                    if !st.fort_damaged {
-                        match st.alignment {
-                            Alignment::Britain => br_str += 1,
-                            Alignment::France => fr_str += 1,
-                            _ => {}
-                        }
-                    }
-                }
-                SpaceCategory::Naval => match st.squadron {
-                    Some(Faction::Britain) => br_str += 1,
-                    Some(Faction::France) => fr_str += 1,
-                    None => {}
-                },
-                // Territories (`sub_category == Territory`) & Markets do not add Bonus Strength directly
-                _ => {}
-            }
-        }
-    }
-
-    // Ministry Keyword Bonus Strength (+1 per active Ministry with Governance / Style)
-    if let Some(kw) = theater_bonus_keyword(war, t_idx) {
-        let count_kw = |f: Faction| -> i16 {
-            state
-                .tracks(f)
-                .active_ministries
-                .iter()
-                .flatten()
-                .filter(|slot| {
-                    data.ministry_cards[slot.ministry_idx]
-                        .keywords
-                        .iter()
-                        .any(|k| k.eq_ignore_ascii_case(kw))
-                })
-                .count() as i16
-        };
-        br_str += count_kw(Faction::Britain);
-        fr_str += count_kw(Faction::France);
-    }
-
-    // Conflict Markers Bonus Strength (+1 to opponent of a Conflict-marked space's controller)
-    if theater_uses_conflict_markers(war, t_idx) {
-        let regions = war_theater_regions(war, t_idx);
-        for &s_idx in &data.map_space_indices {
-            let sd = &data.spaces[s_idx];
-            let st = &state.spaces[s_idx];
-            if st.conflict_markers == 0 || !regions.contains(&sd.region) {
-                continue;
-            }
-            // In Jacobite Rebellion (WSS4/WAS4), Conflict Markers apply in Ireland/Scotland/Europe
-            match st.alignment {
-                Alignment::Britain => fr_str += st.conflict_markers as i16,
-                Alignment::France => br_str += st.conflict_markers as i16,
-                _ => {}
-            }
-        }
-    }
-
-    (br_str, fr_str)
+    let bd = compute_theater_bonus_strength_detailed(state, war, t_idx, tag, data);
+    (bd.britain_total, bd.france_total)
 }
 
 #[derive(Debug, Default, Clone, Copy)]
@@ -3485,32 +3643,20 @@ pub fn is_additional_territory_for_theater(tag: &str, space_id: &str) -> bool {
     }
 }
 
-/// Theater-aware Rule 7.2.1 check: returns whether `winner` can legally spend CP to conquer
-/// `space_idx` during regional conflict `tag` (bypassing Conquest Line adjacency when `space_idx`
-/// is an Additional Territory printed on that Theater's War Sheet, such as San Agustín in WSS1).
+/// Theater-aware Rule 7.2.1.2 Conquest Line connectivity check:
+/// Taking control of a Territory in the active Theater block requires controlling at least one
+/// Fort, Naval Space, or Territory connected to that Territory via an un-conflicted Conquest Line
+/// (`dashed_connections`), UNLESS the Territory is isolated with zero Conquest Lines on the map
+/// (Hudson Bay, Acadia, Gibraltar, Minorca, Asiento).
+/// Note: San Agustín (`Space_065`) has Conquest Lines to Carolinas (`Space_062`) and St. Domingue (`Space_079`),
+/// so owning an un-conflicted Carolinas or St. Domingue satisfies Rule 7.2.1.2!
 pub fn can_conquer_space_via_cp_in_theater(
     state: &GameState,
     winner: Faction,
     space_idx: usize,
-    tag: &str,
+    _tag: &str,
     data: &GameData,
 ) -> bool {
-    let sdef = &data.spaces[space_idx];
-    if !matches!(
-        sdef.sub_category,
-        SpaceSubCategory::Territory | SpaceSubCategory::Fort
-    ) {
-        return false;
-    }
-    let own_align = Alignment::from_faction(winner);
-    if state.spaces[space_idx].alignment == own_align {
-        return false;
-    }
-    if sdef.sub_category == SpaceSubCategory::Territory
-        && (sdef.dashed.is_empty() || is_additional_territory_for_theater(tag, &sdef.id))
-    {
-        return true;
-    }
     can_conquer_space_via_cp(state, winner, space_idx, data)
 }
 
@@ -3885,6 +4031,8 @@ fn init_active_war_resolution(state: &mut GameState, data: &GameData) -> Option<
             vp_after: war_start_vp,
             cp_awarded: 0,
             loser_trp_awarded: 0,
+            britain_bonus_breakdown: Vec::new(),
+            france_bonus_breakdown: Vec::new(),
             cp_spent_log: Vec::new(),
             special_notes: Vec::new(),
         });
@@ -3926,10 +4074,12 @@ fn resolve_single_war_theater(
     let vp_before = state.vp;
     let mut special_notes: Vec<String> = Vec::new();
 
-    // 1. Exact 2nd Printing Bonus Strength (Alliances, Undamaged Forts +1, Squadrons +1, Keywords, Conflict Markers)
-    let (mut br_board, mut fr_board) = compute_theater_bonus_strength(state, war, t_idx, &tag, data);
+    // 1. Exact 2nd Printing Rule 7.1.3 Bonus Strength Box (Alliances, Undamaged Forts +1, Squadrons +1, Keywords, Conflict Markers)
+    let mut bonus_bd = compute_theater_bonus_strength_detailed(state, war, t_idx, &tag, data);
+    let mut br_board = bonus_bd.britain_total;
+    let mut fr_board = bonus_bd.france_total;
 
-    // Reveal qualifying Ministries that contributed Keyword Bonus Strength (Governance / Style)
+    // Reveal ALL qualifying Ministries that contributed Keyword Bonus Strength (Governance / Style)
     if let Some(kw) = theater_bonus_keyword(war, t_idx) {
         state.reveal_keyword_ministry(Faction::Britain, kw, data);
         state.reveal_keyword_ministry(Faction::France, kw, data);
@@ -3939,8 +4089,14 @@ fn resolve_single_war_theater(
     if t_idx == 0 {
         if let Some(owner) = state.byng_marker_owner {
             match owner {
-                Faction::Britain => br_board += 1,
-                Faction::France => fr_board += 1,
+                Faction::Britain => {
+                    br_board += 1;
+                    bonus_bd.britain_lines.push("Byng Marker +1".to_string());
+                }
+                Faction::France => {
+                    fr_board += 1;
+                    bonus_bd.france_lines.push("Byng Marker +1".to_string());
+                }
             }
             special_notes.push(format!("Byng Marker (+1 to {:?})", owner));
         }
@@ -3948,8 +4104,14 @@ fn resolve_single_war_theater(
     if war == WarCode::SevenYears && t_idx == 2 {
         if let Some(ad_owner) = awr.atlantic_dominance_winner {
             match ad_owner {
-                Faction::Britain => br_board += 2,
-                Faction::France => fr_board += 2,
+                Faction::Britain => {
+                    br_board += 2;
+                    bonus_bd.britain_lines.push("Atlantic Dominance +2".to_string());
+                }
+                Faction::France => {
+                    fr_board += 2;
+                    bonus_bd.france_lines.push("Atlantic Dominance +2".to_string());
+                }
             }
             special_notes.push(format!("Atlantic Dominance (+2 to {:?})", ad_owner));
         }
@@ -4150,6 +4312,8 @@ fn resolve_single_war_theater(
         vp_after,
         cp_awarded,
         loser_trp_awarded,
+        britain_bonus_breakdown: bonus_bd.britain_lines,
+        france_bonus_breakdown: bonus_bd.france_lines,
         cp_spent_log,
         special_notes,
     };

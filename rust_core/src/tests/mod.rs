@@ -4429,13 +4429,16 @@ fn test_wss1_san_agustin_additional_territory_and_wss2_squadron_casualty_choice(
     state.pending_war = Some(WarCode::Wss);
     state.phase = Phase::WarResolution;
 
+    let carolinas = data.space_idx("Space_062").unwrap();
     let san_agustin = data.space_idx("Space_065").unwrap();
     let st_domingue = data.space_idx("Space_079").unwrap();
     let biscay = data.space_idx("Space_044").unwrap();
     let balearic = data.space_idx("Space_045").unwrap();
 
+    // Per Turn 1 setup & Rule 7.2.1.2: Britain controls Carolinas (connected to San Agustín via Conquest Line)
+    state.spaces[carolinas].alignment = Alignment::Britain;
     state.spaces[san_agustin].alignment = Alignment::Spain;
-    state.spaces[st_domingue].alignment = Alignment::France; // NOT owned by Britain!
+    state.spaces[st_domingue].alignment = Alignment::France;
     state.spaces[biscay].squadron = Some(Faction::Britain);
     state.spaces[balearic].squadron = Some(Faction::Britain);
     let navy_before = state.tracks(Faction::Britain).navy_box_squadrons;
@@ -4523,4 +4526,152 @@ fn test_wss1_san_agustin_additional_territory_and_wss2_squadron_casualty_choice(
         "Expected transition to CP spending or ShowingTheaterResult, got {:?}",
         next_step
     );
+}
+
+#[test]
+fn test_rule_7_2_1_2_conquest_lines_and_rule_7_1_3_bonus_strength_all_five_mechanics() {
+    use crate::rules::{
+        can_conquer_space_via_cp_in_theater, compute_theater_bonus_strength_detailed,
+        eligible_conquest_targets,
+    };
+    use crate::state::ActiveMinistrySlot;
+
+    let data = load_repo_data();
+    let mut state = GameState::new(&data, 9494);
+    for sp in &mut state.spaces {
+        sp.alignment = Alignment::Neutral;
+        sp.fort_damaged = false;
+        sp.squadron = None;
+        sp.conflict_markers = 0;
+        sp.conflict_source = None;
+    }
+
+    // --- PART A: Rule 7.2.1.2 Strict Conquest Line Connectivity on San Agustín (Space_065) ---
+    let carolinas = data.space_idx("Space_062").unwrap();
+    let san_agustin = data.space_idx("Space_065").unwrap();
+    let st_domingue = data.space_idx("Space_079").unwrap();
+    let hudson = data.space_idx("Space_001").unwrap();
+    let asiento = data.space_idx("Space_063").unwrap();
+
+    assert!(
+        data.spaces[san_agustin].dashed.contains(&carolinas)
+            && data.spaces[san_agustin].dashed.contains(&st_domingue),
+        "San Agustín (Space_065) must have Conquest Lines to BOTH Carolinas (Space_062) and St. Domingue (Space_079)"
+    );
+    assert!(
+        data.spaces[carolinas].dashed.contains(&san_agustin),
+        "Carolinas (Space_062) must have reciprocal Conquest Line to San Agustín (Space_065)"
+    );
+
+    state.spaces[san_agustin].alignment = Alignment::Spain;
+    state.spaces[carolinas].alignment = Alignment::Neutral;
+    state.spaces[st_domingue].alignment = Alignment::France;
+
+    // 1. Owning ZERO connected spaces -> San Agustín is BLOCKED under Rule 7.2.1.2!
+    assert!(
+        !can_conquer_space_via_cp_in_theater(&state, Faction::Britain, san_agustin, "WSS1", &data),
+        "Britain owning neither Carolinas nor St. Domingue must be BLOCKED from conquering San Agustín"
+    );
+    assert!(
+        !eligible_conquest_targets(&state, Faction::Britain, 2, "WSS1", &data)
+            .iter()
+            .any(|&(idx, _)| idx == san_agustin)
+    );
+    // Isolated Territories with zero Conquest Lines (Hudson Bay, Asiento) ARE directly eligible!
+    assert!(can_conquer_space_via_cp_in_theater(&state, Faction::Britain, hudson, "WSS1", &data));
+    assert!(can_conquer_space_via_cp_in_theater(&state, Faction::Britain, asiento, "WSS1", &data));
+
+    // 2. Owning un-conflicted Carolinas -> enables San Agustín (1 CP for Spanish, 2 CP for French)!
+    state.spaces[carolinas].alignment = Alignment::Britain;
+    assert!(can_conquer_space_via_cp_in_theater(&state, Faction::Britain, san_agustin, "WSS1", &data));
+    assert!(eligible_conquest_targets(&state, Faction::Britain, 1, "WSS1", &data).contains(&(san_agustin, 1)));
+
+    // 3. Conflict marker on Carolinas blocks the Conquest Line!
+    state.spaces[carolinas].conflict_markers = 1;
+    assert!(
+        !can_conquer_space_via_cp_in_theater(&state, Faction::Britain, san_agustin, "WSS1", &data),
+        "Conflicted Carolinas must NOT satisfy Rule 7.2.1.2 Conquest Line connectivity"
+    );
+    state.spaces[carolinas].conflict_markers = 0;
+
+    // 4. St. Domingue also connects to San Agustín (France owning St. Domingue can conquer San Agustín)
+    assert!(can_conquer_space_via_cp_in_theater(&state, Faction::France, san_agustin, "WSS1", &data));
+
+    // --- PART B: All 5 Rule 7.1.3 Bonus Strength Mechanics ---
+
+    // 1. Alliances (+1 per listed Alliance space; 0 for Prestige-only spaces)
+    let austria_ally = data.space_idx("Space_049").unwrap(); // Austria (Alliance 2)
+    let austria_prest = data.space_idx("Space_050").unwrap(); // Austria (Prestige Top)
+    let savoy = data.space_idx("Space_055").unwrap(); // Savoy (Alliance)
+    state.spaces[austria_ally].alignment = Alignment::Britain;
+    state.spaces[austria_prest].alignment = Alignment::Britain; // Must NOT count!
+    state.spaces[savoy].alignment = Alignment::France;
+    let bd_wss1 = compute_theater_bonus_strength_detailed(&state, WarCode::Wss, 0, "WSS1", &data);
+    assert_eq!(bd_wss1.britain_alliances, 1, "Only Austria Alliance counts (+1), NOT Austria Prestige");
+    assert_eq!(bd_wss1.france_alliances, 1, "Savoy Alliance counts (+1)");
+    assert!(bd_wss1.britain_lines.iter().any(|l| l.contains("Alliances +1")));
+
+    // 2. Ministry Card Keywords (+1 per matching Ministry, revealing ALL matching face-down cards)
+    let gov_mins: Vec<usize> = data
+        .ministry_cards
+        .iter()
+        .filter(|m| {
+            m.faction == Faction::Britain
+                && m.keywords.iter().any(|k| k.eq_ignore_ascii_case("Governance"))
+        })
+        .map(|m| m.idx)
+        .collect();
+    assert!(gov_mins.len() >= 2, "Britain should have >= 2 Governance Ministries");
+    state.tracks_mut(Faction::Britain).active_ministries = [
+        Some(ActiveMinistrySlot { ministry_idx: gov_mins[0], is_revealed: false }),
+        Some(ActiveMinistrySlot { ministry_idx: gov_mins[1], is_revealed: false }),
+    ];
+    let bd_wss2 = compute_theater_bonus_strength_detailed(&state, WarCode::Wss, 1, "WSS2", &data);
+    assert_eq!(bd_wss2.britain_keywords, 2, "Both Governance Ministries must grant +1 each (+2 total)");
+    assert!(bd_wss2.britain_lines.iter().any(|l| l.contains("Ministry Governance +2")));
+    // Verify reveal_keyword_ministry flips BOTH face-down Governance cards face-up!
+    assert!(state.reveal_keyword_ministry(Faction::Britain, "Governance", &data));
+    assert!(state.tracks(Faction::Britain).active_ministries[0].unwrap().is_revealed);
+    assert!(state.tracks(Faction::Britain).active_ministries[1].unwrap().is_revealed);
+
+    // 3. Conflict Markers (+1 to the OPPONENT of the flagged space's controller in Theater Region(s))
+    let ireland_p = data.space_idx("Space_036").unwrap(); // Europe space
+    let scotland_p = data.space_idx("Space_033").unwrap(); // Europe space
+    let prussia_p = data.space_idx("Space_038").unwrap(); // Neutral Europe space
+    state.spaces[ireland_p].alignment = Alignment::France;
+    state.spaces[ireland_p].conflict_markers = 1; // +1 to Britain!
+    state.spaces[scotland_p].alignment = Alignment::Britain;
+    state.spaces[scotland_p].conflict_markers = 2; // +2 to France!
+    state.spaces[prussia_p].alignment = Alignment::Neutral;
+    state.spaces[prussia_p].conflict_markers = 1; // Unflagged -> +0!
+    let bd_wss4 = compute_theater_bonus_strength_detailed(&state, WarCode::Wss, 3, "WSS4", &data);
+    assert_eq!(bd_wss4.britain_conflicts, 1, "Conflict on French Europe space grants +1 to Britain");
+    assert_eq!(bd_wss4.france_conflicts, 2, "2 Conflicts on British Europe space grant +2 to France");
+    assert!(bd_wss4.britain_lines.iter().any(|l| l.contains("Conflict Markers +1")));
+    assert!(bd_wss4.france_lines.iter().any(|l| l.contains("Conflict Markers +2")));
+
+    // 4. Multi-Region Squadrons (7YW1 Atlantic Dominance = Caribbean + Europe + North America, NOT India!)
+    let cabot = data.space_idx("Space_009").unwrap();     // North America Naval
+    let biscay = data.space_idx("Space_044").unwrap();    // Europe Naval
+    let bahamas = data.space_idx("Space_070").unwrap();   // Caribbean Naval
+    let hooghly = data.space_idx("Space_095").unwrap();   // India Naval (NOT in 7YW1!)
+    state.spaces[cabot].squadron = Some(Faction::Britain);
+    state.spaces[biscay].squadron = Some(Faction::Britain);
+    state.spaces[bahamas].squadron = Some(Faction::Britain);
+    state.spaces[hooghly].squadron = Some(Faction::Britain);
+    let bd_7yw1 = compute_theater_bonus_strength_detailed(&state, WarCode::SevenYears, 0, "7YW1", &data);
+    assert_eq!(bd_7yw1.britain_squadrons, 3, "7YW1 must count Squadrons in NA + Europe + Caribbean (3), excluding India");
+    assert!(bd_7yw1.britain_lines.iter().any(|l| l.contains("Squadrons +3")));
+
+    // 5. Undamaged Forts (+1 undamaged, 0 damaged)
+    let louisbourg = data.space_idx("Space_011").unwrap();
+    let halifax = data.space_idx("Space_010").unwrap();
+    state.spaces[louisbourg].alignment = Alignment::Britain;
+    state.spaces[louisbourg].fort_damaged = false;
+    state.spaces[halifax].alignment = Alignment::Britain;
+    state.spaces[halifax].fort_damaged = true; // Damaged -> 0!
+    let bd_wss3 = compute_theater_bonus_strength_detailed(&state, WarCode::Wss, 2, "WSS3", &data);
+    assert_eq!(bd_wss3.britain_forts, 1, "Undamaged Louisbourg (+1) only; damaged Halifax must count 0");
+    assert_eq!(bd_wss3.britain_squadrons, 1, "NA Squadron at Cabot Strait counts +1 in WSS3");
+    assert!(bd_wss3.britain_lines.iter().any(|l| l.contains("Undamaged Forts +1")));
 }
