@@ -451,7 +451,10 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         PlayerHand.Add(new CardViewModel
         {
             Index = 7, Id = "EV_08", Title = "Tax Reform", Era = "Succession", Faction = "Neutral",
-            TileMatchIcon = "Economic", BonusCondition = "Finance",
+            TileMatchIcon = "Economic", BonusCondition = "Finance", IsPlayable = true,
+            HasMinistryBonusMatch = true,
+            MinistryBonusMatchLabel = "★ FINANCE BONUS",
+            MinistryBonusMatchToolTip = "★ Ministry Bonus Match: Finance (Bank of England) — Playing this Event triggers its Bonus effect!",
             ImageFile = "Assets/Cards/EV_08.png", CardImage = AssetImageLoader.TryLoad("Assets/Cards/EV_08.png"),
             RulesText = "Reduce your Debt by 2. Bonus: Reduce your Debt by an additional 1."
         });
@@ -2406,13 +2409,40 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         RemovedPileCards.Clear();
         int oppCount = 0;
 
+        // Index human player's active Ministry keywords (e.g., Finance -> ["Bank of England"])
+        // so keyword-matching Event Cards in hand display a crisp "Ministry Bonus Match" badge/tooltip.
+        int humanFacIdx = _selectedHumanFaction == "Britain" ? 0 : 1;
+        int oppFacIdx = 1 - humanFacIdx;
+        var humanMinistryKeywords = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        if (humanFacIdx < st.Factions.Count)
+        {
+            foreach (var mSlot in st.Factions[humanFacIdx].ActiveMinistries)
+            {
+                if (mSlot is null || mSlot.MinistryIdx < 0 || mSlot.MinistryIdx >= _catalog.Cards.MinistryCards.Count)
+                    continue;
+                var mDef = _catalog.Cards.MinistryCards[mSlot.MinistryIdx];
+                foreach (string kw in mDef.Keywords)
+                {
+                    if (string.IsNullOrWhiteSpace(kw)) continue;
+                    if (!humanMinistryKeywords.TryGetValue(kw, out var list))
+                    {
+                        list = new List<string>();
+                        humanMinistryKeywords[kw] = list;
+                    }
+                    if (!list.Contains(mDef.Title))
+                        list.Add(mDef.Title);
+                }
+            }
+        }
+        bool showPlayEventBonusBadges = isHumanTurn && st.Phase == "ActionRoundPlayEvent";
+
         for (int i = 0; i < st.CardZones.Count && i < _catalog.Cards.EventCards.Count; i++)
         {
             string zone = st.CardZones[i];
             if (zone == humanHandZone)
             {
                 bool playable = legalEventPlay.TryGetValue(i, out bool payTp);
-                var cardVm = CreateEventCardVm(i, zone, playable, payTp);
+                var cardVm = CreateEventCardVm(i, zone, playable, payTp, humanMinistryKeywords, showPlayEventBonusBadges);
                 cardVm.IsFirstInHand = PlayerHand.Count == 0;
                 PlayerHand.Add(cardVm);
             }
@@ -2434,9 +2464,6 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         RemovedPileCount = RemovedPileCards.Count;
 
         // Rebuild Active Ministries (strictly 2 slots for Human in Left Sidebar, strictly 2 slots for AI in Right Sidebar)
-        int humanFacIdx = _selectedHumanFaction == "Britain" ? 0 : 1;
-        int oppFacIdx = 1 - humanFacIdx;
-
         var legalActivateMinistrySlots = new HashSet<int>();
         if (isHumanTurn)
         {
@@ -2452,12 +2479,16 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             humanFacIdx < st.Factions.Count ? st.Factions[humanFacIdx].ActiveMinistries : null,
             humanFacIdx < st.Factions.Count ? st.Factions[humanFacIdx].MinistryUsedThisTurn : null,
             legalActivateMinistrySlots,
+            st,
+            isHumanTurn,
             isOpponent: false);
         RebuildActiveMinistrySlots(
             OpponentActiveMinistries,
             oppFacIdx < st.Factions.Count ? st.Factions[oppFacIdx].ActiveMinistries : null,
             oppFacIdx < st.Factions.Count ? st.Factions[oppFacIdx].MinistryUsedThisTurn : null,
             null,
+            st,
+            isHumanTurn: false,
             isOpponent: true);
 
         int humanChosenCount = humanFacIdx < st.Factions.Count
@@ -2991,9 +3022,30 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         };
     }
 
-    private CardViewModel CreateEventCardVm(int cardIdx, string zone, bool isPlayable, bool requiresTp)
+    private CardViewModel CreateEventCardVm(
+        int cardIdx,
+        string zone,
+        bool isPlayable,
+        bool requiresTp,
+        Dictionary<string, List<string>>? activeMinistryKeywords = null,
+        bool showBonusMatchBadge = false)
     {
         var c = _catalog!.Cards.EventCards[cardIdx];
+        bool keywordMatches = false;
+        string matchLabel = string.Empty;
+        string matchTip = string.Empty;
+        if (activeMinistryKeywords is not null && !string.IsNullOrWhiteSpace(c.BonusCondition))
+        {
+            string bonusCond = c.BonusCondition.Trim();
+            if (activeMinistryKeywords.TryGetValue(bonusCond, out var matchingMinistries) && matchingMinistries.Count > 0)
+            {
+                keywordMatches = true;
+                string ministriesStr = string.Join(" / ", matchingMinistries);
+                matchLabel = $"★ {bonusCond.ToUpperInvariant()} BONUS";
+                matchTip = $"★ Ministry Bonus Match: {bonusCond} ({ministriesStr}) — Playing this Event triggers its Bonus effect!";
+            }
+        }
+
         return new CardViewModel
         {
             Index = cardIdx,
@@ -3010,6 +3062,9 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             Zone = zone,
             IsPlayable = isPlayable,
             RequiresTp = requiresTp,
+            HasMinistryBonusMatch = keywordMatches && showBonusMatchBadge,
+            MinistryBonusMatchLabel = matchLabel,
+            MinistryBonusMatchToolTip = matchTip,
             PlayCommand = new AsyncRelayCommand(
                 () => OnHumanPlayEventClickedAsync(cardIdx, requiresTp),
                 () => isPlayable && !_isAiThinking)
@@ -3086,11 +3141,30 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         _ => (false, string.Empty)
     };
 
+    private static string GetMinistryMissingPrerequisiteText(string ministryId) => ministryId switch
+    {
+        "M-1" => "Requires a Diplomatic Action tile and French control of Savoy, Sardinia, or a Spain/Austria Prestige space.",
+        "M-4" => "Requires 3 Military AP and at least 1 French Scotland/Ireland space or Jacobite Victory marker.",
+        "M-5" => "Requires at least 1 Event card remaining in the Draw Deck or Discard Pile.",
+        "M-8" => "Debt Limit is already at maximum (30).",
+        "M-9" => "Requires a French-controlled Territory in North America or the Caribbean without a Huguenots marker.",
+        "M-10" => "Requires a British Squadron in Europe and at least 1 Event card in hand.",
+        "M-11" => "Requires a drafted Investment Tile with a Military Action.",
+        "M-15" => "Requires a drafted Investment Tile with a Diplomatic Action.",
+        "M-16" => "Discount is already active for this Action Round.",
+        "M-20" => "Requires a Diplomatic Action tile and a non-British space in Scotland or Ireland.",
+        "M-21" => "Requires active Global Demand commodities this Turn.",
+        "M-22" => "Requires a Diplomatic Major Action tile and at least 1 British-controlled space in Ireland.",
+        _ => "Prerequisites for this Ministry ability are not currently met."
+    };
+
     private void RebuildActiveMinistrySlots(
         ObservableCollection<CardViewModel> target,
         List<ActiveMinistrySlotDto?>? slots,
         List<bool>? usedThisTurn,
         HashSet<int>? legalActivateSlots,
+        GameStateDto st,
+        bool isHumanTurn,
         bool isOpponent)
     {
         target.Clear();
@@ -3107,11 +3181,23 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                 int capturedSlot = slotIdx;
 
                 string btnText = isUsed ? "Used this Turn" : shortLabel;
-                string btnTip = isUsed
-                    ? $"{mDef.Title} ({mDef.Id}): Already used this Turn (refreshes during Reset Phase).\n{mDef.RulesText}"
-                    : canActivate
-                        ? $"{mDef.Title} ({mDef.Id}): Click to activate once-per-turn ability.\n{mDef.RulesText}"
-                        : $"{mDef.Title} ({mDef.Id}): Available during your Spend AP phase when its condition is met.\n{mDef.RulesText}";
+                string btnTip;
+                if (isUsed)
+                {
+                    btnTip = $"{mDef.Title} ({mDef.Id}): Already used this Turn (refreshes during Reset Phase).\n{mDef.RulesText}";
+                }
+                else if (canActivate)
+                {
+                    btnTip = $"{mDef.Title} ({mDef.Id}): Ready — click to activate once-per-turn ability.\n{mDef.RulesText}";
+                }
+                else if (!isHumanTurn || st.Phase != "ActionRoundSpendAp")
+                {
+                    btnTip = $"{mDef.Title} ({mDef.Id}): Available during your Action Round (Spend AP phase).\n{mDef.RulesText}";
+                }
+                else
+                {
+                    btnTip = $"{mDef.Title} ({mDef.Id}): {GetMinistryMissingPrerequisiteText(mDef.Id)}\n{mDef.RulesText}";
+                }
 
                 var baseVm = CreateMinistryCardVm(
                     slot.MinistryIdx,

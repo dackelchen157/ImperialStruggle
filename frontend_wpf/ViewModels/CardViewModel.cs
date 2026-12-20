@@ -8,6 +8,9 @@ public sealed class CardViewModel : ViewModelBase
     private bool _isPlayable;
     private bool _requiresTp;
     private bool _isFirstInHand;
+    private bool _hasMinistryBonusMatch;
+    private string _ministryBonusMatchLabel = string.Empty;
+    private string _ministryBonusMatchToolTip = string.Empty;
     private bool _isRevealed;
     private bool _isSelectedInModal;
     private bool _canActivateMinistryAbility;
@@ -181,6 +184,42 @@ public sealed class CardViewModel : ViewModelBase
         {
             if (SetProperty(ref _requiresTp, value))
                 OnPropertyChanged(nameof(PlayBadgeText));
+        }
+    }
+
+    public bool HasMinistryBonusMatch
+    {
+        get => _hasMinistryBonusMatch;
+        set
+        {
+            if (SetProperty(ref _hasMinistryBonusMatch, value))
+                OnPropertyChanged(nameof(EventToolTip));
+        }
+    }
+
+    public string MinistryBonusMatchLabel
+    {
+        get => _ministryBonusMatchLabel;
+        set => SetProperty(ref _ministryBonusMatchLabel, value);
+    }
+
+    public string MinistryBonusMatchToolTip
+    {
+        get => _ministryBonusMatchToolTip;
+        set
+        {
+            if (SetProperty(ref _ministryBonusMatchToolTip, value))
+                OnPropertyChanged(nameof(EventToolTip));
+        }
+    }
+
+    public string EventToolTip
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(_ministryBonusMatchToolTip))
+                return RulesText;
+            return $"{_ministryBonusMatchToolTip}\n\n{RulesText}";
         }
     }
 

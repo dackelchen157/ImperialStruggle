@@ -159,7 +159,7 @@
         <!-- Shared Event Card DataTemplate used by both Docked Drawer and Pop-Out Responsive Viewer -->
         <DataTemplate x:Key="EventCardTemplate" DataType="{x:Type vm:CardViewModel}">
             <Border Style="{StaticResource EventCardFrameStyle}"
-                    ToolTip="{Binding RulesText}">
+                    ToolTip="{Binding EventToolTip}">
                 <Border.RenderTransform>
                     <TransformGroup>
                         <ScaleTransform ScaleX="1" ScaleY="1" />
@@ -210,6 +210,27 @@
                                        Foreground="#ECE2F2" />
                         </ScrollViewer>
                     </DockPanel>
+
+                    <!-- Crisp "Ministry Bonus Match" Top Pill Badge (shown during ActionRoundPlayEvent when card keyword matches a Ministry) -->
+                    <Border Visibility="{Binding HasMinistryBonusMatch, Converter={StaticResource BoolToVis}}"
+                            Background="#EC143F29"
+                            BorderBrush="#2ECC71"
+                            BorderThickness="1.4"
+                            CornerRadius="9"
+                            Padding="6,2"
+                            Margin="4,4,4,0"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Top"
+                            IsHitTestVisible="False">
+                        <Border.Effect>
+                            <DropShadowEffect Color="#000000" BlurRadius="8" ShadowDepth="0" Opacity="0.85" />
+                        </Border.Effect>
+                        <TextBlock Text="{Binding MinistryBonusMatchLabel}"
+                                   FontSize="8.8"
+                                   FontWeight="Bold"
+                                   Foreground="#B7FFD2"
+                                   TextTrimming="CharacterEllipsis" />
+                    </Border>
 
                     <!-- Playable Action Overlay Button -->
                     <Button Visibility="{Binding IsPlayable, Converter={StaticResource BoolToVis}}"

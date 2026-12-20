@@ -360,6 +360,12 @@ pub struct GameState {
     /// Turn-scoped counter of Debt ignored by Britain when taking Economic AP via M-17 Merchant Banks (max 2 per Peace turn).
     #[serde(default)]
     pub turn_m17_ignored_debt: u8,
+    /// Turn-scoped flag: M-8 Bank of England's once-per-turn Economic Event play override used this turn.
+    #[serde(default)]
+    pub turn_m8_econ_event_used: bool,
+    /// Turn-scoped flag: M-25 Marquis de Condorcet's once-per-turn no-Event-icon play override used this turn.
+    #[serde(default)]
+    pub turn_m25_event_used: bool,
     /// Squadrons parked on the Turn Track (`[Britain, France]`) returning to Navy Box on next Reset Phase (EV_18, EV_25).
     #[serde(default)]
     pub turn_track_squadrons: [u8; 2],
@@ -507,6 +513,8 @@ impl GameState {
             ar_ch_williams_discount: false,
             turn_townshend_commodity: None,
             turn_m17_ignored_debt: 0,
+            turn_m8_econ_event_used: false,
+            turn_m25_event_used: false,
             turn_track_squadrons: [0, 0],
             ar_start_alignments: None,
             ar_start_squadrons: None,

@@ -328,10 +328,10 @@
                                 <Setter TargetName="Bd" Property="Background" Value="#2C1136" />
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="Bd" Property="Background" Value="#24112B" />
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="#5A3366" />
-                                <Setter Property="Foreground" Value="#9B7CA8" />
-                                <Setter Property="Opacity" Value="0.82" />
+                                <Setter TargetName="Bd" Property="Background" Value="#210F28" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#644070" />
+                                <Setter Property="Foreground" Value="#B093BD" />
+                                <Setter Property="Opacity" Value="0.62" />
                                 <Setter Property="Cursor" Value="Arrow" />
                             </Trigger>
                         </ControlTemplate.Triggers>

@@ -560,8 +560,9 @@ pub fn has_playable_event_card(state: &GameState, data: &GameData) -> bool {
         return false;
     }
     let tp = state.tracks(p).treaty_points;
-    let has_condorcet = state.has_active_ministry(p, "M-25", data);
-    let has_boe = state.has_active_ministry(p, "M-8", data);
+    let has_condorcet =
+        !state.turn_m25_event_used && state.has_active_ministry(p, "M-25", data);
+    let has_boe = !state.turn_m8_econ_event_used && state.has_active_ministry(p, "M-8", data);
 
     for card_idx in hand {
         let cdef = &data.event_cards[card_idx];
@@ -570,9 +571,10 @@ pub fn has_playable_event_card(state: &GameState, data: &GameData) -> bool {
             (Some(req), Some(maj)) => req == maj,
             _ => false,
         };
-        let boe_override = has_boe && cdef.tile_match_icon == Some(ApType::Economic);
+        let boe_override =
+            state.can_play_event && has_boe && cdef.tile_match_icon == Some(ApType::Economic);
         let free_play =
-            (state.can_play_event || has_condorcet) && (icon_matches_major || boe_override);
+            ((state.can_play_event || has_condorcet) && icon_matches_major) || boe_override;
         if free_play || (state.can_play_event && tp >= 1) {
             return true;
         }
@@ -1001,8 +1003,10 @@ pub fn get_legal_actions(state: &GameState, data: &GameData) -> Vec<Action> {
             let p = state.active_player;
             let hand = state.hand_cards(p);
             let tp = state.tracks(p).treaty_points;
-            let has_condorcet = state.has_active_ministry(p, "M-25", data);
-            let has_boe = state.has_active_ministry(p, "M-8", data);
+            let has_condorcet =
+                !state.turn_m25_event_used && state.has_active_ministry(p, "M-25", data);
+            let has_boe =
+                !state.turn_m8_econ_event_used && state.has_active_ministry(p, "M-8", data);
 
             for card_idx in hand {
                 let cdef = &data.event_cards[card_idx];
@@ -1011,9 +1015,11 @@ pub fn get_legal_actions(state: &GameState, data: &GameData) -> Vec<Action> {
                     (Some(req), Some(maj)) => req == maj,
                     _ => false,
                 };
-                let boe_override = has_boe && cdef.tile_match_icon == Some(ApType::Economic);
-                let free_play =
-                    (state.can_play_event || has_condorcet) && (icon_matches_major || boe_override);
+                let boe_override = state.can_play_event
+                    && has_boe
+                    && cdef.tile_match_icon == Some(ApType::Economic);
+                let free_play = ((state.can_play_event || has_condorcet) && icon_matches_major)
+                    || boe_override;
 
                 if free_play {
                     actions.push(Action::PlayEventCard {
@@ -1447,8 +1453,12 @@ pub fn apply_action(
             }
 
             let cdef = &data.event_cards[*card_idx];
-            // Reveal M-25 (Condorcet) or M-8 (Bank of England) if their passive enabled this Event play
-            if !state.can_play_event && state.has_active_ministry(p, "M-25", data) {
+            // Reveal M-25 (Condorcet) or M-8 (Bank of England) if their once-per-turn passive enabled this Event play
+            if !state.can_play_event
+                && !state.turn_m25_event_used
+                && state.has_active_ministry(p, "M-25", data)
+            {
+                state.turn_m25_event_used = true;
                 state.reveal_ministry(p, "M-25", data);
             }
             let icon_matches_major = match (cdef.tile_match_icon, state.active_major_action) {
@@ -1457,10 +1467,13 @@ pub fn apply_action(
                 _ => false,
             };
             if !*pay_tp
+                && state.can_play_event
                 && !icon_matches_major
                 && cdef.tile_match_icon == Some(ApType::Economic)
+                && !state.turn_m8_econ_event_used
                 && state.has_active_ministry(p, "M-8", data)
             {
+                state.turn_m8_econ_event_used = true;
                 state.reveal_ministry(p, "M-8", data);
             }
 
@@ -2692,6 +2705,8 @@ fn apply_turn_setup(state: &mut GameState, data: &GameData) {
     state.ar_ch_williams_discount = false;
     state.turn_townshend_commodity = None;
     state.turn_m17_ignored_debt = 0;
+    state.turn_m8_econ_event_used = false;
+    state.turn_m25_event_used = false;
 
     let is_first_turn_of_era = state.turn % 2 == 1;
     if is_first_turn_of_era {
@@ -2960,6 +2975,8 @@ fn apply_end_of_turn_scoring(state: &mut GameState, data: &GameData) {
     state.ar_ch_williams_discount = false;
     state.turn_townshend_commodity = None;
     state.turn_m17_ignored_debt = 0;
+    state.turn_m8_econ_event_used = false;
+    state.turn_m25_event_used = false;
     for f in [Faction::Britain, Faction::France] {
         state.tracks_mut(f).ministry_used_this_turn = [false, false];
         let returning = state.turn_track_squadrons[f.idx()];
