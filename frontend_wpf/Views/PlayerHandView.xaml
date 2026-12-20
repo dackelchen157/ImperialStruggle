@@ -211,26 +211,45 @@
                         </ScrollViewer>
                     </DockPanel>
 
-                    <!-- Crisp "Ministry Bonus Match" Top Pill Badge (shown during ActionRoundPlayEvent when card keyword matches a Ministry) -->
-                    <Border Visibility="{Binding HasMinistryBonusMatch, Converter={StaticResource BoolToVis}}"
-                            Background="#EC143F29"
-                            BorderBrush="#2ECC71"
-                            BorderThickness="1.4"
-                            CornerRadius="9"
-                            Padding="6,2"
-                            Margin="4,4,4,0"
-                            HorizontalAlignment="Center"
-                            VerticalAlignment="Top"
-                            IsHitTestVisible="False">
-                        <Border.Effect>
-                            <DropShadowEffect Color="#000000" BlurRadius="8" ShadowDepth="0" Opacity="0.85" />
-                        </Border.Effect>
-                        <TextBlock Text="{Binding MinistryBonusMatchLabel}"
-                                   FontSize="8.8"
-                                   FontWeight="Bold"
-                                   Foreground="#B7FFD2"
-                                   TextTrimming="CharacterEllipsis" />
-                    </Border>
+                    <!-- Top Status Badges: "Ministry Bonus Match" (emerald) & "Bank of England / Condorcet Override" (gold) -->
+                    <StackPanel VerticalAlignment="Top"
+                                HorizontalAlignment="Center"
+                                Margin="3,4,3,0"
+                                IsHitTestVisible="False">
+                        <Border Visibility="{Binding HasMinistryBonusMatch, Converter={StaticResource BoolToVis}}"
+                                Background="#EC143F29"
+                                BorderBrush="#2ECC71"
+                                BorderThickness="1.4"
+                                CornerRadius="9"
+                                Padding="6,2"
+                                Margin="0,0,0,2"
+                                HorizontalAlignment="Center">
+                            <Border.Effect>
+                                <DropShadowEffect Color="#000000" BlurRadius="8" ShadowDepth="0" Opacity="0.85" />
+                            </Border.Effect>
+                            <TextBlock Text="{Binding MinistryBonusMatchLabel}"
+                                       FontSize="8.6"
+                                       FontWeight="Bold"
+                                       Foreground="#B7FFD2"
+                                       TextTrimming="CharacterEllipsis" />
+                        </Border>
+                        <Border Visibility="{Binding HasMinistryEventOverride, Converter={StaticResource BoolToVis}}"
+                                Background="#EC4A2C0E"
+                                BorderBrush="#FFD700"
+                                BorderThickness="1.4"
+                                CornerRadius="9"
+                                Padding="6,2"
+                                HorizontalAlignment="Center">
+                            <Border.Effect>
+                                <DropShadowEffect Color="#000000" BlurRadius="8" ShadowDepth="0" Opacity="0.85" />
+                            </Border.Effect>
+                            <TextBlock Text="{Binding MinistryEventOverrideLabel}"
+                                       FontSize="8.3"
+                                       FontWeight="Bold"
+                                       Foreground="#FFF1A8"
+                                       TextTrimming="CharacterEllipsis" />
+                        </Border>
+                    </StackPanel>
 
                     <!-- Playable Action Overlay Button -->
                     <Button Visibility="{Binding IsPlayable, Converter={StaticResource BoolToVis}}"

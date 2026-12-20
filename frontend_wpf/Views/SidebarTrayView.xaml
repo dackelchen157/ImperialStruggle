@@ -617,6 +617,45 @@
                                             ToolTipService.ShowOnDisabled="True"
                                             IsEnabled="{Binding CanActivateMinistryAbility}"
                                             Command="{Binding ActivateMinistryCommand}" />
+
+                                    <!-- Secondary Once-Per-Turn Event Override Status Pill (M-8 Bank of England / M-25 Condorcet) -->
+                                    <Border Visibility="{Binding ShowSecondaryMinistryAbility, Converter={StaticResource BoolToVis}}"
+                                            Margin="3,0,3,3"
+                                            Padding="4,2.5"
+                                            CornerRadius="4"
+                                            BorderThickness="1.1"
+                                            ToolTip="{Binding SecondaryMinistryAbilityToolTip}">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Background" Value="#210F28" />
+                                                <Setter Property="BorderBrush" Value="#644070" />
+                                                <Setter Property="Opacity" Value="0.62" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsSecondaryMinistryAbilityReady}" Value="True">
+                                                        <Setter Property="Background" Value="#3A2212" />
+                                                        <Setter Property="BorderBrush" Value="#FFD700" />
+                                                        <Setter Property="Opacity" Value="1.0" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <TextBlock Text="{Binding SecondaryMinistryAbilityLabel}"
+                                                   FontSize="8.3"
+                                                   FontWeight="Bold"
+                                                   TextAlignment="Center"
+                                                   TextWrapping="Wrap">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="#B093BD" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsSecondaryMinistryAbilityReady}" Value="True">
+                                                            <Setter Property="Foreground" Value="#FFE699" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </Border>
                                 </StackPanel>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>

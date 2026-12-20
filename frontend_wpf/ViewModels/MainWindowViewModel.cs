@@ -268,6 +268,10 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             IsMinistryAbilityUsedThisTurn = false,
             MinistryAbilityButtonText = "Debt Limit +1 (1/Turn)",
             MinistryAbilityToolTip = "Bank of England (M-8): Once per turn, increase your Debt Limit by 1. Ready to activate.",
+            HasSecondaryMinistryAbility = true,
+            IsSecondaryMinistryAbilityReady = true,
+            SecondaryMinistryAbilityLabel = "Econ Event Override: Ready (1/Turn)",
+            SecondaryMinistryAbilityToolTip = "Bank of England (M-8) Clause 2: Once per turn, play any Economic Event Card from hand on a non-Economic Event tile (tile must still have the Event symbol).",
             ImageFile = "Assets/Cards/M-8.png", CardImage = AssetImageLoader.TryLoad("Assets/Cards/M-8.png"),
             CardBackImage = CardBackImage,
             RulesText = "Once per turn, you may increase your Debt Limit by 1. Once per turn, you may play an Economic event even if your selected Investment Tile does not have an Economic Major Action."
@@ -455,6 +459,9 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             HasMinistryBonusMatch = true,
             MinistryBonusMatchLabel = "★ FINANCE BONUS",
             MinistryBonusMatchToolTip = "★ Ministry Bonus Match: Finance (Bank of England) — Playing this Event triggers its Bonus effect!",
+            HasMinistryEventOverride = true,
+            MinistryEventOverrideLabel = "★ Bank of England Override",
+            MinistryEventOverrideToolTip = "★ Bank of England (M-8) Override: Playable on a non-Economic Event tile once per turn!",
             ImageFile = "Assets/Cards/EV_08.png", CardImage = AssetImageLoader.TryLoad("Assets/Cards/EV_08.png"),
             RulesText = "Reduce your Debt by 2. Bonus: Reduce your Debt by an additional 1."
         });
@@ -2414,6 +2421,8 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         int humanFacIdx = _selectedHumanFaction == "Britain" ? 0 : 1;
         int oppFacIdx = 1 - humanFacIdx;
         var humanMinistryKeywords = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        bool hasBoeOverrideReady = false;
+        bool hasCondorcetOverrideReady = false;
         if (humanFacIdx < st.Factions.Count)
         {
             foreach (var mSlot in st.Factions[humanFacIdx].ActiveMinistries)
@@ -2421,6 +2430,10 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                 if (mSlot is null || mSlot.MinistryIdx < 0 || mSlot.MinistryIdx >= _catalog.Cards.MinistryCards.Count)
                     continue;
                 var mDef = _catalog.Cards.MinistryCards[mSlot.MinistryIdx];
+                if (mDef.Id == "M-8" && !st.TurnM8EconEventUsed)
+                    hasBoeOverrideReady = true;
+                if (mDef.Id == "M-25" && !st.TurnM25EventUsed)
+                    hasCondorcetOverrideReady = true;
                 foreach (string kw in mDef.Keywords)
                 {
                     if (string.IsNullOrWhiteSpace(kw)) continue;
@@ -2442,7 +2455,16 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             if (zone == humanHandZone)
             {
                 bool playable = legalEventPlay.TryGetValue(i, out bool payTp);
-                var cardVm = CreateEventCardVm(i, zone, playable, payTp, humanMinistryKeywords, showPlayEventBonusBadges);
+                var cardVm = CreateEventCardVm(
+                    i,
+                    zone,
+                    playable,
+                    payTp,
+                    humanMinistryKeywords,
+                    showPlayEventBonusBadges,
+                    st,
+                    hasBoeOverrideReady,
+                    hasCondorcetOverrideReady);
                 cardVm.IsFirstInHand = PlayerHand.Count == 0;
                 PlayerHand.Add(cardVm);
             }
@@ -3028,7 +3050,10 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         bool isPlayable,
         bool requiresTp,
         Dictionary<string, List<string>>? activeMinistryKeywords = null,
-        bool showBonusMatchBadge = false)
+        bool showBonusMatchBadge = false,
+        GameStateDto? stateDto = null,
+        bool hasBoeOverrideReady = false,
+        bool hasCondorcetOverrideReady = false)
     {
         var c = _catalog!.Cards.EventCards[cardIdx];
         bool keywordMatches = false;
@@ -3043,6 +3068,31 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                 string ministriesStr = string.Join(" / ", matchingMinistries);
                 matchLabel = $"★ {bonusCond.ToUpperInvariant()} BONUS";
                 matchTip = $"★ Ministry Bonus Match: {bonusCond} ({ministriesStr}) — Playing this Event triggers its Bonus effect!";
+            }
+        }
+
+        // Detect once-per-turn Event Override applicability (M-8 Bank of England / M-25 Marquis de Condorcet)
+        bool hasOverride = false;
+        string overrideLabel = string.Empty;
+        string overrideTip = string.Empty;
+        if (showBonusMatchBadge && isPlayable && !requiresTp && stateDto is not null)
+        {
+            bool isEconIcon = string.Equals(c.TileMatchIcon, "Economic", StringComparison.OrdinalIgnoreCase);
+            bool majorIsEcon = string.Equals(stateDto.ActiveMajorAction, "Economic", StringComparison.OrdinalIgnoreCase);
+            bool iconMatchesMajor = string.IsNullOrWhiteSpace(c.TileMatchIcon)
+                || string.Equals(c.TileMatchIcon, stateDto.ActiveMajorAction, StringComparison.OrdinalIgnoreCase);
+
+            if (hasBoeOverrideReady && stateDto.CanPlayEvent && isEconIcon && !majorIsEcon)
+            {
+                hasOverride = true;
+                overrideLabel = "★ Bank of England Override";
+                overrideTip = "★ Bank of England (M-8) Override: Playable on a non-Economic Event tile once per turn!";
+            }
+            else if (hasCondorcetOverrideReady && !stateDto.CanPlayEvent && iconMatchesMajor)
+            {
+                hasOverride = true;
+                overrideLabel = "★ Condorcet Override";
+                overrideTip = "★ Marquis de Condorcet (M-25) Override: Playable even without an Event symbol on your tile once per turn!";
             }
         }
 
@@ -3065,6 +3115,9 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             HasMinistryBonusMatch = keywordMatches && showBonusMatchBadge,
             MinistryBonusMatchLabel = matchLabel,
             MinistryBonusMatchToolTip = matchTip,
+            HasMinistryEventOverride = hasOverride,
+            MinistryEventOverrideLabel = overrideLabel,
+            MinistryEventOverrideToolTip = overrideTip,
             PlayCommand = new AsyncRelayCommand(
                 () => OnHumanPlayEventClickedAsync(cardIdx, requiresTp),
                 () => isPlayable && !_isAiThinking)
@@ -3199,6 +3252,33 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                     btnTip = $"{mDef.Title} ({mDef.Id}): {GetMinistryMissingPrerequisiteText(mDef.Id)}\n{mDef.RulesText}";
                 }
 
+                bool hasSecondary = false;
+                bool secondaryReady = false;
+                string secondaryLabel = string.Empty;
+                string secondaryTip = string.Empty;
+                if (!isOpponent && mDef.Id == "M-8")
+                {
+                    hasSecondary = true;
+                    secondaryReady = !st.TurnM8EconEventUsed;
+                    secondaryLabel = secondaryReady
+                        ? "Econ Event Override: Ready (1/Turn)"
+                        : "Econ Event Override: Used this Turn";
+                    secondaryTip = secondaryReady
+                        ? "Bank of England (M-8) Clause 2 — Ready:\nOnce per turn, you may play any Economic Event Card from hand on a non-Economic Event tile (tile must still have the Event symbol). Click PLAY EVENT on an Economic card in hand during ActionRoundPlayEvent to use."
+                        : "Bank of England (M-8) Clause 2 — Used this Turn:\nAlready used this Turn to play an Economic Event on a non-Economic Event tile (refreshes during Reset Phase).";
+                }
+                else if (!isOpponent && mDef.Id == "M-25")
+                {
+                    hasSecondary = true;
+                    secondaryReady = !st.TurnM25EventUsed;
+                    secondaryLabel = secondaryReady
+                        ? "Event Override: Ready (1/Turn)"
+                        : "Event Override: Used this Turn";
+                    secondaryTip = secondaryReady
+                        ? "Marquis de Condorcet (M-25) — Ready:\nOnce per turn, you may play an Event Card matching your drafted Investment Tile's Major Action even if the tile lacks the Event symbol. Click PLAY EVENT in hand during ActionRoundPlayEvent to use."
+                        : "Marquis de Condorcet (M-25) — Used this Turn:\nAlready used this Turn to play an Event without an Event symbol (refreshes during Reset Phase).";
+                }
+
                 var baseVm = CreateMinistryCardVm(
                     slot.MinistryIdx,
                     selectable: false,
@@ -3226,6 +3306,10 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                     IsMinistryAbilityUsedThisTurn = isUsed,
                     MinistryAbilityButtonText = btnText,
                     MinistryAbilityToolTip = btnTip,
+                    HasSecondaryMinistryAbility = hasSecondary,
+                    IsSecondaryMinistryAbilityReady = secondaryReady,
+                    SecondaryMinistryAbilityLabel = secondaryLabel,
+                    SecondaryMinistryAbilityToolTip = secondaryTip,
                     ActivateMinistryCommand = hasActive && !isOpponent
                         ? new AsyncRelayCommand(() => ActivateMinistrySlotAsync(capturedSlot), () => canActivate && !IsAiThinking)
                         : null

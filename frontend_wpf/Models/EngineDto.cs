@@ -271,6 +271,12 @@ public sealed class GameStateDto
     [JsonPropertyName("ar_squadron_cost_discount")]
     public int ArSquadronCostDiscount { get; set; }
 
+    [JsonPropertyName("turn_m8_econ_event_used")]
+    public bool TurnM8EconEventUsed { get; set; }
+
+    [JsonPropertyName("turn_m25_event_used")]
+    public bool TurnM25EventUsed { get; set; }
+
     [JsonPropertyName("card_zones")]
     public List<string> CardZones { get; set; } = new();
 

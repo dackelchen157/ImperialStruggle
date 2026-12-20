@@ -11,12 +11,18 @@ public sealed class CardViewModel : ViewModelBase
     private bool _hasMinistryBonusMatch;
     private string _ministryBonusMatchLabel = string.Empty;
     private string _ministryBonusMatchToolTip = string.Empty;
+    private bool _hasMinistryEventOverride;
+    private string _ministryEventOverrideLabel = string.Empty;
+    private string _ministryEventOverrideToolTip = string.Empty;
     private bool _isRevealed;
     private bool _isSelectedInModal;
     private bool _canActivateMinistryAbility;
     private bool _isMinistryAbilityUsedThisTurn;
     private string _ministryAbilityButtonText = string.Empty;
     private string _ministryAbilityToolTip = string.Empty;
+    private bool _isSecondaryMinistryAbilityReady;
+    private string _secondaryMinistryAbilityLabel = string.Empty;
+    private string _secondaryMinistryAbilityToolTip = string.Empty;
     private string _zone = string.Empty;
     private BitmapImage? _cardImage;
     private BitmapImage? _cardBackImage;
@@ -39,6 +45,26 @@ public sealed class CardViewModel : ViewModelBase
     public int MinistrySlotIndex { get; init; } = -1;
     public bool HasActiveMinistryAbility { get; init; }
     public bool ShowMinistryAbilityButton => !IsEmptySlot && !IsOpponentCard && HasActiveMinistryAbility;
+    public bool HasSecondaryMinistryAbility { get; init; }
+    public bool ShowSecondaryMinistryAbility => !IsEmptySlot && !IsOpponentCard && HasSecondaryMinistryAbility;
+
+    public bool IsSecondaryMinistryAbilityReady
+    {
+        get => _isSecondaryMinistryAbilityReady;
+        set => SetProperty(ref _isSecondaryMinistryAbilityReady, value);
+    }
+
+    public string SecondaryMinistryAbilityLabel
+    {
+        get => _secondaryMinistryAbilityLabel;
+        set => SetProperty(ref _secondaryMinistryAbilityLabel, value);
+    }
+
+    public string SecondaryMinistryAbilityToolTip
+    {
+        get => _secondaryMinistryAbilityToolTip;
+        set => SetProperty(ref _secondaryMinistryAbilityToolTip, value);
+    }
 
     public bool CanActivateMinistryAbility
     {
@@ -213,13 +239,44 @@ public sealed class CardViewModel : ViewModelBase
         }
     }
 
+    public bool HasMinistryEventOverride
+    {
+        get => _hasMinistryEventOverride;
+        set
+        {
+            if (SetProperty(ref _hasMinistryEventOverride, value))
+                OnPropertyChanged(nameof(EventToolTip));
+        }
+    }
+
+    public string MinistryEventOverrideLabel
+    {
+        get => _ministryEventOverrideLabel;
+        set => SetProperty(ref _ministryEventOverrideLabel, value);
+    }
+
+    public string MinistryEventOverrideToolTip
+    {
+        get => _ministryEventOverrideToolTip;
+        set
+        {
+            if (SetProperty(ref _ministryEventOverrideToolTip, value))
+                OnPropertyChanged(nameof(EventToolTip));
+        }
+    }
+
     public string EventToolTip
     {
         get
         {
-            if (string.IsNullOrWhiteSpace(_ministryBonusMatchToolTip))
-                return RulesText;
-            return $"{_ministryBonusMatchToolTip}\n\n{RulesText}";
+            var lines = new System.Collections.Generic.List<string>();
+            if (!string.IsNullOrWhiteSpace(_ministryBonusMatchToolTip))
+                lines.Add(_ministryBonusMatchToolTip);
+            if (!string.IsNullOrWhiteSpace(_ministryEventOverrideToolTip))
+                lines.Add(_ministryEventOverrideToolTip);
+            if (!string.IsNullOrWhiteSpace(RulesText))
+                lines.Add(RulesText);
+            return string.Join("\n\n", lines);
         }
     }
 
