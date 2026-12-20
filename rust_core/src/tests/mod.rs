@@ -4371,3 +4371,156 @@ fn test_territories_typed_as_territory_and_blocked_from_peace_ap() {
         );
     }
 }
+
+#[test]
+fn test_wss1_san_agustin_additional_territory_and_wss2_squadron_casualty_choice() {
+    use crate::data::WarTileBonusEffect;
+    use crate::rules::{
+        collect_public_action_logs, eligible_conquest_targets, is_additional_territory_for_theater,
+    };
+    use crate::state::WarResolutionStep;
+
+    let data = load_repo_data();
+
+    // 1. Verify zero UTF-8 mojibake artifacts in War Tile names & Space names
+    for wt in &data.war_tiles {
+        assert!(
+            !wt.name.contains('\u{00C2}') && !wt.name.contains('\u{00C3}'),
+            "War Tile '{}' contains mojibake encoding artifact!",
+            wt.name
+        );
+    }
+    for sp in &data.spaces {
+        assert!(
+            !sp.name.contains('\u{00C2}') && !sp.name.contains('\u{00C3}'),
+            "Space '{}' contains mojibake encoding artifact!",
+            sp.name
+        );
+    }
+
+    // 2. Verify all 7 official 2nd Printing Additional Territories theater blocks
+    assert!(is_additional_territory_for_theater("WSS1", "Space_065")); // San Agustín
+    assert!(is_additional_territory_for_theater("WSS1", "Space_063")); // Asiento
+    assert!(is_additional_territory_for_theater("WSS1", "Space_001")); // Hudson Bay
+    assert!(is_additional_territory_for_theater("WSS1", "Space_017")); // Acadia
+    assert!(is_additional_territory_for_theater("WSS2", "Space_065"));
+    assert!(is_additional_territory_for_theater("WSS2", "Space_063"));
+    assert!(is_additional_territory_for_theater("WAS1", "Space_065"));
+    assert!(is_additional_territory_for_theater("WAS2", "Space_065"));
+    assert!(is_additional_territory_for_theater("7YW3", "Space_056")); // Gibraltar
+    assert!(is_additional_territory_for_theater("7YW3", "Space_059")); // Minorca
+    assert!(is_additional_territory_for_theater("AWI1", "Space_065"));
+    assert!(is_additional_territory_for_theater("AWI3", "Space_001"));
+    assert!(is_additional_territory_for_theater("AWI3", "Space_017"));
+
+    // 3. Build WSS state:
+    //    - WSS1: Britain wins by +3 (+2 VP, +1 CP) while San Agustín (Space_065) is Spanish and St. Domingue is French
+    //    - WSS2 (Spain): France plays a DamageFortOrReturnSquadron War Tile while Britain has Squadrons in BOTH Biscay & Balearic!
+    let mut state = GameState::new(&data, 9393);
+    for sp in &mut state.spaces {
+        sp.alignment = Alignment::Neutral;
+        sp.fort_damaged = false;
+        sp.squadron = None;
+        sp.conflict_markers = 0;
+        sp.conflict_source = None;
+    }
+    state.turn = 1;
+    state.vp = 15;
+    state.pending_war = Some(WarCode::Wss);
+    state.phase = Phase::WarResolution;
+
+    let san_agustin = data.space_idx("Space_065").unwrap();
+    let st_domingue = data.space_idx("Space_079").unwrap();
+    let biscay = data.space_idx("Space_044").unwrap();
+    let balearic = data.space_idx("Space_045").unwrap();
+
+    state.spaces[san_agustin].alignment = Alignment::Spain;
+    state.spaces[st_domingue].alignment = Alignment::France; // NOT owned by Britain!
+    state.spaces[biscay].squadron = Some(Faction::Britain);
+    state.spaces[balearic].squadron = Some(Faction::Britain);
+    let navy_before = state.tracks(Faction::Britain).navy_box_squadrons;
+
+    // Give Britain 3 Alliances in WSS1 so Britain wins WSS1 by +3 (+1 CP)
+    for sid in ["Space_031", "Space_039", "Space_046"] {
+        state.spaces[data.space_idx(sid).unwrap()].alignment = Alignment::Britain;
+    }
+
+    let br_plus1 = data.war_tiles.iter().find(|t| t.is_basic && t.faction == Faction::Britain && t.strength == 1).unwrap().idx;
+    let fr_plus1 = data.war_tiles.iter().find(|t| t.is_basic && t.faction == Faction::France && t.strength == 1).unwrap().idx;
+    let fr_ff = data
+        .war_tiles
+        .iter()
+        .find(|t| t.faction == Faction::France && t.bonus_effect == WarTileBonusEffect::DamageFortOrReturnSquadron)
+        .unwrap()
+        .idx;
+
+    if let Some(uw) = &mut state.upcoming_war {
+        for i in 0..4 {
+            uw.theaters[i].britain_tiles = vec![br_plus1];
+            uw.theaters[i].britain_tile_count = 1;
+            uw.theaters[i].france_tiles = vec![fr_plus1];
+            uw.theaters[i].france_tile_count = 1;
+        }
+        // WSS2 (Spain): France has DamageFortOrReturnSquadron War Tile!
+        uw.theaters[1].france_tiles = vec![fr_ff];
+        uw.theaters[1].france_tile_count = 1;
+    }
+
+    // Step 1: Resolve WSS1 -> verify San Agustín (Space_065) IS eligible for 1 CP despite dashed=[St. Domingue]
+    apply_action(&mut state, &data, &Action::ResolveNextWarTheater).unwrap();
+    let targets = eligible_conquest_targets(&state, Faction::Britain, 1, "WSS1", &data);
+    assert!(
+        targets.contains(&(san_agustin, 1)),
+        "San Agustín (Space_065) must be eligible for 1 CP in WSS1 as an Additional Territory: {:?}",
+        targets
+    );
+    let legal_wss1 = get_legal_actions(&state, &data);
+    assert!(legal_wss1.contains(&Action::SpendWarConquestPoint { space_idx: san_agustin }));
+
+    // Flag San Agustín for 1 CP
+    apply_action(&mut state, &data, &Action::SpendWarConquestPoint { space_idx: san_agustin }).unwrap();
+    assert_eq!(state.spaces[san_agustin].alignment, Alignment::Britain);
+
+    // Step 2: Advance to WSS2 (Spain) -> MUST pause in SelectingWarTileCasualty for Britain to choose Biscay vs Balearic!
+    apply_action(&mut state, &data, &Action::AdvanceWarTheater).unwrap();
+    let awr = state.active_war_resolution.as_ref().unwrap();
+    assert_eq!(awr.current_theater_idx, 1);
+    assert_eq!(
+        awr.phase_step,
+        WarResolutionStep::SelectingWarTileCasualty,
+        "WSS2 must pause for Britain to choose which Squadron to retire when both Biscay and Balearic are deployed!"
+    );
+    assert_eq!(state.active_player, Faction::Britain);
+    // Neither Squadron may be auto-retired yet!
+    assert_eq!(state.spaces[biscay].squadron, Some(Faction::Britain));
+    assert_eq!(state.spaces[balearic].squadron, Some(Faction::Britain));
+
+    let legal_cas = get_legal_actions(&state, &data);
+    assert!(legal_cas.contains(&Action::SelectWarTileCasualty { space_idx: biscay }));
+    assert!(legal_cas.contains(&Action::SelectWarTileCasualty { space_idx: balearic }));
+
+    // Britain chooses to retire Balearic (keeping Biscay!)
+    let before_cas = state.clone();
+    let choose_balearic = Action::SelectWarTileCasualty { space_idx: balearic };
+    apply_action(&mut state, &data, &choose_balearic).unwrap();
+    let cas_logs = collect_public_action_logs(&before_cas, &state, &choose_balearic, &data);
+
+    assert_eq!(state.spaces[balearic].squadron, None, "Chosen Balearic Squadron must retire");
+    assert_eq!(state.spaces[biscay].squadron, Some(Faction::Britain), "Unchosen Biscay Squadron must remain deployed");
+    assert_eq!(state.tracks(Faction::Britain).navy_box_squadrons, navy_before + 1);
+    assert!(
+        cas_logs.iter().any(|l| l.contains("Britain retires Squadron from Balearic")),
+        "Expected casualty choice log naming Balearic, got: {:?}",
+        cas_logs
+    );
+    // After casualty choice completes, WSS2 seamlessly transitions to CP spending (Britain won Spain with 2 Squadrons!) or ShowingTheaterResult
+    let next_step = state.active_war_resolution.as_ref().unwrap().phase_step;
+    assert!(
+        matches!(
+            next_step,
+            WarResolutionStep::SpendingConquestPoints | WarResolutionStep::ShowingTheaterResult
+        ),
+        "Expected transition to CP spending or ShowingTheaterResult, got {:?}",
+        next_step
+    );
+}

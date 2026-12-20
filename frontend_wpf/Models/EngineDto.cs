@@ -195,6 +195,45 @@ public sealed class WarConquestTargetViewDto
     public string ActionLabel { get; set; } = string.Empty;
 }
 
+public sealed class WarTileCasualtyOptionViewDto
+{
+    [JsonPropertyName("space_idx")]
+    public int SpaceIdx { get; set; }
+
+    [JsonPropertyName("space_id")]
+    public string SpaceId { get; set; } = string.Empty;
+
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = string.Empty;
+
+    [JsonPropertyName("is_squadron")]
+    public bool IsSquadron { get; set; }
+
+    [JsonPropertyName("action_label")]
+    public string ActionLabel { get; set; } = string.Empty;
+}
+
+public sealed class WarTileCasualtyViewDto
+{
+    [JsonPropertyName("affected_faction")]
+    public string AffectedFaction { get; set; } = string.Empty;
+
+    [JsonPropertyName("source_faction")]
+    public string SourceFaction { get; set; } = string.Empty;
+
+    [JsonPropertyName("source_tile_name")]
+    public string SourceTileName { get; set; } = string.Empty;
+
+    [JsonPropertyName("theater_name")]
+    public string TheaterName { get; set; } = string.Empty;
+
+    [JsonPropertyName("prompt")]
+    public string Prompt { get; set; } = string.Empty;
+
+    [JsonPropertyName("options")]
+    public List<WarTileCasualtyOptionViewDto> Options { get; set; } = new();
+}
+
 public sealed class WarResolutionViewDto
 {
     [JsonPropertyName("war_code")]
@@ -238,6 +277,9 @@ public sealed class WarResolutionViewDto
 
     [JsonPropertyName("eligible_conquest_targets")]
     public List<WarConquestTargetViewDto> EligibleConquestTargets { get; set; } = new();
+
+    [JsonPropertyName("pending_casualty")]
+    public WarTileCasualtyViewDto? PendingCasualty { get; set; }
 }
 
 /// <summary>

@@ -188,6 +188,9 @@ pub struct PendingWarTileDraw {
 /// Sub-step within an interactive theater-by-theater War Resolution (`Phase::WarResolution`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum WarResolutionStep {
+    /// Affected player must choose which eligible Squadron to retire or Fort to damage
+    /// when a revealed War Tile effect has 2+ valid targets in the active Theater.
+    SelectingWarTileCasualty,
     /// Current theater's winner has Conquest Points (`conquest_cp_remaining > 0`) to spend immediately
     /// on eligible Territories in this theater before the next theater resolves (Rule 7.2.1).
     SpendingConquestPoints,
@@ -195,6 +198,24 @@ pub enum WarResolutionStep {
     ShowingTheaterResult,
     /// All active theaters in this War are resolved; waiting to finish the War and advance to next Turn.
     WarSummary,
+}
+
+/// Kind of interactive casualty choice triggered by a revealed War Tile effect.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum WarCasualtyKind {
+    /// Retire 1 deployed Squadron to Navy Box OR damage 1 undamaged Fort in the active Theater.
+    DamageFortOrReturnSquadron,
+}
+
+/// A queued War Tile casualty choice awaiting selection by `affected_faction` when multiple
+/// eligible Squadrons or Forts exist in the active regional conflict.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PendingWarTileCasualty {
+    pub affected_faction: Faction,
+    pub source_faction: Faction,
+    pub source_tile_name: String,
+    pub theater_idx: usize,
+    pub kind: WarCasualtyKind,
 }
 
 /// Complete revealed outcome of one regional conflict slot (Positions 1..=4) during War Resolution.
@@ -239,6 +260,9 @@ pub struct ActiveWarResolutionState {
     pub conquest_winner: Option<Faction>,
     pub conquest_cp_remaining: u8,
     pub conquest_theater_tag: String,
+    /// Queued interactive War Tile casualty choices (when >= 2 eligible Squadrons/Forts exist).
+    #[serde(default)]
+    pub pending_casualties: Vec<PendingWarTileCasualty>,
     pub atlantic_dominance_winner: Option<Faction>,
     pub was_carryover_bonus: [u8; 2],
     /// Snapshot of the `UpcomingWarState` being resolved across theaters 0..theater_count.

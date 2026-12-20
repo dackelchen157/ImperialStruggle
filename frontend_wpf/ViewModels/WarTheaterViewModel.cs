@@ -195,3 +195,21 @@ public sealed class WarConquestTargetItemViewModel : ViewModelBase
 
     public ICommand? ConquerCommand { get; init; }
 }
+
+/// <summary>
+/// Represents one clickable Squadron retirement or Fort damage target inside the War Sheet modal
+/// when an opponent's War Tile forces a casualty choice across 2+ eligible targets in a Theater.
+/// </summary>
+public sealed class WarTileCasualtyOptionItemViewModel : ViewModelBase
+{
+    public int SpaceIndex { get; init; }
+    public string SpaceId { get; init; } = string.Empty;
+    public string Name { get; init; } = string.Empty;
+    public bool IsSquadron { get; init; }
+    public string ActionLabel { get; init; } = string.Empty;
+    public string ToolTipText => IsSquadron
+        ? $"Retire your deployed Squadron from {Name} back to the Navy Box"
+        : $"Damage your undamaged Fort at {Name}";
+
+    public ICommand? SelectCommand { get; init; }
+}

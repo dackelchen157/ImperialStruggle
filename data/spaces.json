@@ -147,8 +147,8 @@
                    },
                    {
                        "id":  "Space_004",
-                       "name":  "QuÃ©bec \u0026 Montreal",
-                       "vassal_region_name":  "QuÃ©bec \u0026 Montreal (Territory)",
+                       "name":  "Québec \u0026 Montreal",
+                       "vassal_region_name":  "Québec \u0026 Montreal (Territory)",
                        "vassal_match_distance_px":  3.6,
                        "region":  "North_America",
                        "category":  "Territory",
@@ -1500,8 +1500,8 @@
                    },
                    {
                        "id":  "Space_031",
-                       "name":  "Denmark â€¢ Norway",
-                       "vassal_region_name":  "Denmark â€¢ Norway (Alliance: 2)",
+                       "name":  "Denmark • Norway",
+                       "vassal_region_name":  "Denmark • Norway (Alliance: 2)",
                        "vassal_match_distance_px":  2.0,
                        "region":  "Europe",
                        "category":  "Political",
@@ -1669,7 +1669,7 @@
                    {
                        "id":  "Space_034",
                        "name":  "Sweden",
-                       "vassal_region_name":  "Sweden (Alliance â€¢ Prestige: 2)",
+                       "vassal_region_name":  "Sweden (Alliance • Prestige: 2)",
                        "vassal_match_distance_px":  1.0,
                        "region":  "Europe",
                        "category":  "Political",
@@ -2171,7 +2171,7 @@
                    {
                        "id":  "Space_043",
                        "name":  "Russia",
-                       "vassal_region_name":  "Russia (Alliance â€¢ Prestige: 3)",
+                       "vassal_region_name":  "Russia (Alliance • Prestige: 3)",
                        "vassal_match_distance_px":  1.0,
                        "region":  "Europe",
                        "category":  "Political",
@@ -2353,8 +2353,8 @@
                    },
                    {
                        "id":  "Space_046",
-                       "name":  "German States â€¢ Saxony (Alliance 2)",
-                       "vassal_region_name":  "German States â€¢ Saxony (Alliance: 2)",
+                       "name":  "German States • Saxony (Alliance 2)",
+                       "vassal_region_name":  "German States • Saxony (Alliance: 2)",
                        "vassal_match_distance_px":  6.0,
                        "region":  "Europe",
                        "category":  "Political",
@@ -2411,8 +2411,8 @@
                    },
                    {
                        "id":  "Space_047",
-                       "name":  "German States â€¢ Saxony (Alliance 3)",
-                       "vassal_region_name":  "German States â€¢ Saxony (Alliance: 3)",
+                       "name":  "German States • Saxony (Alliance 3)",
+                       "vassal_region_name":  "German States • Saxony (Alliance: 3)",
                        "vassal_match_distance_px":  2.0,
                        "region":  "Europe",
                        "category":  "Political",

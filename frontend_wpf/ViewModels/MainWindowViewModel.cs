@@ -126,6 +126,9 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     private string _warResPhaseStatus = string.Empty;
     private bool _isWarConquestActive;
     private string _warConquestHeader = string.Empty;
+    private bool _isWarCasualtyChoiceActive;
+    private string _warCasualtyHeader = string.Empty;
+    private string _warCasualtyPrompt = string.Empty;
     private bool _canAdvanceWarTheater;
     private string _advanceWarTheaterButtonText = "Continue to Next Theater";
     private bool _isEventTargetModalOpen;
@@ -1081,6 +1084,24 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         private set => SetProperty(ref _warConquestHeader, value);
     }
 
+    public bool IsWarCasualtyChoiceActive
+    {
+        get => _isWarCasualtyChoiceActive;
+        private set => SetProperty(ref _isWarCasualtyChoiceActive, value);
+    }
+
+    public string WarCasualtyHeader
+    {
+        get => _warCasualtyHeader;
+        private set => SetProperty(ref _warCasualtyHeader, value);
+    }
+
+    public string WarCasualtyPrompt
+    {
+        get => _warCasualtyPrompt;
+        private set => SetProperty(ref _warCasualtyPrompt, value);
+    }
+
     public bool CanAdvanceWarTheater
     {
         get => _canAdvanceWarTheater;
@@ -1200,6 +1221,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     public ObservableCollection<RelocateDestinationOptionViewModel> BumpRelocateDestinations { get; } = new();
     public ObservableCollection<WarTheaterResolutionItemViewModel> WarResolutionTheaters { get; } = new();
     public ObservableCollection<WarConquestTargetItemViewModel> WarConquestTargets { get; } = new();
+    public ObservableCollection<WarTileCasualtyOptionItemViewModel> WarCasualtyOptions { get; } = new();
     public ObservableCollection<EventTargetChoiceViewModel> EventTargetChoices { get; } = new();
     public ObservableCollection<AiApAuditRoundViewModel> AiApAuditRounds { get; } = new();
     public ObservableCollection<string> ActionLog { get; } = new();
@@ -1929,8 +1951,9 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         {
             if (_legalSpaceActions.TryGetValue(spaceIdx.Value, out var list) && list.Count > 0)
             {
-                // Prioritize War Conquest / ShiftSpace / BuildOrRepairFort / DeploySquadron / RemoveConflict
-                var preferred = list.FirstOrDefault(a => a.Type == "SpendWarConquestPoint")
+                // Prioritize War Casualty / War Conquest / ShiftSpace / BuildOrRepairFort / DeploySquadron / RemoveConflict
+                var preferred = list.FirstOrDefault(a => a.Type == "SelectWarTileCasualty")
+                    ?? list.FirstOrDefault(a => a.Type == "SpendWarConquestPoint")
                     ?? list.FirstOrDefault(a => a.Type == "ShiftSpace")
                     ?? list.FirstOrDefault(a => a.Type == "BuildOrRepairFort")
                     ?? list.FirstOrDefault(a => a.Type == "DeploySquadron")
@@ -2122,7 +2145,16 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                         continue;
                     }
 
-                    if (warView.PhaseStep == "SpendingConquestPoints")
+                    if (warView.PhaseStep == "SelectingWarTileCasualty")
+                    {
+                        if (string.Equals(warView.PendingCasualty?.AffectedFaction, _selectedHumanFaction, StringComparison.OrdinalIgnoreCase))
+                        {
+                            StatusBanner = BuildHumanPromptBanner();
+                            break;
+                        }
+                        // AI must choose which Squadron to retire or Fort to damage -> run AI move live
+                    }
+                    else if (warView.PhaseStep == "SpendingConquestPoints")
                     {
                         if (string.Equals(warView.ConquestWinner, _selectedHumanFaction, StringComparison.OrdinalIgnoreCase))
                         {
@@ -2169,6 +2201,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                 // AI's turn -> execute IS-MCTS asynchronously on a dedicated 4 MB-stack worker thread
                 IsAiThinking = true;
                 string aiFaction = _snapshot.PendingBonusWarTile?.Faction
+                    ?? _snapshot.WarResolution?.PendingCasualty?.AffectedFaction
                     ?? _snapshot.WarResolution?.ConquestWinner
                     ?? _snapshot.State.ActivePlayer;
                 StatusBanner = $"AI Thinking... ({aiFaction} — {SelectedDifficulty})";
@@ -2436,9 +2469,15 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
                 bool legal = _legalSpaceActions.TryGetValue(sIdx, out var acts) && acts.Count > 0;
                 bool isConquest = legal && acts!.Any(a => a.Type == "SpendWarConquestPoint");
+                bool isCasualty = legal && acts!.Any(a => a.Type == "SelectWarTileCasualty");
                 vm.IsLegalTarget = legal;
-                vm.IsConquestEligible = isConquest;
-                if (isConquest && snap.WarResolution is { } wr)
+                vm.IsConquestEligible = isConquest || isCasualty;
+                if (isCasualty && snap.WarResolution?.PendingCasualty is { } pcas)
+                {
+                    var opt = pcas.Options.FirstOrDefault(o => o.SpaceIdx == sIdx);
+                    vm.LegalActionHint = opt is not null ? opt.ActionLabel : "Select War Tile Casualty";
+                }
+                else if (isConquest && snap.WarResolution is { } wr)
                 {
                     var ct = wr.EligibleConquestTargets.FirstOrDefault(t => t.SpaceIdx == sIdx);
                     vm.LegalActionHint = ct is not null ? ct.ActionLabel : "Conquer Territory (CP)";
@@ -3639,7 +3678,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
     private void LogHumanAction(ActionDto act, UiStateSnapshotDto beforeSnap, UiStateSnapshotDto afterSnap)
     {
-        if (act.Type is "ResolveNextWarTheater" or "SpendWarConquestPoint" or "FinishWarConquest" or "AdvanceWarTheater" or "ResolveWar")
+        if (act.Type is "ResolveNextWarTheater" or "SpendWarConquestPoint" or "FinishWarConquest" or "SelectWarTileCasualty" or "AdvanceWarTheater" or "ResolveWar")
         {
             AppendEnginePublicLogDelta(beforeSnap, afterSnap);
             return;
@@ -3882,6 +3921,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                 return;
             case "SpendWarConquestPoint":
             case "FinishWarConquest":
+            case "SelectWarTileCasualty":
             case "ResolveNextWarTheater":
             case "AdvanceWarTheater":
                 AppendEnginePublicLogDelta(beforeSnap, afterSnap);
@@ -4204,9 +4244,11 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             HasActiveWarResolution = false;
             IsWarModalMinimized = false;
             IsWarConquestActive = false;
+            IsWarCasualtyChoiceActive = false;
             CanAdvanceWarTheater = false;
             WarResolutionTheaters.Clear();
             WarConquestTargets.Clear();
+            WarCasualtyOptions.Clear();
             return;
         }
 
@@ -4214,17 +4256,35 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         string netStr = wr.NetVpSwing > 0 ? $"+{wr.NetVpSwing}" : wr.NetVpSwing.ToString();
         WarResVpSummary = $"VP: {wr.WarStartVp} → {wr.CurrentVp} ({netStr})";
 
+        bool humanCasualty = wr.PhaseStep == "SelectingWarTileCasualty"
+            && wr.PendingCasualty is not null
+            && string.Equals(wr.PendingCasualty.AffectedFaction, _selectedHumanFaction, StringComparison.OrdinalIgnoreCase);
         bool humanConquest = wr.PhaseStep == "SpendingConquestPoints"
             && string.Equals(wr.ConquestWinner, _selectedHumanFaction, StringComparison.OrdinalIgnoreCase);
         bool canAdvance = wr.PhaseStep is "ShowingTheaterResult" or "WarSummary";
 
+        IsWarCasualtyChoiceActive = humanCasualty;
         IsWarConquestActive = humanConquest;
         CanAdvanceWarTheater = canAdvance;
         AdvanceWarTheaterButtonText = wr.PhaseStep == "WarSummary" || wr.IsFinalTheater
             ? "Finish War & Advance Turn ✓"
             : "Continue to Next Theater ▶";
 
-        if (humanConquest)
+        if (humanCasualty && wr.PendingCasualty is { } pc)
+        {
+            WarCasualtyHeader = $"CHOOSE CASUALTY — {pc.TheaterName.ToUpperInvariant()} ({pc.SourceFaction.ToUpperInvariant()} WAR TILE)";
+            WarCasualtyPrompt = pc.Prompt;
+            WarConquestHeader = string.Empty;
+            WarResPhaseStatus = pc.Prompt;
+        }
+        else if (wr.PhaseStep == "SelectingWarTileCasualty" && wr.PendingCasualty is { } aiPc)
+        {
+            WarCasualtyHeader = string.Empty;
+            WarCasualtyPrompt = string.Empty;
+            WarConquestHeader = string.Empty;
+            WarResPhaseStatus = $"{aiPc.AffectedFaction} is choosing a War Tile casualty in {aiPc.TheaterName}...";
+        }
+        else if (humanConquest)
         {
             WarConquestHeader = $"{wr.ConquestWinner?.ToUpperInvariant()} CONQUEST POINTS: {wr.ConquestCpRemaining} CP REMAINING — {wr.ConquestTheaterName.ToUpperInvariant()}";
             WarResPhaseStatus = $"Theater {wr.CurrentTheaterIdx + 1} [{wr.ConquestTheaterName}]: Spend {wr.ConquestCpRemaining} CP on an eligible Territory below (or click Peek Map to click pulsing Territories).";
@@ -4298,6 +4358,28 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                 BritainTiles = brTiles,
                 FranceTiles = frTiles
             });
+        }
+
+        WarCasualtyOptions.Clear();
+        if (humanCasualty && wr.PendingCasualty is { } hpc)
+        {
+            foreach (var opt in hpc.Options)
+            {
+                int capturedIdx = opt.SpaceIdx;
+                WarCasualtyOptions.Add(new WarTileCasualtyOptionItemViewModel
+                {
+                    SpaceIndex = opt.SpaceIdx,
+                    SpaceId = opt.SpaceId,
+                    Name = opt.Name,
+                    IsSquadron = opt.IsSquadron,
+                    ActionLabel = opt.ActionLabel,
+                    SelectCommand = new AsyncRelayCommand(() => ExecuteHumanActionAsync(new ActionDto
+                    {
+                        Type = "SelectWarTileCasualty",
+                        SpaceIdx = capturedIdx
+                    }))
+                });
+            }
         }
 
         WarConquestTargets.Clear();

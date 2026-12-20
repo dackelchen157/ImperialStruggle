@@ -238,6 +238,27 @@ pub fn score_action_prior(
             s
         }
         Action::FinishWarConquest => 0.1,
+        Action::SelectWarTileCasualty { space_idx } => {
+            // AI prefers retiring a Squadron over damaging a Fort (Squadrons cost 1 MP to redeploy vs 2-4 MP Fort repair),
+            // and prefers retiring from a space with fewer adjacent owned Markets.
+            let Some(sd) = data.spaces.get(*space_idx) else {
+                return 1.0;
+            };
+            if sd.category == SpaceCategory::Naval {
+                let own_align = Alignment::from_faction(faction);
+                let adj_own_mkts = sd
+                    .adjacent
+                    .iter()
+                    .filter(|&&nb| {
+                        data.spaces[nb].category == SpaceCategory::Market
+                            && state.spaces[nb].alignment == own_align
+                    })
+                    .count() as f64;
+                5.0 - adj_own_mkts * 0.8
+            } else {
+                2.0
+            }
+        }
         Action::SelectMinistry { ministry_idx }
         | Action::ExchangeMinistry { ministry_idx, .. } => {
             let Some(m) = data.ministry_cards.get(*ministry_idx) else {

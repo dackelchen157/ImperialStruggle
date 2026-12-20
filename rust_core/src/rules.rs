@@ -6,9 +6,9 @@ use crate::effects::{
     count_commodity_markets, count_region_flags, event_card_effect, execute_card_effect_with_target,
 };
 use crate::state::{
-    ActiveMinistrySlot, ActiveWarResolutionState, CardZone, ConflictSource, GameState, Phase,
-    RegionAwardBox, RegionAwardSlot, ResolvedTheaterSummary, TurnTileSlot, TurnTileStatus,
-    WarResolutionStep,
+    ActiveMinistrySlot, ActiveWarResolutionState, CardZone, ConflictSource, GameState,
+    PendingWarTileCasualty, Phase, RegionAwardBox, RegionAwardSlot, ResolvedTheaterSummary,
+    TurnTileSlot, TurnTileStatus, WarCasualtyKind, WarResolutionStep,
 };
 use serde::{Deserialize, Serialize};
 
@@ -88,6 +88,9 @@ pub enum Action {
     SpendWarConquestPoint { space_idx: usize },
     /// Interactive War Resolution: declines spending any remaining Conquest Points in the active theater.
     FinishWarConquest,
+    /// Interactive War Resolution: affected player chooses which eligible Squadron to retire
+    /// or Fort to damage from a revealed War Tile effect when >= 2 targets exist in the Theater.
+    SelectWarTileCasualty { space_idx: usize },
     /// Interactive War Resolution: advances to the next active theater (or finishes the War after the last theater).
     AdvanceWarTheater,
 }
@@ -969,6 +972,23 @@ pub fn get_legal_actions(state: &GameState, data: &GameData) -> Vec<Action> {
         Phase::WarResolution => {
             if let Some(awr) = &state.active_war_resolution {
                 match awr.phase_step {
+                    WarResolutionStep::SelectingWarTileCasualty => {
+                        if let Some(cas) = awr.pending_casualties.first() {
+                            let targets = eligible_war_tile_casualty_targets(
+                                state,
+                                cas.affected_faction,
+                                awr.war_code,
+                                cas.theater_idx,
+                                data,
+                            );
+                            for (space_idx, _) in targets {
+                                actions.push(Action::SelectWarTileCasualty { space_idx });
+                            }
+                        }
+                        if actions.is_empty() {
+                            actions.push(Action::AdvanceWarTheater);
+                        }
+                    }
                     WarResolutionStep::SpendingConquestPoints => {
                         if let Some(winner) = awr.conquest_winner {
                             let targets = eligible_conquest_targets(
@@ -2196,6 +2216,12 @@ pub fn apply_action(
                 return Err("FinishWarConquest only valid in WarResolution phase.".into());
             }
             finish_interactive_conquest_step(state)?;
+        }
+        Action::SelectWarTileCasualty { space_idx } => {
+            if state.phase != Phase::WarResolution {
+                return Err("SelectWarTileCasualty only valid in WarResolution phase.".into());
+            }
+            apply_interactive_war_tile_casualty(state, *space_idx, data)?;
         }
         Action::AdvanceWarTheater => {
             if state.phase != Phase::WarResolution {
@@ -3436,6 +3462,58 @@ pub fn can_conquer_space_via_cp(
     })
 }
 
+/// Official 2nd Printing War Sheet "Additional Territories" lookup across all 4 Wars (15 Theaters).
+/// Territories explicitly listed under "Additional Territories" in a Theater block are directly eligible
+/// for Conquest Points (1 CP unflagged / 2 CP enemy) without requiring Conquest Line adjacency.
+pub fn is_additional_territory_for_theater(tag: &str, space_id: &str) -> bool {
+    match tag {
+        // WSS1 (Central Europe): San Agustín, Asiento, Hudson Bay, Acadia
+        "WSS1" => matches!(space_id, "Space_065" | "Space_063" | "Space_001" | "Space_017"),
+        // WSS2 (Spain): San Agustín, Asiento
+        "WSS2" => matches!(space_id, "Space_065" | "Space_063"),
+        // WAS1 (Central Europe): Hudson Bay, San Agustín, Acadia, Asiento
+        "WAS1" => matches!(space_id, "Space_001" | "Space_065" | "Space_017" | "Space_063"),
+        // WAS2 (King George's War): San Agustín
+        "WAS2" => space_id == "Space_065",
+        // 7YW3 (French & Indian War): Minorca, Gibraltar
+        "7YW3" => matches!(space_id, "Space_059" | "Space_056"),
+        // AWI1 (American Revolution): San Agustín
+        "AWI1" => space_id == "Space_065",
+        // AWI3 (Antilles War): Hudson Bay, Acadia
+        "AWI3" => matches!(space_id, "Space_001" | "Space_017"),
+        _ => false,
+    }
+}
+
+/// Theater-aware Rule 7.2.1 check: returns whether `winner` can legally spend CP to conquer
+/// `space_idx` during regional conflict `tag` (bypassing Conquest Line adjacency when `space_idx`
+/// is an Additional Territory printed on that Theater's War Sheet, such as San Agustín in WSS1).
+pub fn can_conquer_space_via_cp_in_theater(
+    state: &GameState,
+    winner: Faction,
+    space_idx: usize,
+    tag: &str,
+    data: &GameData,
+) -> bool {
+    let sdef = &data.spaces[space_idx];
+    if !matches!(
+        sdef.sub_category,
+        SpaceSubCategory::Territory | SpaceSubCategory::Fort
+    ) {
+        return false;
+    }
+    let own_align = Alignment::from_faction(winner);
+    if state.spaces[space_idx].alignment == own_align {
+        return false;
+    }
+    if sdef.sub_category == SpaceSubCategory::Territory
+        && (sdef.dashed.is_empty() || is_additional_territory_for_theater(tag, &sdef.id))
+    {
+        return true;
+    }
+    can_conquer_space_via_cp(state, winner, space_idx, data)
+}
+
 /// Rule 7.2.1 Conquest Point cost for seizing Territory/Fort `space_idx` during War Resolution:
 /// - **1 CP** to flag an unflagged (`Neutral` or `Spain`) Territory/Fort.
 /// - **2 CP** to flip an opponent-flagged Territory/Fort.
@@ -3446,7 +3524,18 @@ pub fn conquest_cp_cost(
     space_idx: usize,
     data: &GameData,
 ) -> Option<u8> {
-    if !can_conquer_space_via_cp(state, winner, space_idx, data) {
+    conquest_cp_cost_in_theater(state, winner, space_idx, "", data)
+}
+
+/// Theater-aware Rule 7.2.1 Conquest Point cost (accounting for Additional Territories on the War Sheet).
+pub fn conquest_cp_cost_in_theater(
+    state: &GameState,
+    winner: Faction,
+    space_idx: usize,
+    tag: &str,
+    data: &GameData,
+) -> Option<u8> {
+    if !can_conquer_space_via_cp_in_theater(state, winner, space_idx, tag, data) {
         return None;
     }
     let opp_align = Alignment::from_faction(winner.opponent());
@@ -3459,8 +3548,8 @@ pub fn conquest_cp_cost(
 
 /// Returns all `(space_idx, cp_cost)` Territories/Forts listed in regional conflict `tag`
 /// that `winner` can afford to conquer right now with `cp_remaining` Conquest Points (Rule 7.2.1).
-/// Standalone Territories without Conquest Lines (e.g., Hudson Bay `Space_001` in WSS1) are
-/// always eligible for 1 CP (unflagged) or 2 CP (enemy-flagged).
+/// Standalone Territories without Conquest Lines and all printed Additional Territories
+/// (e.g., San Agustín, Asiento, Hudson Bay, Acadia in WSS1) are always eligible for 1 CP / 2 CP.
 pub fn eligible_conquest_targets(
     state: &GameState,
     winner: Faction,
@@ -3476,10 +3565,41 @@ pub fn eligible_conquest_targets(
     };
     let mut out = Vec::new();
     for &idx in sp_list {
-        if let Some(cost) = conquest_cp_cost(state, winner, idx, data) {
+        if let Some(cost) = conquest_cp_cost_in_theater(state, winner, idx, tag, data) {
             if cost <= cp_remaining {
                 out.push((idx, cost));
             }
+        }
+    }
+    out
+}
+
+/// Returns all eligible `(space_idx, is_squadron)` targets belonging to `affected_faction` in
+/// regional conflict `(war, theater_idx)` that can be chosen for a War Tile's
+/// `DamageFortOrReturnSquadron` effect (deployed Squadrons or undamaged Forts in the theater's region(s)).
+pub fn eligible_war_tile_casualty_targets(
+    state: &GameState,
+    affected_faction: Faction,
+    war: WarCode,
+    theater_idx: usize,
+    data: &GameData,
+) -> Vec<(usize, bool)> {
+    let theater_regions = war_theater_regions(war, theater_idx);
+    let aff_align = Alignment::from_faction(affected_faction);
+    let mut out = Vec::new();
+    for &idx in &data.map_space_indices {
+        let sd = &data.spaces[idx];
+        if !theater_regions.contains(&sd.region) {
+            continue;
+        }
+        if sd.category == SpaceCategory::Naval && state.spaces[idx].squadron == Some(affected_faction) {
+            out.push((idx, true));
+        } else if sd.category == SpaceCategory::Fort
+            && sd.sub_category == SpaceSubCategory::Fort
+            && state.spaces[idx].alignment == aff_align
+            && !state.spaces[idx].fort_damaged
+        {
+            out.push((idx, false));
         }
     }
     out
@@ -3513,7 +3633,7 @@ pub fn apply_conquest_points(
             .iter()
             .copied()
             .filter_map(|idx| {
-                let cost = conquest_cp_cost(state, winner, idx, data)?;
+                let cost = conquest_cp_cost_in_theater(state, winner, idx, tag, data)?;
                 if cost > remaining_cp {
                     return None;
                 }
@@ -3781,6 +3901,7 @@ fn init_active_war_resolution(state: &mut GameState, data: &GameData) -> Option<
         conquest_winner: None,
         conquest_cp_remaining: 0,
         conquest_theater_tag: String::new(),
+        pending_casualties: Vec::new(),
         atlantic_dominance_winner: None,
         was_carryover_bonus,
         war_snapshot,
@@ -3843,14 +3964,40 @@ fn resolve_single_war_theater(
     for &wt_idx in &br_tiles {
         let wt = &data.war_tiles[wt_idx];
         br_tile_str += wt.strength as i16;
-        if let Some(note) = apply_war_tile_bonus_effect(state, Faction::Britain, wt.bonus_effect, regions, data) {
+        if interactive_cp && wt.bonus_effect == WarTileBonusEffect::DamageFortOrReturnSquadron {
+            let targets = eligible_war_tile_casualty_targets(state, Faction::France, war, t_idx, data);
+            if targets.len() >= 2 {
+                awr.pending_casualties.push(PendingWarTileCasualty {
+                    affected_faction: Faction::France,
+                    source_faction: Faction::Britain,
+                    source_tile_name: wt.name.clone(),
+                    theater_idx: t_idx,
+                    kind: WarCasualtyKind::DamageFortOrReturnSquadron,
+                });
+            } else if let Some(note) = apply_war_tile_bonus_effect(state, Faction::Britain, wt.bonus_effect, regions, data) {
+                special_notes.push(format!("BR {}: {}", wt.name, note));
+            }
+        } else if let Some(note) = apply_war_tile_bonus_effect(state, Faction::Britain, wt.bonus_effect, regions, data) {
             special_notes.push(format!("BR {}: {}", wt.name, note));
         }
     }
     for &wt_idx in &fr_tiles {
         let wt = &data.war_tiles[wt_idx];
         fr_tile_str += wt.strength as i16;
-        if let Some(note) = apply_war_tile_bonus_effect(state, Faction::France, wt.bonus_effect, regions, data) {
+        if interactive_cp && wt.bonus_effect == WarTileBonusEffect::DamageFortOrReturnSquadron {
+            let targets = eligible_war_tile_casualty_targets(state, Faction::Britain, war, t_idx, data);
+            if targets.len() >= 2 {
+                awr.pending_casualties.push(PendingWarTileCasualty {
+                    affected_faction: Faction::Britain,
+                    source_faction: Faction::France,
+                    source_tile_name: wt.name.clone(),
+                    theater_idx: t_idx,
+                    kind: WarCasualtyKind::DamageFortOrReturnSquadron,
+                });
+            } else if let Some(note) = apply_war_tile_bonus_effect(state, Faction::France, wt.bonus_effect, regions, data) {
+                special_notes.push(format!("FR {}: {}", wt.name, note));
+            }
+        } else if let Some(note) = apply_war_tile_bonus_effect(state, Faction::France, wt.bonus_effect, regions, data) {
             special_notes.push(format!("FR {}: {}", wt.name, note));
         }
     }
@@ -4007,7 +4154,47 @@ fn resolve_single_war_theater(
         special_notes,
     };
 
-    if enter_cp_step {
+    // Prune/auto-resolve any queued casualties whose eligible target count dropped to 0 or 1 after theater spoils
+    // (e.g., 7YW1 / AWI3 squadron removal spoils reducing remaining squadrons below 2).
+    while let Some(next_cas) = awr.pending_casualties.first().cloned() {
+        let next_targets = eligible_war_tile_casualty_targets(
+            state,
+            next_cas.affected_faction,
+            war,
+            next_cas.theater_idx,
+            data,
+        );
+        if next_targets.len() >= 2 {
+            break;
+        }
+        awr.pending_casualties.remove(0);
+        if let Some(&(only_idx, only_is_sq)) = next_targets.first() {
+            let only_name = data.spaces[only_idx].name.clone();
+            let s_tag = if next_cas.source_faction == Faction::Britain { "BR" } else { "FR" };
+            let auto_note = if only_is_sq {
+                state.spaces[only_idx].squadron = None;
+                state.tracks_mut(next_cas.affected_faction).navy_box_squadrons += 1;
+                format!(
+                    "{} {}: {:?} retired Squadron from {}",
+                    s_tag, next_cas.source_tile_name, next_cas.affected_faction, only_name
+                )
+            } else {
+                state.spaces[only_idx].fort_damaged = true;
+                format!(
+                    "{} {}: {:?} damaged Fort at {}",
+                    s_tag, next_cas.source_tile_name, next_cas.affected_faction, only_name
+                )
+            };
+            if let Some(th) = awr.theaters.get_mut(next_cas.theater_idx) {
+                th.special_notes.push(auto_note);
+            }
+        }
+    }
+
+    if !awr.pending_casualties.is_empty() && !check_vp_instant_victory(state) {
+        awr.phase_step = WarResolutionStep::SelectingWarTileCasualty;
+        state.active_player = awr.pending_casualties[0].affected_faction;
+    } else if enter_cp_step {
         awr.phase_step = WarResolutionStep::SpendingConquestPoints;
     } else {
         awr.conquest_winner = None;
@@ -4190,11 +4377,157 @@ fn finish_interactive_conquest_step(state: &mut GameState) -> Result<(), String>
     Ok(())
 }
 
+/// Applies an interactive War Tile casualty choice (`Action::SelectWarTileCasualty`) for
+/// the affected player (retiring the chosen Squadron to the Navy Box or damaging the chosen Fort),
+/// then drains any queued casualties with 0 or 1 remaining eligible target and transitions cleanly
+/// to the next step (`SelectingWarTileCasualty`, `SpendingConquestPoints`, `ShowingTheaterResult`, or `WarSummary`).
+fn apply_interactive_war_tile_casualty(
+    state: &mut GameState,
+    space_idx: usize,
+    data: &GameData,
+) -> Result<(), String> {
+    let Some(mut awr) = state.active_war_resolution.take() else {
+        return Err("No active War Resolution in progress.".into());
+    };
+    if awr.phase_step != WarResolutionStep::SelectingWarTileCasualty || awr.pending_casualties.is_empty() {
+        state.active_war_resolution = Some(awr);
+        return Err("No pending War Tile casualty choice.".into());
+    }
+
+    let cas = awr.pending_casualties[0].clone();
+    let targets = eligible_war_tile_casualty_targets(
+        state,
+        cas.affected_faction,
+        awr.war_code,
+        cas.theater_idx,
+        data,
+    );
+    let Some(&(_, is_sq)) = targets.iter().find(|&&(idx, _)| idx == space_idx) else {
+        state.active_war_resolution = Some(awr);
+        return Err(format!("Space {} is not an eligible War Tile casualty target.", space_idx));
+    };
+
+    awr.pending_casualties.remove(0);
+    let sp_name = data.spaces[space_idx].name.clone();
+    let src_tag = if cas.source_faction == Faction::Britain { "BR" } else { "FR" };
+    let note = if is_sq {
+        state.spaces[space_idx].squadron = None;
+        state.tracks_mut(cas.affected_faction).navy_box_squadrons += 1;
+        format!(
+            "{} {}: {:?} retired Squadron from {}",
+            src_tag, cas.source_tile_name, cas.affected_faction, sp_name
+        )
+    } else {
+        state.spaces[space_idx].fort_damaged = true;
+        format!(
+            "{} {}: {:?} damaged Fort at {}",
+            src_tag, cas.source_tile_name, cas.affected_faction, sp_name
+        )
+    };
+    if let Some(th) = awr.theaters.get_mut(cas.theater_idx) {
+        th.special_notes.push(note);
+    }
+
+    // Drain any subsequent queued casualties that now have 0 or 1 eligible target
+    while let Some(next_cas) = awr.pending_casualties.first().cloned() {
+        let next_targets = eligible_war_tile_casualty_targets(
+            state,
+            next_cas.affected_faction,
+            awr.war_code,
+            next_cas.theater_idx,
+            data,
+        );
+        if next_targets.len() >= 2 {
+            awr.phase_step = WarResolutionStep::SelectingWarTileCasualty;
+            state.active_player = next_cas.affected_faction;
+            state.active_war_resolution = Some(awr);
+            return Ok(());
+        }
+        awr.pending_casualties.remove(0);
+        if let Some(&(only_idx, only_is_sq)) = next_targets.first() {
+            let only_name = data.spaces[only_idx].name.clone();
+            let s_tag = if next_cas.source_faction == Faction::Britain { "BR" } else { "FR" };
+            let auto_note = if only_is_sq {
+                state.spaces[only_idx].squadron = None;
+                state.tracks_mut(next_cas.affected_faction).navy_box_squadrons += 1;
+                format!(
+                    "{} {}: {:?} retired Squadron from {}",
+                    s_tag, next_cas.source_tile_name, next_cas.affected_faction, only_name
+                )
+            } else {
+                state.spaces[only_idx].fort_damaged = true;
+                format!(
+                    "{} {}: {:?} damaged Fort at {}",
+                    s_tag, next_cas.source_tile_name, next_cas.affected_faction, only_name
+                )
+            };
+            if let Some(th) = awr.theaters.get_mut(next_cas.theater_idx) {
+                th.special_notes.push(auto_note);
+            }
+        }
+    }
+
+    // All casualties for this theater are resolved -> enter CP spending if winner earned affordable CP
+    let t_idx = awr.current_theater_idx;
+    if let Some(winner) = awr.conquest_winner {
+        if awr.conquest_cp_remaining > 0 {
+            let cp_targets = eligible_conquest_targets(
+                state,
+                winner,
+                awr.conquest_cp_remaining,
+                &awr.conquest_theater_tag,
+                data,
+            );
+            if !cp_targets.is_empty() {
+                awr.phase_step = WarResolutionStep::SpendingConquestPoints;
+                state.active_player = winner;
+                state.active_war_resolution = Some(awr);
+                return Ok(());
+            }
+        }
+    }
+
+    awr.conquest_winner = None;
+    awr.conquest_cp_remaining = 0;
+    awr.conquest_theater_tag.clear();
+    let has_more = (t_idx + 1) < awr.war_code.theater_count();
+    awr.phase_step = if has_more {
+        WarResolutionStep::ShowingTheaterResult
+    } else {
+        WarResolutionStep::WarSummary
+    };
+    state.active_war_resolution = Some(awr);
+    Ok(())
+}
+
 /// Advances to the next active theater (resolving it immediately) or finishes the War.
 fn advance_interactive_war_theater(state: &mut GameState, data: &GameData) -> Result<(), String> {
     let Some(mut awr) = state.active_war_resolution.take() else {
         return Err("No active War Resolution in progress.".into());
     };
+    if awr.phase_step == WarResolutionStep::SelectingWarTileCasualty {
+        let has_valid = awr.pending_casualties.first().map_or(false, |cas| {
+            !eligible_war_tile_casualty_targets(
+                state,
+                cas.affected_faction,
+                awr.war_code,
+                cas.theater_idx,
+                data,
+            )
+            .is_empty()
+        });
+        if has_valid {
+            state.active_war_resolution = Some(awr);
+            return Err("Select a War Tile casualty before advancing to the next theater.".into());
+        }
+        awr.pending_casualties.clear();
+        let has_more = (awr.current_theater_idx + 1) < awr.war_code.theater_count();
+        awr.phase_step = if has_more {
+            WarResolutionStep::ShowingTheaterResult
+        } else {
+            WarResolutionStep::WarSummary
+        };
+    }
     if awr.phase_step == WarResolutionStep::SpendingConquestPoints {
         state.active_war_resolution = Some(awr);
         return Err("Finish spending Conquest Points before advancing to the next theater.".into());
@@ -4828,6 +5161,29 @@ pub fn collect_public_action_logs(
                 }
             }
         }
+        Action::SelectWarTileCasualty { space_idx } => {
+            let sp_name = data
+                .spaces
+                .get(*space_idx)
+                .map_or("Space", |s| s.name.as_str());
+            if let Some(bawr) = &before.active_war_resolution {
+                if let Some(cas) = bawr.pending_casualties.first() {
+                    let is_sq = data
+                        .spaces
+                        .get(*space_idx)
+                        .map_or(false, |s| s.category == SpaceCategory::Naval);
+                    let verb = if is_sq {
+                        "retires Squadron from"
+                    } else {
+                        "damages Fort at"
+                    };
+                    entries.push(format!(
+                        "{:?} {} {} (from {:?} War Tile [{}])",
+                        cas.affected_faction, verb, sp_name, cas.source_faction, cas.source_tile_name
+                    ));
+                }
+            }
+        }
         Action::AdvanceWarTheater => {
             if let Some(awr) = &after.active_war_resolution {
                 // Advanced to and resolved the next theater
@@ -5031,6 +5387,7 @@ pub fn record_ap_audit_action(
         | Action::ResolveNextWarTheater
         | Action::SpendWarConquestPoint { .. }
         | Action::FinishWarConquest
+        | Action::SelectWarTileCasualty { .. }
         | Action::AdvanceWarTheater => return,
         _ => {}
     }

@@ -987,6 +987,50 @@
                         </StackPanel>
                     </DockPanel>
 
+                    <!-- Interactive War Tile Casualty Choice Bar (Choose which Squadron to retire / Fort to damage) -->
+                    <Border DockPanel.Dock="Top"
+                            Visibility="{Binding IsWarCasualtyChoiceActive, Converter={StaticResource BoolToVis}}"
+                            Background="#5A1A22"
+                            BorderBrush="#FF8A96"
+                            BorderThickness="1.5"
+                            CornerRadius="7"
+                            Padding="12,10"
+                            Margin="0,0,0,10">
+                        <StackPanel>
+                            <TextBlock Text="{Binding WarCasualtyHeader}"
+                                       FontSize="12.5"
+                                       FontWeight="Bold"
+                                       Foreground="#FFE3E6" />
+                            <TextBlock Text="{Binding WarCasualtyPrompt}"
+                                       FontSize="11"
+                                       Foreground="#FFD1D6"
+                                       TextWrapping="Wrap"
+                                       Margin="0,2,0,8" />
+                            <ItemsControl ItemsSource="{Binding WarCasualtyOptions}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel Orientation="Horizontal" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:WarTileCasualtyOptionItemViewModel}">
+                                        <Button Content="{Binding ActionLabel}"
+                                                Command="{Binding SelectCommand}"
+                                                ToolTip="{Binding ToolTipText}"
+                                                Style="{StaticResource RoyalButtonStyle}"
+                                                Background="#3E1117"
+                                                BorderBrush="#FFD700"
+                                                Foreground="#FFFFFF"
+                                                FontSize="12"
+                                                FontWeight="Bold"
+                                                Padding="12,6"
+                                                Margin="0,0,8,6" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
                     <!-- Rule 7.2.1 Interactive Conquest Point Spending Bar -->
                     <Border DockPanel.Dock="Top"
                             Visibility="{Binding IsWarConquestActive, Converter={StaticResource BoolToVis}}"

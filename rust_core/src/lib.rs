@@ -12,8 +12,8 @@ use data::{ApType, GameData};
 use effects::get_event_card_valid_targets;
 use rules::{
     apply_action, collect_public_action_logs, eligible_conquest_targets, eligible_debt_ap_types,
-    eligible_tp_ap_types, format_theater_outcome, get_legal_actions, record_ap_audit_action,
-    Action, ApAuditRound,
+    eligible_tp_ap_types, eligible_war_tile_casualty_targets, format_theater_outcome,
+    get_legal_actions, record_ap_audit_action, Action, ApAuditRound,
 };
 use serde::{Deserialize, Serialize};
 use state::GameState;
@@ -189,6 +189,25 @@ struct WarConquestTargetView {
 }
 
 #[derive(Serialize)]
+struct WarTileCasualtyOptionView {
+    space_idx: usize,
+    space_id: String,
+    name: String,
+    is_squadron: bool,
+    action_label: String,
+}
+
+#[derive(Serialize)]
+struct WarTileCasualtyView {
+    affected_faction: data::Faction,
+    source_faction: data::Faction,
+    source_tile_name: String,
+    theater_name: String,
+    prompt: String,
+    options: Vec<WarTileCasualtyOptionView>,
+}
+
+#[derive(Serialize)]
 struct WarResolutionView {
     war_code: data::WarCode,
     abbreviation: String,
@@ -204,6 +223,7 @@ struct WarResolutionView {
     is_final_theater: bool,
     theaters: Vec<WarTheaterResolutionView>,
     eligible_conquest_targets: Vec<WarConquestTargetView>,
+    pending_casualty: Option<WarTileCasualtyView>,
 }
 
 #[derive(Serialize)]
@@ -392,6 +412,56 @@ fn build_ui_state_json_inner(engine: &EngineHandle) -> *mut c_char {
             .map(|t| t.name.clone())
             .unwrap_or_default();
 
+        let pending_casualty =
+            if awr.phase_step == state::WarResolutionStep::SelectingWarTileCasualty {
+                awr.pending_casualties.first().map(|cas| {
+                    let th_name = awr
+                        .theaters
+                        .get(cas.theater_idx)
+                        .map(|t| t.name.clone())
+                        .unwrap_or_default();
+                    let opts: Vec<WarTileCasualtyOptionView> =
+                        eligible_war_tile_casualty_targets(
+                            &engine.state,
+                            cas.affected_faction,
+                            awr.war_code,
+                            cas.theater_idx,
+                            &engine.data,
+                        )
+                        .into_iter()
+                        .filter_map(|(s_idx, is_sq)| {
+                            let sd = engine.data.spaces.get(s_idx)?;
+                            let label = if is_sq {
+                                format!("Retire Squadron: {}", sd.name)
+                            } else {
+                                format!("Damage Fort: {}", sd.name)
+                            };
+                            Some(WarTileCasualtyOptionView {
+                                space_idx: s_idx,
+                                space_id: sd.id.clone(),
+                                name: sd.name.clone(),
+                                is_squadron: is_sq,
+                                action_label: label,
+                            })
+                        })
+                        .collect();
+                    let prompt = format!(
+                        "{:?}'s War Tile [{}] in {} forces {:?} to retire 1 Squadron or damage 1 Fort — choose which casualty to take:",
+                        cas.source_faction, cas.source_tile_name, th_name, cas.affected_faction
+                    );
+                    WarTileCasualtyView {
+                        affected_faction: cas.affected_faction,
+                        source_faction: cas.source_faction,
+                        source_tile_name: cas.source_tile_name.clone(),
+                        theater_name: th_name,
+                        prompt,
+                        options: opts,
+                    }
+                })
+            } else {
+                None
+            };
+
         WarResolutionView {
             war_code: awr.war_code,
             abbreviation: awr.abbreviation.clone(),
@@ -407,6 +477,7 @@ fn build_ui_state_json_inner(engine: &EngineHandle) -> *mut c_char {
             is_final_theater: (awr.current_theater_idx + 1) >= awr.war_code.theater_count(),
             theaters,
             eligible_conquest_targets: eligible_targets,
+            pending_casualty,
         }
     });
 
@@ -530,11 +601,13 @@ pub unsafe extern "C" fn compute_ai_move_json(
             .as_ref()
             .map(|p| p.faction)
             .or_else(|| {
-                engine
-                    .state
-                    .active_war_resolution
-                    .as_ref()
-                    .and_then(|a| a.conquest_winner)
+                engine.state.active_war_resolution.as_ref().and_then(|a| {
+                    if a.phase_step == state::WarResolutionStep::SelectingWarTileCasualty {
+                        a.pending_casualties.first().map(|c| c.affected_faction)
+                    } else {
+                        a.conquest_winner
+                    }
+                })
             })
             .unwrap_or(engine.state.active_player);
         let action = choose_action_with_difficulty(&engine.state, faction, difficulty, &engine.data)
@@ -598,11 +671,13 @@ pub unsafe extern "C" fn compute_ai_move_ms_json(
             .as_ref()
             .map(|p| p.faction)
             .or_else(|| {
-                engine
-                    .state
-                    .active_war_resolution
-                    .as_ref()
-                    .and_then(|a| a.conquest_winner)
+                engine.state.active_war_resolution.as_ref().and_then(|a| {
+                    if a.phase_step == state::WarResolutionStep::SelectingWarTileCasualty {
+                        a.pending_casualties.first().map(|c| c.affected_faction)
+                    } else {
+                        a.conquest_winner
+                    }
+                })
             })
             .unwrap_or(engine.state.active_player);
         let action = choose_best_action(&engine.state, faction, time_budget_ms, &engine.data)
