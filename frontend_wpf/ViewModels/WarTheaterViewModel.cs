@@ -6,7 +6,7 @@ namespace ImperialStruggle.WPF.ViewModels;
 
 /// <summary>
 /// Represents a single face-up War Tile (Basic or Bonus) displayed inside the
-/// human player's War Theater inspection popup.
+/// human player's War Theater inspection popup or War Resolution Sheet.
 /// </summary>
 public sealed class WarTileVisualViewModel : ViewModelBase
 {
@@ -124,4 +124,74 @@ public sealed class RelocateDestinationOptionViewModel : ViewModelBase
     }
 
     public ICommand? SelectCommand { get; init; }
+}
+
+/// <summary>
+/// Represents one regional conflict row (Positions 1..4) inside the interactive War Resolution Modal,
+/// displaying revealed War Tiles, board/tile strength totals, winner/margin, spoils, and Conquest Log.
+/// </summary>
+public sealed class WarTheaterResolutionItemViewModel : ViewModelBase
+{
+    public int TheaterIndex { get; init; }
+    public int Position { get; init; }
+    public string Tag { get; init; } = string.Empty;
+    public string Name { get; init; } = string.Empty;
+    public bool IsUsed { get; init; } = true;
+    public bool IsNotUsed => !IsUsed;
+    public bool IsResolved { get; init; }
+    public bool IsPending => IsUsed && !IsResolved;
+    public bool IsCurrent { get; init; }
+
+    public int BritainTileCount { get; init; }
+    public int FranceTileCount { get; init; }
+    public string PendingBritainText => $"{BritainTileCount} hidden tile{(BritainTileCount == 1 ? "" : "s")}";
+    public string PendingFranceText => $"{FranceTileCount} hidden tile{(FranceTileCount == 1 ? "" : "s")}";
+
+    public int BritainBoardBonus { get; init; }
+    public int FranceBoardBonus { get; init; }
+    public int BritainTileStrength { get; init; }
+    public int FranceTileStrength { get; init; }
+    public int BritainTotal { get; init; }
+    public int FranceTotal { get; init; }
+
+    public string BritainStrengthBreakdown =>
+        $"Total {FmtSigned(BritainTotal)} (Map {FmtSigned(BritainBoardBonus)} + Tiles {FmtSigned(BritainTileStrength)})";
+    public string FranceStrengthBreakdown =>
+        $"Total {FmtSigned(FranceTotal)} (Map {FmtSigned(FranceBoardBonus)} + Tiles {FmtSigned(FranceTileStrength)})";
+
+    public string? Winner { get; init; }
+    public bool IsBritainWinner => string.Equals(Winner, "Britain", System.StringComparison.OrdinalIgnoreCase);
+    public bool IsFranceWinner => string.Equals(Winner, "France", System.StringComparison.OrdinalIgnoreCase);
+    public bool IsTie => IsResolved && string.IsNullOrEmpty(Winner);
+    public int Margin { get; init; }
+
+    public string OutcomeSummary { get; init; } = string.Empty;
+    public string DetailsSummary { get; init; } = string.Empty;
+    public bool HasDetailsSummary => !string.IsNullOrWhiteSpace(DetailsSummary);
+
+    public IReadOnlyList<WarTileVisualViewModel> BritainTiles { get; init; } = new List<WarTileVisualViewModel>();
+    public IReadOnlyList<WarTileVisualViewModel> FranceTiles { get; init; } = new List<WarTileVisualViewModel>();
+
+    private static string FmtSigned(int v) => v >= 0 ? $"+{v}" : v.ToString();
+}
+
+/// <summary>
+/// Represents one clickable Territory/Fort button inside the War Resolution Modal's Rule 7.2.1
+/// Conquest Point spending panel (1 CP to flag empty, 2 CP to flip enemy).
+/// </summary>
+public sealed class WarConquestTargetItemViewModel : ViewModelBase
+{
+    public int SpaceIndex { get; init; }
+    public string SpaceId { get; init; } = string.Empty;
+    public string Name { get; init; } = string.Empty;
+    public string SubCategory { get; init; } = "Territory";
+    public string CurrentAlignment { get; init; } = "Neutral";
+    public int CpCost { get; init; } = 1;
+    public bool IsFlipEnemy => CpCost >= 2;
+    public string ActionLabel { get; init; } = string.Empty;
+    public string ToolTipText => IsFlipEnemy
+        ? $"Rule 7.2.1: Spend 2 CP to flip enemy-controlled {Name} ({CurrentAlignment})"
+        : $"Rule 7.2.1: Spend 1 CP to flag unflagged {Name} ({CurrentAlignment})";
+
+    public ICommand? ConquerCommand { get; init; }
 }

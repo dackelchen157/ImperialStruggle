@@ -119,6 +119,15 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     private int? _selectedBumpSourceTheaterIdx;
     private int? _selectedBumpTileIdx;
     private int? _selectedBumpRelocateTheaterIdx;
+    private bool _hasActiveWarResolution;
+    private bool _isWarModalMinimized;
+    private string _warResTitle = string.Empty;
+    private string _warResVpSummary = string.Empty;
+    private string _warResPhaseStatus = string.Empty;
+    private bool _isWarConquestActive;
+    private string _warConquestHeader = string.Empty;
+    private bool _canAdvanceWarTheater;
+    private string _advanceWarTheaterButtonText = "Continue to Next Theater";
     private bool _isEventTargetModalOpen;
     private string _eventTargetModalTitle = string.Empty;
     private string _eventTargetModalSubtitle = string.Empty;
@@ -170,6 +179,13 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         CloseWarTileModalCommand = new RelayCommand(() => IsWarTileModalOpen = false);
         ConfirmBumpPlacementCommand = new AsyncRelayCommand(ConfirmBumpPlacementAsync, () => CanConfirmBumpPlacement);
         CancelBumpSelectionCommand = new RelayCommand(ClearBumpSelection);
+        AdvanceWarTheaterCommand = new AsyncRelayCommand(
+            () => ExecuteHumanActionAsync(new ActionDto { Type = "AdvanceWarTheater" }),
+            () => CanAdvanceWarTheater && !_isAiThinking);
+        FinishWarConquestCommand = new AsyncRelayCommand(
+            () => ExecuteHumanActionAsync(new ActionDto { Type = "FinishWarConquest" }),
+            () => IsWarConquestActive && !_isAiThinking);
+        ToggleWarModalMinimizedCommand = new RelayCommand(() => IsWarModalMinimized = !IsWarModalMinimized);
         CloseEventTargetModalCommand = new RelayCommand(() => IsEventTargetModalOpen = false);
         ToggleHandDrawerCommand = new RelayCommand(() => IsHandDrawerOpen = !IsHandDrawerOpen);
         ToggleHandPopoutCommand = new RelayCommand(() => IsHandPoppedOut = !IsHandPoppedOut);
@@ -1004,6 +1020,79 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         && _selectedBumpTileIdx.HasValue
         && _selectedBumpRelocateTheaterIdx.HasValue;
 
+    public bool HasActiveWarResolution
+    {
+        get => _hasActiveWarResolution;
+        private set
+        {
+            if (SetProperty(ref _hasActiveWarResolution, value))
+            {
+                OnPropertyChanged(nameof(IsWarResolutionModalOpen));
+                OnPropertyChanged(nameof(IsWarModalMinimizedBannerVisible));
+            }
+        }
+    }
+
+    public bool IsWarModalMinimized
+    {
+        get => _isWarModalMinimized;
+        set
+        {
+            if (SetProperty(ref _isWarModalMinimized, value))
+            {
+                OnPropertyChanged(nameof(IsWarResolutionModalOpen));
+                OnPropertyChanged(nameof(IsWarModalMinimizedBannerVisible));
+                OnPropertyChanged(nameof(WarModalPeekButtonText));
+            }
+        }
+    }
+
+    public bool IsWarResolutionModalOpen => _hasActiveWarResolution && !_isWarModalMinimized;
+    public bool IsWarModalMinimizedBannerVisible => _hasActiveWarResolution && _isWarModalMinimized;
+    public string WarModalPeekButtonText => _isWarModalMinimized ? "Return to War Sheet" : "Peek Map";
+
+    public string WarResTitle
+    {
+        get => _warResTitle;
+        private set => SetProperty(ref _warResTitle, value);
+    }
+
+    public string WarResVpSummary
+    {
+        get => _warResVpSummary;
+        private set => SetProperty(ref _warResVpSummary, value);
+    }
+
+    public string WarResPhaseStatus
+    {
+        get => _warResPhaseStatus;
+        private set => SetProperty(ref _warResPhaseStatus, value);
+    }
+
+    public bool IsWarConquestActive
+    {
+        get => _isWarConquestActive;
+        private set => SetProperty(ref _isWarConquestActive, value);
+    }
+
+    public string WarConquestHeader
+    {
+        get => _warConquestHeader;
+        private set => SetProperty(ref _warConquestHeader, value);
+    }
+
+    public bool CanAdvanceWarTheater
+    {
+        get => _canAdvanceWarTheater;
+        private set => SetProperty(ref _canAdvanceWarTheater, value);
+    }
+
+    public string AdvanceWarTheaterButtonText
+    {
+        get => _advanceWarTheaterButtonText;
+        private set => SetProperty(ref _advanceWarTheaterButtonText, value);
+    }
+
     public bool IsEventTargetModalOpen { get => _isEventTargetModalOpen; set => SetProperty(ref _isEventTargetModalOpen, value); }
     public string EventTargetModalTitle { get => _eventTargetModalTitle; private set => SetProperty(ref _eventTargetModalTitle, value); }
     public string EventTargetModalSubtitle { get => _eventTargetModalSubtitle; private set => SetProperty(ref _eventTargetModalSubtitle, value); }
@@ -1109,6 +1198,8 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     public ObservableCollection<BonusWarTheaterOptionViewModel> BonusWarTheaterOptions { get; } = new();
     public ObservableCollection<BumpIncumbentTileOptionViewModel> BumpIncumbentTiles { get; } = new();
     public ObservableCollection<RelocateDestinationOptionViewModel> BumpRelocateDestinations { get; } = new();
+    public ObservableCollection<WarTheaterResolutionItemViewModel> WarResolutionTheaters { get; } = new();
+    public ObservableCollection<WarConquestTargetItemViewModel> WarConquestTargets { get; } = new();
     public ObservableCollection<EventTargetChoiceViewModel> EventTargetChoices { get; } = new();
     public ObservableCollection<AiApAuditRoundViewModel> AiApAuditRounds { get; } = new();
     public ObservableCollection<string> ActionLog { get; } = new();
@@ -1136,6 +1227,9 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     public RelayCommand CloseWarTileModalCommand { get; }
     public AsyncRelayCommand ConfirmBumpPlacementCommand { get; }
     public RelayCommand CancelBumpSelectionCommand { get; }
+    public AsyncRelayCommand AdvanceWarTheaterCommand { get; }
+    public AsyncRelayCommand FinishWarConquestCommand { get; }
+    public RelayCommand ToggleWarModalMinimizedCommand { get; }
     public RelayCommand CloseEventTargetModalCommand { get; }
     public RelayCommand ToggleHandDrawerCommand { get; }
     public RelayCommand ToggleHandPopoutCommand { get; }
@@ -1835,8 +1929,9 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         {
             if (_legalSpaceActions.TryGetValue(spaceIdx.Value, out var list) && list.Count > 0)
             {
-                // Prioritize ShiftSpace / BuildOrRepairFort / DeploySquadron / RemoveConflict
-                var preferred = list.FirstOrDefault(a => a.Type == "ShiftSpace")
+                // Prioritize War Conquest / ShiftSpace / BuildOrRepairFort / DeploySquadron / RemoveConflict
+                var preferred = list.FirstOrDefault(a => a.Type == "SpendWarConquestPoint")
+                    ?? list.FirstOrDefault(a => a.Type == "ShiftSpace")
                     ?? list.FirstOrDefault(a => a.Type == "BuildOrRepairFort")
                     ?? list.FirstOrDefault(a => a.Type == "DeploySquadron")
                     ?? list[0];
@@ -1886,6 +1981,12 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             return $"{meta.Name}: Draft an Investment Tile from the left sidebar first.";
         if (_phase == "ActionRoundPlayEvent")
             return $"{meta.Name}: Play an Event Card from your hand or click 'Skip Event' before spending AP.";
+        if (_phase == "WarResolution")
+        {
+            if (IsWarConquestActive)
+                return $"{meta.Name}: Not an eligible Conquest target for the active War theater (choose a highlighted Territory or click Done Spending CP).";
+            return $"{meta.Name}: Review the War Sheet and click Continue to advance.";
+        }
         if (_phase != "ActionRoundSpendAp")
             return $"{meta.Name}: Cannot act on board spaces during {_phase}.";
 
@@ -1994,20 +2095,47 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             while (_snapshot.State.Phase != "GameOver" && myGeneration == _sessionGeneration && ReferenceEquals(_bridge, activeBridge))
             {
                 var phase = _snapshot.State.Phase;
-                if (phase is "TurnSetup" or "Scoring" or "WarResolution")
+                if (phase is "TurnSetup" or "Scoring")
                 {
-                    string stepType = phase switch
-                    {
-                        "TurnSetup" => "SetupTurn",
-                        "Scoring" => "ResolveScoring",
-                        _ => "ResolveWar"
-                    };
+                    string stepType = phase == "TurnSetup" ? "SetupTurn" : "ResolveScoring";
                     var beforeSnap = _snapshot;
                     string nextJson = activeBridge.ApplyActionJson(JsonSerializer.Serialize(new ActionDto { Type = stepType }, JsonOpts));
                     ApplySnapshot(nextJson);
                     LogEngineTransition(stepType, beforeSnap, _snapshot);
                     LogNewlyRevealedMinistries(beforeSnap, _snapshot);
                     continue;
+                }
+
+                if (phase == "WarResolution")
+                {
+                    var warView = _snapshot.WarResolution;
+                    if (warView is null)
+                    {
+                        // Auto-begin the interactive War Resolution modal on Theater 1
+                        var beforeSnap = _snapshot;
+                        string nextJson = activeBridge.ApplyActionJson(JsonSerializer.Serialize(new ActionDto { Type = "ResolveNextWarTheater" }, JsonOpts));
+                        ApplySnapshot(nextJson);
+                        AppendEnginePublicLogDelta(beforeSnap, _snapshot);
+                        LogNewlyRevealedMinistries(beforeSnap, _snapshot);
+                        continue;
+                    }
+
+                    if (warView.PhaseStep == "SpendingConquestPoints")
+                    {
+                        if (string.Equals(warView.ConquestWinner, _selectedHumanFaction, StringComparison.OrdinalIgnoreCase))
+                        {
+                            // Pause for human player to choose Conquest targets in the War Sheet or on the board map
+                            StatusBanner = BuildHumanPromptBanner();
+                            break;
+                        }
+                        // AI won Conquest Points in this theater -> let AI spend CP step-by-step live in the War Sheet!
+                    }
+                    else
+                    {
+                        // ShowingTheaterResult or WarSummary -> pause so the player can review every Theater before advancing
+                        StatusBanner = BuildHumanPromptBanner();
+                        break;
+                    }
                 }
 
                 if (phase == "ActionRoundPlayEvent"
@@ -2038,7 +2166,9 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
                 // AI's turn -> execute IS-MCTS asynchronously on a dedicated 4 MB-stack worker thread
                 IsAiThinking = true;
-                string aiFaction = _snapshot.PendingBonusWarTile?.Faction ?? _snapshot.State.ActivePlayer;
+                string aiFaction = _snapshot.PendingBonusWarTile?.Faction
+                    ?? _snapshot.WarResolution?.ConquestWinner
+                    ?? _snapshot.State.ActivePlayer;
                 StatusBanner = $"AI Thinking... ({aiFaction} — {SelectedDifficulty})";
                 try
                 {
@@ -2303,7 +2433,15 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
                 bool legal = _legalSpaceActions.TryGetValue(sIdx, out var acts) && acts.Count > 0;
                 vm.IsLegalTarget = legal;
-                vm.LegalActionHint = legal ? string.Join(" / ", acts!.Select(a => a.Type)) : string.Empty;
+                if (legal && acts!.Any(a => a.Type == "SpendWarConquestPoint") && snap.WarResolution is { } wr)
+                {
+                    var ct = wr.EligibleConquestTargets.FirstOrDefault(t => t.SpaceIdx == sIdx);
+                    vm.LegalActionHint = ct is not null ? ct.ActionLabel : "Conquer Territory (CP)";
+                }
+                else
+                {
+                    vm.LegalActionHint = legal ? string.Join(" / ", acts!.Select(a => a.Type)) : string.Empty;
+                }
                 // Only show text badge when counter art isn't loaded or for multi-conflict count
                 vm.StatusBadge = (vm.HasControlFlagImage || vm.HasSquadronImage)
                     ? (ss.ConflictMarkers > 1 ? $"!{ss.ConflictMarkers}" : string.Empty)
@@ -2354,6 +2492,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         UpdateRegionalAwardTiles(st);
         RebuildPendingWarTheaters(st);
         RebuildPendingBonusWarTileModal(snap, isHumanTurn);
+        RebuildWarResolutionModal(snap);
         RebuildAiApAuditRounds();
 
         // Rebuild Investment Tiles lists (unified fixed-order 5 + 4 grid + legacy Available/Used collections)
@@ -3474,6 +3613,9 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
     private string BuildHumanPromptBanner()
     {
+        if (HasActiveWarResolution)
+            return WarResPhaseStatus;
+
         if (IsBonusWarTilePlacementOpen)
             return $"Rule 5.6.1 — Place your drawn Bonus War Tile [{PendingBonusWarTileName} ({PendingBonusWarTileStrengthText})] into a {PendingWarAbbreviation} theater.";
 
@@ -3489,6 +3631,11 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
     private void LogHumanAction(ActionDto act, UiStateSnapshotDto beforeSnap, UiStateSnapshotDto afterSnap)
     {
+        if (act.Type is "ResolveNextWarTheater" or "SpendWarConquestPoint" or "FinishWarConquest" or "AdvanceWarTheater" or "ResolveWar")
+        {
+            AppendEnginePublicLogDelta(beforeSnap, afterSnap);
+            return;
+        }
         if (act.Type == "BuyBonusWarTile")
         {
             var p = afterSnap.PendingBonusWarTile;
@@ -3725,6 +3872,12 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             case "SpendTreatyPointForAp":
                 AddLog($"{aiFaction}: Spent 1 TP -> +1 {act.ApType} AP (Rule 9.1)");
                 return;
+            case "SpendWarConquestPoint":
+            case "FinishWarConquest":
+            case "ResolveNextWarTheater":
+            case "AdvanceWarTheater":
+                AppendEnginePublicLogDelta(beforeSnap, afterSnap);
+                return;
             default:
                 AddLog($"{aiFaction}: {DescribeAction(act)}");
                 break;
@@ -3773,32 +3926,30 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
         if (stepType == "ResolveWar")
         {
-            var uw = beforeSnap.State.UpcomingWar;
-            if (uw is not null && _catalog is not null)
+            if (AppendEnginePublicLogDelta(beforeSnap, afterSnap) == 0)
             {
-                AddLog($"War Resolution: {uw.FullName} ({uw.Abbreviation})");
-                foreach (var th in uw.Theaters)
-                {
-                    if (!th.IsUsed) continue;
-                    string Fmt(List<int> ids) => string.Join(", ", ids
-                        .Where(i => i >= 0 && i < _catalog.Tiles.WarTiles.Count)
-                        .Select(i =>
-                        {
-                            var wt = _catalog.Tiles.WarTiles[i];
-                            string s = wt.Strength > 0 ? $"+{wt.Strength}" : wt.Strength.ToString();
-                            return $"{wt.Name} ({s})";
-                        }));
-                    AddLog($"{uw.Abbreviation} — {th.Name}: Britain [{Fmt(th.BritainTiles)}] vs France [{Fmt(th.FranceTiles)}]");
-                }
-                int swing = afterSnap.State.LastWarVpSwing;
-                string swingStr = swing >= 0 ? $"+{swing}" : swing.ToString();
-                AddLog($"{uw.Abbreviation} complete (VP swing: {swingStr}, VP now {afterSnap.State.Vp})");
-            }
-            else
-            {
-                AddLog($"Engine: ResolveWar (Turn {beforeSnap.State.Turn})");
+                int net = afterSnap.State.Vp - beforeSnap.State.Vp;
+                string swingStr = net >= 0 ? $"+{net}" : net.ToString();
+                string abbr = beforeSnap.State.UpcomingWar?.Abbreviation ?? "War";
+                AddLog($"{abbr} complete — VP: {beforeSnap.State.Vp} → {afterSnap.State.Vp} ({swingStr})");
             }
         }
+    }
+
+    private int AppendEnginePublicLogDelta(UiStateSnapshotDto beforeSnap, UiStateSnapshotDto afterSnap)
+    {
+        int startIdx = beforeSnap.PublicLog.Count;
+        int added = 0;
+        for (int i = startIdx; i < afterSnap.PublicLog.Count; i++)
+        {
+            string line = afterSnap.PublicLog[i];
+            if (!string.IsNullOrWhiteSpace(line))
+            {
+                AddLog(line);
+                added++;
+            }
+        }
+        return added;
     }
 
     private void LogWarTilePlacement(string faction, bool revealDetails, UiStateSnapshotDto beforeSnap, UiStateSnapshotDto afterSnap)
@@ -4032,7 +4183,140 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         SpendTpEconCommand.RaiseCanExecuteChanged();
         SpendTpMilCommand.RaiseCanExecuteChanged();
         ConfirmBumpPlacementCommand.RaiseCanExecuteChanged();
+        AdvanceWarTheaterCommand.RaiseCanExecuteChanged();
+        FinishWarConquestCommand.RaiseCanExecuteChanged();
         RaiseMinistrySelectionState();
+    }
+
+    private void RebuildWarResolutionModal(UiStateSnapshotDto snap)
+    {
+        var wr = snap.WarResolution;
+        if (wr is null || snap.State.Phase != "WarResolution")
+        {
+            HasActiveWarResolution = false;
+            IsWarModalMinimized = false;
+            IsWarConquestActive = false;
+            CanAdvanceWarTheater = false;
+            WarResolutionTheaters.Clear();
+            WarConquestTargets.Clear();
+            return;
+        }
+
+        WarResTitle = $"{wr.FullName} ({wr.Abbreviation})";
+        string netStr = wr.NetVpSwing > 0 ? $"+{wr.NetVpSwing}" : wr.NetVpSwing.ToString();
+        WarResVpSummary = $"VP: {wr.WarStartVp} → {wr.CurrentVp} ({netStr})";
+
+        bool humanConquest = wr.PhaseStep == "SpendingConquestPoints"
+            && string.Equals(wr.ConquestWinner, _selectedHumanFaction, StringComparison.OrdinalIgnoreCase);
+        bool canAdvance = wr.PhaseStep is "ShowingTheaterResult" or "WarSummary";
+
+        IsWarConquestActive = humanConquest;
+        CanAdvanceWarTheater = canAdvance;
+        AdvanceWarTheaterButtonText = wr.PhaseStep == "WarSummary" || wr.IsFinalTheater
+            ? "Finish War & Advance Turn ✓"
+            : "Continue to Next Theater ▶";
+
+        if (humanConquest)
+        {
+            WarConquestHeader = $"{wr.ConquestWinner?.ToUpperInvariant()} CONQUEST POINTS: {wr.ConquestCpRemaining} CP REMAINING — {wr.ConquestTheaterName.ToUpperInvariant()}";
+            WarResPhaseStatus = $"Theater {wr.CurrentTheaterIdx + 1} [{wr.ConquestTheaterName}]: Spend {wr.ConquestCpRemaining} CP on an eligible Territory below (or click Peek Map to click pulsing Territories).";
+        }
+        else if (wr.PhaseStep == "SpendingConquestPoints")
+        {
+            WarConquestHeader = $"{wr.ConquestWinner?.ToUpperInvariant()} SPENDING {wr.ConquestCpRemaining} CP — {wr.ConquestTheaterName.ToUpperInvariant()}";
+            WarResPhaseStatus = $"Theater {wr.CurrentTheaterIdx + 1} [{wr.ConquestTheaterName}]: {wr.ConquestWinner} is spending {wr.ConquestCpRemaining} Conquest Point(s)...";
+        }
+        else if (wr.PhaseStep == "WarSummary")
+        {
+            WarConquestHeader = string.Empty;
+            WarResPhaseStatus = $"All {wr.Abbreviation} theaters resolved ({WarResVpSummary}). Review results and click Finish War.";
+        }
+        else
+        {
+            WarConquestHeader = string.Empty;
+            WarResPhaseStatus = $"Theater {wr.CurrentTheaterIdx + 1} [{wr.ConquestTheaterName}] resolved. Review revealed War Tiles and click Continue to Next Theater.";
+        }
+
+        WarResolutionTheaters.Clear();
+        foreach (var th in wr.Theaters)
+        {
+            var brTiles = th.BritainTiles.Select(t => new WarTileVisualViewModel
+            {
+                Id = t.TileId,
+                Name = t.Name,
+                TileClass = t.IsBasic ? "Basic" : "Bonus",
+                Strength = t.Strength,
+                EffectText = t.Effect,
+                ImageFile = t.ImagePath,
+                TileImage = AssetImageLoader.TryLoad(t.ImagePath)
+            }).ToList();
+
+            var frTiles = th.FranceTiles.Select(t => new WarTileVisualViewModel
+            {
+                Id = t.TileId,
+                Name = t.Name,
+                TileClass = t.IsBasic ? "Basic" : "Bonus",
+                Strength = t.Strength,
+                EffectText = t.Effect,
+                ImageFile = t.ImagePath,
+                TileImage = AssetImageLoader.TryLoad(t.ImagePath)
+            }).ToList();
+
+            var details = new List<string>();
+            details.AddRange(th.CpSpentLog);
+            details.AddRange(th.SpecialNotes);
+
+            WarResolutionTheaters.Add(new WarTheaterResolutionItemViewModel
+            {
+                TheaterIndex = th.TheaterIdx,
+                Position = th.Position,
+                Tag = th.Tag,
+                Name = th.Name,
+                IsUsed = th.IsUsed,
+                IsResolved = th.IsResolved,
+                IsCurrent = th.IsCurrent,
+                BritainTileCount = th.BritainTileCount,
+                FranceTileCount = th.FranceTileCount,
+                BritainBoardBonus = th.BritainBoardBonus,
+                FranceBoardBonus = th.FranceBoardBonus,
+                BritainTileStrength = th.BritainTileStrength,
+                FranceTileStrength = th.FranceTileStrength,
+                BritainTotal = th.BritainTotal,
+                FranceTotal = th.FranceTotal,
+                Winner = th.Winner,
+                Margin = th.Margin,
+                OutcomeSummary = th.OutcomeSummary,
+                DetailsSummary = string.Join("  •  ", details),
+                BritainTiles = brTiles,
+                FranceTiles = frTiles
+            });
+        }
+
+        WarConquestTargets.Clear();
+        if (humanConquest)
+        {
+            foreach (var target in wr.EligibleConquestTargets)
+            {
+                int capturedIdx = target.SpaceIdx;
+                WarConquestTargets.Add(new WarConquestTargetItemViewModel
+                {
+                    SpaceIndex = target.SpaceIdx,
+                    SpaceId = target.SpaceId,
+                    Name = target.Name,
+                    SubCategory = target.SubCategory,
+                    CurrentAlignment = target.CurrentAlignment,
+                    CpCost = target.CpCost,
+                    ActionLabel = target.ActionLabel,
+                    ConquerCommand = new AsyncRelayCommand(() => ExecuteHumanActionAsync(new ActionDto
+                    {
+                        Type = "SpendWarConquestPoint",
+                        SpaceIdx = capturedIdx
+                    }))
+                });
+            }
+        }
+
+        HasActiveWarResolution = true;
     }
 
     private void RebuildPendingBonusWarTileModal(UiStateSnapshotDto snap, bool isHumanTurn)

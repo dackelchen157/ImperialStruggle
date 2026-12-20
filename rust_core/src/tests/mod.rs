@@ -1682,7 +1682,7 @@ fn test_2nd_printing_war_bonus_strength_spoils_and_scoped_effects() {
         wss_st.spaces[data.space_idx(sid).unwrap()].alignment = Alignment::Britain;
     }
     let gibraltar = data.space_idx("Space_056").unwrap();
-    wss_st.spaces[gibraltar].alignment = Alignment::France; // Priority CP conquest target in WSS1!
+    wss_st.spaces[gibraltar].alignment = Alignment::Spain; // Rule 7.2.1: 1 CP flags unflagged/Spanish Gibraltar!
     // WSS4: Dutch Republic (Space_039) gives BR +1 in WSS4 too; give FR Scotland (Space_032, +1) + extra +3 tile -> FR 5 vs BR 2 -> margin 3!
     wss_st.spaces[data.space_idx("Space_032").unwrap()].alignment = Alignment::France;
     let fr_plus3 = data.war_tiles.iter().find(|t| !t.is_basic && t.faction == Faction::France && t.war_code == Some(WarCode::Wss) && t.strength == 3).unwrap().idx;
@@ -1695,7 +1695,7 @@ fn test_2nd_printing_war_bonus_strength_spoils_and_scoped_effects() {
 
     // WSS1 (+2 BR VP, +2 FR TRP, Gibraltar conquered by BR) + WSS4 (-2 FR VP, +1 BR TRP, +1 Jacobite marker) -> Net VP = 15
     assert_eq!(wss_st.vp, 15, "WSS1 (+2 BR) + WSS4 (-2 FR) should net 15 VP");
-    assert_eq!(wss_st.spaces[gibraltar].alignment, Alignment::Britain, "WSS1 +1 CP must conquer French Gibraltar");
+    assert_eq!(wss_st.spaces[gibraltar].alignment, Alignment::Britain, "WSS1 +1 CP must flag Spanish Gibraltar");
     assert_eq!(wss_st.tracks(Faction::France).treaty_points, 2, "WSS1 Loser (France) must receive +2 TRP");
     assert_eq!(wss_st.tracks(Faction::Britain).treaty_points, 1, "WSS4 Loser (Britain) must receive +1 TRP");
     assert_eq!(wss_st.jacobite_victory_markers, 1, "WSS4 FR win by 3+ must award 1 Jacobite Victory marker");
@@ -1894,13 +1894,13 @@ fn test_graph_connectivity_antichain_isolation_protection_conflict_and_conquest_
     assert!(!can_conquer_space_via_cp(&conq_st, Faction::Britain, champlain, &data));
     conq_st.spaces[n_colonies].conflict_markers = 0;
 
-    // Spending 2 CP in 7YW3 conquers Champlain Valley with CP #1 AND chains into Quebec with CP #2!
-    apply_conquest_points(&mut conq_st, Faction::Britain, 2, "7YW3", &data);
+    // Spending 4 CP in 7YW3 flips French Champlain Valley (2 CP) AND chains into French Quebec (2 CP) per Rule 7.2.1!
+    apply_conquest_points(&mut conq_st, Faction::Britain, 4, "7YW3", &data);
     assert_eq!(conq_st.spaces[champlain].alignment, Alignment::Britain);
     assert_eq!(
         conq_st.spaces[quebec].alignment,
         Alignment::Britain,
-        "2nd CP must chain across newly conquered Champlain Valley into Quebec & Montreal!"
+        "2nd conquest (2 CP) must chain across newly conquered Champlain Valley into Quebec & Montreal!"
     );
 
     // --- 5. Authoritative AP Audit Ledger Verification ---
@@ -4119,5 +4119,162 @@ fn test_silk_ai_no_waste_and_advantage_discount_logging() {
         target_name,
         last_step.action_label,
         last_step.cost_breakdown
+    );
+}
+
+#[test]
+fn test_interactive_war_resolution_rule_7_2_1_hudson_bay_and_exact_vp_swing() {
+    use crate::rules::{collect_public_action_logs, conquest_cp_cost, eligible_conquest_targets};
+    use crate::state::WarResolutionStep;
+
+    let data = load_repo_data();
+    let mut state = GameState::new(&data, 9091);
+    for sp in &mut state.spaces {
+        sp.alignment = Alignment::Neutral;
+        sp.fort_damaged = false;
+        sp.squadron = None;
+        sp.conflict_markers = 0;
+        sp.conflict_source = None;
+    }
+
+    state.turn = 1;
+    state.vp = 15;
+    state.pending_war = Some(WarCode::Wss);
+    state.phase = Phase::WarResolution;
+
+    let br_plus1 = data.war_tiles.iter().find(|t| t.is_basic && t.faction == Faction::Britain && t.strength == 1).unwrap().idx;
+    let fr_plus1 = data.war_tiles.iter().find(|t| t.is_basic && t.faction == Faction::France && t.strength == 1).unwrap().idx;
+    let fr_plus3 = data.war_tiles.iter().find(|t| !t.is_basic && t.faction == Faction::France && t.war_code == Some(WarCode::Wss) && t.strength == 3).unwrap().idx;
+    let fr_plus2 = data.war_tiles.iter().find(|t| !t.is_basic && t.faction == Faction::France && t.war_code == Some(WarCode::Wss) && t.strength == 2).unwrap().idx;
+
+    if let Some(uw) = &mut state.upcoming_war {
+        for i in 0..4 {
+            uw.theaters[i].britain_tiles = vec![br_plus1];
+            uw.theaters[i].britain_tile_count = 1;
+            uw.theaters[i].france_tiles = vec![fr_plus1];
+            uw.theaters[i].france_tile_count = 1;
+        }
+        // WSS2 (Spain): France wins by 3 -> -1 VP (toward France) + 1 CP
+        uw.theaters[1].france_tiles = vec![fr_plus1, fr_plus3];
+        uw.theaters[1].france_tile_count = 2;
+        // WSS3 (Queen Anne's War): France wins by 2 -> -1 VP (toward France)
+        uw.theaters[2].france_tiles = vec![fr_plus1, fr_plus2];
+        uw.theaters[2].france_tile_count = 2;
+        // WSS4 (Jacobite Rebellion): France wins by 5 (+1 basic +3 +2 = 6 vs BR 1 -> margin 5!) -> -4 VP
+        // Wait: Dutch Republic (Space_039) gives BR +1 in WSS4 too -> BR=2, FR=1+3+2=6 -> margin 4 -> -2 VP!
+        // Let's also give France Ireland (Space_033, +1) & Scotland (Space_032, +1) -> FR=8 vs BR=2 -> margin 6 -> -4 VP!
+        uw.theaters[3].france_tiles = vec![fr_plus1, fr_plus3, fr_plus2];
+        uw.theaters[3].france_tile_count = 3;
+    }
+
+    // WSS1 (Central Europe): Britain controls 3 Alliances -> BR +4 vs FR +1 -> margin +3 -> BR +2 VP, +1 CP!
+    for sid in ["Space_031", "Space_039", "Space_046"] {
+        state.spaces[data.space_idx(sid).unwrap()].alignment = Alignment::Britain;
+    }
+    // WSS4 bonus spaces for France so FR wins WSS4 by 6 -> -4 VP
+    for sid in ["Space_032", "Space_033"] {
+        state.spaces[data.space_idx(sid).unwrap()].alignment = Alignment::France;
+    }
+
+    // Set up Hudson Bay (Space_001, no dashed Conquest Lines, unflagged -> 1 CP)
+    // and Gibraltar (Space_056, enemy-flagged France -> 2 CP!)
+    let hudson = data.space_idx("Space_001").unwrap();
+    let gibraltar = data.space_idx("Space_056").unwrap();
+    state.spaces[hudson].alignment = Alignment::Neutral;
+    state.spaces[gibraltar].alignment = Alignment::France;
+
+    // Verify Rule 7.2.1 CP costs before resolving
+    assert_eq!(
+        conquest_cp_cost(&state, Faction::Britain, hudson, &data),
+        Some(1),
+        "Unflagged Hudson Bay (no Conquest Lines) must cost 1 CP"
+    );
+    assert_eq!(
+        conquest_cp_cost(&state, Faction::Britain, gibraltar, &data),
+        Some(2),
+        "Enemy-flagged French Gibraltar must cost 2 CP per Rule 7.2.1"
+    );
+
+    let mut all_logs: Vec<String> = Vec::new();
+    let step_and_log = |st: &mut GameState, act: &Action, logs: &mut Vec<String>| {
+        let before = st.clone();
+        apply_action(st, &data, act).unwrap();
+        logs.extend(collect_public_action_logs(&before, st, act, &data));
+    };
+
+    // 1. Begin interactive War Resolution -> resolves WSS1 ONLY and pauses in SpendingConquestPoints!
+    assert_eq!(get_legal_actions(&state, &data), vec![Action::ResolveNextWarTheater]);
+    step_and_log(&mut state, &Action::ResolveNextWarTheater, &mut all_logs);
+
+    let awr = state.active_war_resolution.as_ref().expect("ActiveWarResolution should be active");
+    assert_eq!(awr.current_theater_idx, 0);
+    assert_eq!(awr.phase_step, WarResolutionStep::SpendingConquestPoints);
+    assert_eq!(awr.conquest_winner, Some(Faction::Britain));
+    assert_eq!(awr.conquest_cp_remaining, 1);
+    assert!(!awr.theaters[1].is_resolved, "WSS2 (Spain) must NOT resolve before WSS1 CP spending completes!");
+    assert_eq!(state.vp, 17, "After WSS1 (+2 BR), VP should be 17");
+
+    // Verify Hudson Bay IS eligible for 1 CP while enemy Gibraltar (2 CP) is NOT affordable with 1 CP!
+    let targets = eligible_conquest_targets(&state, Faction::Britain, 1, "WSS1", &data);
+    assert!(
+        targets.contains(&(hudson, 1)),
+        "Hudson Bay (Space_001) must be eligible for 1 CP immediately after WSS1: {:?}",
+        targets
+    );
+    assert!(
+        !targets.iter().any(|&(idx, _)| idx == gibraltar),
+        "Enemy-flagged Gibraltar (2 CP) must NOT be affordable with only 1 CP!"
+    );
+    let legal_cp = get_legal_actions(&state, &data);
+    assert!(legal_cp.contains(&Action::SpendWarConquestPoint { space_idx: hudson }));
+
+    // 2. Britain spends 1 CP on Hudson Bay IMMEDIATELY before WSS2 resolves!
+    step_and_log(&mut state, &Action::SpendWarConquestPoint { space_idx: hudson }, &mut all_logs);
+    assert_eq!(state.spaces[hudson].alignment, Alignment::Britain, "Hudson Bay must be flagged by Britain");
+    let awr_after_cp = state.active_war_resolution.as_ref().unwrap();
+    assert_eq!(awr_after_cp.phase_step, WarResolutionStep::ShowingTheaterResult);
+    assert!(!awr_after_cp.theaters[1].is_resolved, "WSS2 still waits for AdvanceWarTheater");
+
+    // 3. Advance through WSS2 -> WSS3 -> WSS4 -> Finish War
+    // WSS2: France wins (-1 VP -> VP 16) + 1 CP -> finish France CP -> advance
+    step_and_log(&mut state, &Action::AdvanceWarTheater, &mut all_logs);
+    if state.active_war_resolution.as_ref().map(|a| a.phase_step) == Some(WarResolutionStep::SpendingConquestPoints) {
+        step_and_log(&mut state, &Action::FinishWarConquest, &mut all_logs);
+    }
+    // WSS3: France wins (-1 VP -> VP 15)
+    step_and_log(&mut state, &Action::AdvanceWarTheater, &mut all_logs);
+    if state.active_war_resolution.as_ref().map(|a| a.phase_step) == Some(WarResolutionStep::SpendingConquestPoints) {
+        step_and_log(&mut state, &Action::FinishWarConquest, &mut all_logs);
+    }
+    // WSS4: France wins (-4 VP -> VP 11)
+    step_and_log(&mut state, &Action::AdvanceWarTheater, &mut all_logs);
+    assert_eq!(
+        state.active_war_resolution.as_ref().map(|a| a.phase_step),
+        Some(WarResolutionStep::WarSummary)
+    );
+    // Final AdvanceWarTheater closes WSS and advances to Turn 2 Setup!
+    step_and_log(&mut state, &Action::AdvanceWarTheater, &mut all_logs);
+
+    assert_eq!(state.phase, Phase::TurnSetup);
+    assert_eq!(state.turn, 2);
+    // Net VP: 15 + 2 (WSS1) - 1 (WSS2) - 1 (WSS3) - 4 (WSS4) = 11 -> exact net swing = -4!
+    assert_eq!(state.vp, 11);
+    assert_eq!(state.last_war_vp_swing, -4, "last_war_vp_swing must equal exact signed net change (11 - 15 = -4)");
+
+    // Verify per-Theater log lines, Hudson Bay conquest log, and exact signed VP swing summary
+    assert!(
+        all_logs.iter().any(|l| l.contains("Theater 1 [Central Europe]") && l.contains("Britain wins by 3")),
+        "Missing Theater 1 breakdown log: {:?}",
+        all_logs
+    );
+    assert!(
+        all_logs.iter().any(|l| l.contains("Britain spends 1 CP in Central Europe: flags Hudson Bay")),
+        "Missing Hudson Bay conquest log: {:?}",
+        all_logs
+    );
+    assert!(
+        all_logs.iter().any(|l| l.contains("WSS complete — VP: 15 → 11 (-4)")),
+        "Missing exact signed VP swing summary log: {:?}",
+        all_logs
     );
 }

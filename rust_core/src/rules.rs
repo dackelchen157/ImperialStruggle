@@ -6,8 +6,9 @@ use crate::effects::{
     count_commodity_markets, count_region_flags, event_card_effect, execute_card_effect_with_target,
 };
 use crate::state::{
-    ActiveMinistrySlot, CardZone, ConflictSource, GameState, Phase, RegionAwardBox,
-    RegionAwardSlot, TurnTileSlot, TurnTileStatus,
+    ActiveMinistrySlot, ActiveWarResolutionState, CardZone, ConflictSource, GameState, Phase,
+    RegionAwardBox, RegionAwardSlot, ResolvedTheaterSummary, TurnTileSlot, TurnTileStatus,
+    WarResolutionStep,
 };
 use serde::{Deserialize, Serialize};
 
@@ -78,8 +79,17 @@ pub enum Action {
     EndActionRound,
     /// Resolves End-of-Turn Region Awards, Global Demand, and Housekeeping.
     ResolveScoring,
-    /// Resolves the scheduled War Turn across all theaters.
+    /// Resolves the scheduled War Turn atomically across all theaters (legacy / batch API).
     ResolveWar,
+    /// Interactive War Resolution: begins the War and resolves the first active theater.
+    ResolveNextWarTheater,
+    /// Interactive War Resolution (Rule 7.2.1): spends 1 CP (unflagged) or 2 CP (enemy-flagged)
+    /// to conquer `space_idx` in the active theater immediately after that theater resolves.
+    SpendWarConquestPoint { space_idx: usize },
+    /// Interactive War Resolution: declines spending any remaining Conquest Points in the active theater.
+    FinishWarConquest,
+    /// Interactive War Resolution: advances to the next active theater (or finishes the War after the last theater).
+    AdvanceWarTheater,
 }
 
 /// Itemized AP cost breakdown for shifting a space, shared by rules enforcement
@@ -956,7 +966,30 @@ pub fn get_legal_actions(state: &GameState, data: &GameData) -> Vec<Action> {
             return actions;
         }
         Phase::WarResolution => {
-            actions.push(Action::ResolveWar);
+            if let Some(awr) = &state.active_war_resolution {
+                match awr.phase_step {
+                    WarResolutionStep::SpendingConquestPoints => {
+                        if let Some(winner) = awr.conquest_winner {
+                            let targets = eligible_conquest_targets(
+                                state,
+                                winner,
+                                awr.conquest_cp_remaining,
+                                &awr.conquest_theater_tag,
+                                data,
+                            );
+                            for (space_idx, _cost) in targets {
+                                actions.push(Action::SpendWarConquestPoint { space_idx });
+                            }
+                        }
+                        actions.push(Action::FinishWarConquest);
+                    }
+                    WarResolutionStep::ShowingTheaterResult | WarResolutionStep::WarSummary => {
+                        actions.push(Action::AdvanceWarTheater);
+                    }
+                }
+            } else {
+                actions.push(Action::ResolveNextWarTheater);
+            }
             return actions;
         }
         Phase::MinistrySelection => {
@@ -2131,6 +2164,33 @@ pub fn apply_action(
                 return Err("ResolveWar only valid in WarResolution phase.".into());
             }
             apply_war_resolution(state, data);
+        }
+        Action::ResolveNextWarTheater => {
+            if state.phase != Phase::WarResolution {
+                return Err("ResolveNextWarTheater only valid in WarResolution phase.".into());
+            }
+            if state.active_war_resolution.is_some() {
+                return Err("War Resolution already started; use AdvanceWarTheater.".into());
+            }
+            start_interactive_war_resolution(state, data);
+        }
+        Action::SpendWarConquestPoint { space_idx } => {
+            if state.phase != Phase::WarResolution {
+                return Err("SpendWarConquestPoint only valid in WarResolution phase.".into());
+            }
+            apply_interactive_conquest_point(state, *space_idx, data)?;
+        }
+        Action::FinishWarConquest => {
+            if state.phase != Phase::WarResolution {
+                return Err("FinishWarConquest only valid in WarResolution phase.".into());
+            }
+            finish_interactive_conquest_step(state)?;
+        }
+        Action::AdvanceWarTheater => {
+            if state.phase != Phase::WarResolution {
+                return Err("AdvanceWarTheater only valid in WarResolution phase.".into());
+            }
+            advance_interactive_war_theater(state, data)?;
         }
     }
     Ok(())
@@ -3365,49 +3425,104 @@ pub fn can_conquer_space_via_cp(
     })
 }
 
-/// Applies `cp` Conquest Points won in regional conflict `tag`, enforcing `dashed_conquest_line`
-/// connectivity and allowing multi-hop chaining across newly conquered Territories/Forts within
-/// the same War Resolution.
+/// Rule 7.2.1 Conquest Point cost for seizing Territory/Fort `space_idx` during War Resolution:
+/// - **1 CP** to flag an unflagged (`Neutral` or `Spain`) Territory/Fort.
+/// - **2 CP** to flip an opponent-flagged Territory/Fort.
+/// Returns `None` if `space_idx` is not legally conquerable by `winner`.
+pub fn conquest_cp_cost(
+    state: &GameState,
+    winner: Faction,
+    space_idx: usize,
+    data: &GameData,
+) -> Option<u8> {
+    if !can_conquer_space_via_cp(state, winner, space_idx, data) {
+        return None;
+    }
+    let opp_align = Alignment::from_faction(winner.opponent());
+    if state.spaces[space_idx].alignment == opp_align {
+        Some(2)
+    } else {
+        Some(1)
+    }
+}
+
+/// Returns all `(space_idx, cp_cost)` Territories/Forts listed in regional conflict `tag`
+/// that `winner` can afford to conquer right now with `cp_remaining` Conquest Points (Rule 7.2.1).
+/// Standalone Territories without Conquest Lines (e.g., Hudson Bay `Space_001` in WSS1) are
+/// always eligible for 1 CP (unflagged) or 2 CP (enemy-flagged).
+pub fn eligible_conquest_targets(
+    state: &GameState,
+    winner: Faction,
+    cp_remaining: u8,
+    tag: &str,
+    data: &GameData,
+) -> Vec<(usize, u8)> {
+    if cp_remaining == 0 {
+        return Vec::new();
+    }
+    let Some(sp_list) = data.spaces_by_war_theater.get(tag) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for &idx in sp_list {
+        if let Some(cost) = conquest_cp_cost(state, winner, idx, data) {
+            if cost <= cp_remaining {
+                out.push((idx, cost));
+            }
+        }
+    }
+    out
+}
+
+/// Applies `cp` Conquest Points won in regional conflict `tag`, enforcing Rule 7.2.1
+/// (`1 CP` unflagged, `2 CP` enemy-flagged), `dashed_conquest_line` connectivity (with
+/// standalone Territories having no Conquest Lines always eligible), and multi-hop chaining
+/// across newly conquered Territories/Forts within the same War Resolution.
+/// Returns a log of conquered space descriptions.
 pub fn apply_conquest_points(
     state: &mut GameState,
     winner: Faction,
     cp: u8,
     tag: &str,
     data: &GameData,
-) {
+) -> Vec<String> {
+    let mut spent_log = Vec::new();
     if cp == 0 {
-        return;
+        return spent_log;
     }
     let own_align = Alignment::from_faction(winner);
     let opp_align = Alignment::from_faction(winner.opponent());
     let Some(sp_list) = data.spaces_by_war_theater.get(tag) else {
-        return;
+        return spent_log;
     };
 
-    for remaining_cp in (1..=cp).rev() {
+    let mut remaining_cp = cp;
+    while remaining_cp > 0 {
         let best = sp_list
             .iter()
             .copied()
-            .filter(|&idx| {
-                if !can_conquer_space_via_cp(state, winner, idx, data) {
-                    return false;
+            .filter_map(|idx| {
+                let cost = conquest_cp_cost(state, winner, idx, data)?;
+                if cost > remaining_cp {
+                    return None;
                 }
                 let sd = &data.spaces[idx];
-                if sd.sub_category == SpaceSubCategory::Territory {
+                let allowed = if sd.sub_category == SpaceSubCategory::Territory {
                     true
                 } else {
-                    // For a Fort hex: seize an opponent Fort, or seize a neutral Fort if we have >=2 CP
-                    // and it chains via dashed_connections into an unconquered Territory in this theater.
+                    // For a Fort hex: seize an opponent Fort, or seize a neutral Fort if remaining CP after it
+                    // allows chaining via dashed_connections into an unconquered Territory in this theater.
                     state.spaces[idx].alignment == opp_align
-                        || (remaining_cp >= 2
+                        || (remaining_cp > cost
                             && sd.dashed.iter().any(|&next| {
                                 sp_list.contains(&next)
                                     && data.spaces[next].sub_category == SpaceSubCategory::Territory
                                     && state.spaces[next].alignment != own_align
                             }))
-                }
+                };
+                allowed.then_some((idx, cost))
             })
-            .max_by_key(|&idx| {
+            .max_by_key(|&(idx, cost)| {
                 let st = state.spaces[idx];
                 let sd = &data.spaces[idx];
                 let is_territory: u8 = u8::from(sd.sub_category == SpaceSubCategory::Territory);
@@ -3419,17 +3534,18 @@ pub fn apply_conquest_points(
                     1
                 };
                 // Bonus if this Fort/Territory unlocks a dashed-linked enemy Territory for remaining CP!
+                let rem_after = remaining_cp.saturating_sub(cost);
                 let unlocks_enemy_terr: u8 = u8::from(
-                    remaining_cp >= 2
+                    rem_after >= 1
                         && sd.dashed.iter().any(|&next| {
                             sp_list.contains(&next)
                                 && data.spaces[next].sub_category == SpaceSubCategory::Territory
-                                && state.spaces[next].alignment == opp_align
+                                && state.spaces[next].alignment != own_align
+                                && (if state.spaces[next].alignment == opp_align { 2 } else { 1 }) <= rem_after
                         }),
                 );
                 let adv_bonus: u8 = u8::from(sd.connected_advantage.is_some());
                 (
-                    // Prefer directly seizing an enemy Territory, or chaining via a Fort that unlocks one
                     if is_territory == 1 && align_prio == 3 { 4 }
                     else if unlocks_enemy_terr == 1 { 3 }
                     else if is_territory == 1 { 2 }
@@ -3440,16 +3556,27 @@ pub fn apply_conquest_points(
                 )
             });
 
-        if let Some(target_idx) = best {
+        if let Some((target_idx, cost)) = best {
+            let verb = if state.spaces[target_idx].alignment == opp_align {
+                "flips"
+            } else {
+                "flags"
+            };
             state.spaces[target_idx].alignment = own_align;
             state.spaces[target_idx].fort_damaged = false;
             state.spaces[target_idx].conflict_markers = 0;
             state.spaces[target_idx].conflict_source = None;
             state.recompute_advantage_owners(data);
+            remaining_cp = remaining_cp.saturating_sub(cost);
+            spent_log.push(format!(
+                "{:?} {} {} ({} CP)",
+                winner, verb, data.spaces[target_idx].name, cost
+            ));
         } else {
             break;
         }
     }
+    spent_log
 }
 
 fn unflag_best_opponent_space(
@@ -3458,7 +3585,7 @@ fn unflag_best_opponent_space(
     regions: &[Region],
     category_filter: Option<SpaceCategory>,
     data: &GameData,
-) {
+) -> Option<String> {
     let opp_align = Alignment::from_faction(opp);
     let best = data
         .map_space_indices
@@ -3487,7 +3614,9 @@ fn unflag_best_opponent_space(
         state.spaces[target_idx].alignment = Alignment::Neutral;
         state.spaces[target_idx].huguenot_marker = false;
         state.recompute_advantage_owners(data);
+        return Some(data.spaces[target_idx].name.clone());
     }
+    None
 }
 
 fn remove_built_squadrons(
@@ -3535,14 +3664,39 @@ fn remove_built_squadrons(
     }
 }
 
-fn apply_war_resolution(state: &mut GameState, data: &GameData) {
-    let war = match state.pending_war.take() {
-        Some(w) => w,
-        None => {
-            state.phase = Phase::TurnSetup;
-            return;
-        }
+/// Formats a concise human-readable outcome summary for a single resolved regional conflict.
+pub fn format_theater_outcome(th: &ResolvedTheaterSummary) -> String {
+    if !th.is_used {
+        return "Not Used".to_string();
+    }
+    if !th.is_resolved {
+        return "Pending Resolution".to_string();
+    }
+    let Some(winner) = th.winner else {
+        return "Tie (no spoils)".to_string();
     };
+    let loser = winner.opponent();
+    let mut rewards = Vec::new();
+    if th.vp_awarded > 0 {
+        rewards.push(format!("+{} VP", th.vp_awarded));
+    }
+    if th.cp_awarded > 0 {
+        rewards.push(format!("+{} CP", th.cp_awarded));
+    }
+    if th.loser_trp_awarded > 0 {
+        rewards.push(format!("{:?} +{} TP", loser, th.loser_trp_awarded));
+    }
+    if rewards.is_empty() {
+        format!("{:?} wins by {}", winner, th.margin)
+    } else {
+        format!("{:?} wins by {} ({})", winner, th.margin, rewards.join(", "))
+    }
+}
+
+/// Builds the initial `ActiveWarResolutionState` when entering War Resolution.
+fn init_active_war_resolution(state: &mut GameState, data: &GameData) -> Option<ActiveWarResolutionState> {
+    let war = state.pending_war?;
+    let war_start_vp = state.vp;
 
     // Ensure `upcoming_war` matches `war` (defensive fallback if a test jumped straight to WarResolution)
     let matches_war = state
@@ -3552,18 +3706,12 @@ fn apply_war_resolution(state: &mut GameState, data: &GameData) {
     if !matches_war {
         state.setup_upcoming_war(war, data);
     }
-
-    let Some(resolved_war) = state.upcoming_war.take() else {
-        state.phase = Phase::TurnSetup;
-        return;
-    };
-    let theater_tags = war.theater_tags();
-    let mut total_vp_swing: i8 = 0;
+    let war_snapshot = state.upcoming_war.take()?;
 
     // WAS Special: count each faction's Bonus War Tiles used in WAS (up to 3) for free SYW carryover
     let mut was_carryover_bonus = [0u8; 2];
     if war == WarCode::Was {
-        for th in &resolved_war.theaters {
+        for th in &war_snapshot.theaters {
             if !th.is_used {
                 continue;
             }
@@ -3580,137 +3728,302 @@ fn apply_war_resolution(state: &mut GameState, data: &GameData) {
         }
     }
 
-    // SYW1 -> SYW3 Atlantic Dominance winner (+2 Bonus Strength in French & Indian War)
-    let mut atlantic_dominance_winner: Option<Faction> = None;
+    let tags = war.theater_tags();
+    let mut theaters = Vec::with_capacity(4);
+    for i in 0..4 {
+        let slot = &war_snapshot.theaters[i];
+        theaters.push(ResolvedTheaterSummary {
+            theater_idx: i,
+            position: slot.position,
+            tag: tags.get(i).cloned().unwrap_or_default(),
+            name: slot.name.clone(),
+            is_used: slot.is_used,
+            is_resolved: false,
+            britain_tiles: Vec::new(),
+            france_tiles: Vec::new(),
+            britain_board_bonus: 0,
+            france_board_bonus: 0,
+            britain_tile_strength: 0,
+            france_tile_strength: 0,
+            britain_total: 0,
+            france_total: 0,
+            winner: None,
+            margin: 0,
+            vp_awarded: 0,
+            vp_before: war_start_vp,
+            vp_after: war_start_vp,
+            cp_awarded: 0,
+            loser_trp_awarded: 0,
+            cp_spent_log: Vec::new(),
+            special_notes: Vec::new(),
+        });
+    }
 
-    for (t_idx, tag) in theater_tags.iter().enumerate() {
-        let regions = war_theater_regions(war, t_idx);
+    Some(ActiveWarResolutionState {
+        war_code: war,
+        abbreviation: war_snapshot.abbreviation.clone(),
+        full_name: war_snapshot.full_name.clone(),
+        war_start_vp,
+        current_theater_idx: 0,
+        phase_step: WarResolutionStep::ShowingTheaterResult,
+        theaters,
+        conquest_winner: None,
+        conquest_cp_remaining: 0,
+        conquest_theater_tag: String::new(),
+        atlantic_dominance_winner: None,
+        was_carryover_bonus,
+        war_snapshot,
+    })
+}
 
-        // 1. Exact 2nd Printing Bonus Strength (Alliances, Undamaged Forts +1, Squadrons +1, Keywords, Conflict Markers)
-        let (mut br_str, mut fr_str) =
-            compute_theater_bonus_strength(state, war, t_idx, tag, data);
+/// Resolves a single regional conflict `t_idx` inside `awr`, updating board state, VP, TP,
+/// special spoils, and `awr.theaters[t_idx]`.
+/// When `interactive_cp` is `true` and the winner earned affordable CP, pauses in
+/// `WarResolutionStep::SpendingConquestPoints`; when `false`, spends CP automatically via
+/// `apply_conquest_points`.
+fn resolve_single_war_theater(
+    state: &mut GameState,
+    awr: &mut ActiveWarResolutionState,
+    t_idx: usize,
+    interactive_cp: bool,
+    data: &GameData,
+) {
+    let war = awr.war_code;
+    let tag = awr.theaters[t_idx].tag.clone();
+    let regions = war_theater_regions(war, t_idx);
+    let vp_before = state.vp;
+    let mut special_notes: Vec<String> = Vec::new();
 
-        // Reveal qualifying Ministries that contributed Keyword Bonus Strength (Governance / Style)
-        if let Some(kw) = theater_bonus_keyword(war, t_idx) {
-            state.reveal_keyword_ministry(Faction::Britain, kw, data);
-            state.reveal_keyword_ministry(Faction::France, kw, data);
+    // 1. Exact 2nd Printing Bonus Strength (Alliances, Undamaged Forts +1, Squadrons +1, Keywords, Conflict Markers)
+    let (mut br_board, mut fr_board) = compute_theater_bonus_strength(state, war, t_idx, &tag, data);
+
+    // Reveal qualifying Ministries that contributed Keyword Bonus Strength (Governance / Style)
+    if let Some(kw) = theater_bonus_keyword(war, t_idx) {
+        state.reveal_keyword_ministry(Faction::Britain, kw, data);
+        state.reveal_keyword_ministry(Faction::France, kw, data);
+    }
+
+    // Byng Marker (+1 in Theater 1) & SYW Atlantic Dominance Tile (+2 in SYW3)
+    if t_idx == 0 {
+        if let Some(owner) = state.byng_marker_owner {
+            match owner {
+                Faction::Britain => br_board += 1,
+                Faction::France => fr_board += 1,
+            }
+            special_notes.push(format!("Byng Marker (+1 to {:?})", owner));
         }
-
-        // 2. Reveal & sum allocated Basic + Bonus War Tiles + apply theater-scoped tile effects
-        let theater_slot = &resolved_war.theaters[t_idx];
-        for &wt_idx in &theater_slot.britain_tiles {
-            let wt = &data.war_tiles[wt_idx];
-            br_str += wt.strength as i16;
-            apply_war_tile_bonus_effect(state, Faction::Britain, wt.bonus_effect, regions, data);
-        }
-        for &wt_idx in &theater_slot.france_tiles {
-            let wt = &data.war_tiles[wt_idx];
-            fr_str += wt.strength as i16;
-            apply_war_tile_bonus_effect(state, Faction::France, wt.bonus_effect, regions, data);
-        }
-
-        // 3. Byng Marker (+1 in Atlantic Dominance / Theater 1) & SYW Atlantic Dominance Tile (+2 in SYW3)
-        if t_idx == 0 {
-            if let Some(owner) = state.byng_marker_owner {
-                match owner {
-                    Faction::Britain => br_str += 1,
-                    Faction::France => fr_str += 1,
-                }
+    }
+    if war == WarCode::SevenYears && t_idx == 2 {
+        if let Some(ad_owner) = awr.atlantic_dominance_winner {
+            match ad_owner {
+                Faction::Britain => br_board += 2,
+                Faction::France => fr_board += 2,
             }
-        }
-        if war == WarCode::SevenYears && t_idx == 2 {
-            if let Some(ad_owner) = atlantic_dominance_winner {
-                match ad_owner {
-                    Faction::Britain => br_str += 2,
-                    Faction::France => fr_str += 2,
-                }
-            }
-        }
-
-        // 4. Exact 2nd Printing Margin-Tiered Winner & Loser Spoils
-        if br_str != fr_str {
-            let winner = if br_str > fr_str {
-                Faction::Britain
-            } else {
-                Faction::France
-            };
-            let loser = winner.opponent();
-            let margin = br_str.abs_diff(fr_str).min(u8::MAX as u16) as u8;
-            let spoils = compute_theater_spoils(war, t_idx, winner, margin);
-
-            if spoils.winner_vp > 0 {
-                state.score_vp_for(winner, spoils.winner_vp);
-                total_vp_swing += match winner {
-                    Faction::Britain => spoils.winner_vp,
-                    Faction::France => -spoils.winner_vp,
-                };
-            }
-            if spoils.loser_trp > 0 {
-                state.tracks_mut(loser).treaty_points =
-                    state.tracks(loser).treaty_points.saturating_add(spoils.loser_trp);
-            }
-            if spoils.winner_cp > 0 {
-                apply_conquest_points(state, winner, spoils.winner_cp, tag, data);
-            }
-            if let Some(mkt_reg) = spoils.unflag_market_region {
-                unflag_best_opponent_space(state, loser, &[mkt_reg], Some(SpaceCategory::Market), data);
-            }
-            if spoils.unflag_europe_political {
-                unflag_best_opponent_space(
-                    state,
-                    loser,
-                    &[Region::Europe],
-                    Some(SpaceCategory::Political),
-                    data,
-                );
-            }
-            if spoils.loser_remove_squadrons > 0 {
-                remove_built_squadrons(
-                    state,
-                    loser,
-                    spoils.loser_remove_squadrons,
-                    regions,
-                    spoils.permanent_squadron_removal,
-                    data,
-                );
-            }
-            if spoils.award_atlantic_dominance {
-                atlantic_dominance_winner = Some(winner);
-            }
-            if spoils.fr_jacobite_marker {
-                state.jacobite_victory_markers = state.jacobite_victory_markers.saturating_add(1);
-            }
-            if spoils.br_jacobite_defeat {
-                if let Some(jac) = data.ministry_cards.iter().find(|c| c.id == "M-4") {
-                    state.removed_ministries[jac.idx] = true;
-                }
-            }
-            if spoils.awi_usa_independence {
-                // USA Independence: flip Sons of Liberty & Northern Colonies to France / remove British flags
-                for sid in ["Space_024", "Space_028"] {
-                    if let Some(idx) = data.space_idx(sid) {
-                        state.spaces[idx].alignment = Alignment::France;
-                    }
-                }
-                state.recompute_advantage_owners(data);
-            }
-            if spoils.awi_canada_conquest {
-                for sid in ["Space_004", "Space_017"] {
-                    if let Some(idx) = data.space_idx(sid) {
-                        state.spaces[idx].alignment = Alignment::France;
-                    }
-                }
-                state.recompute_advantage_owners(data);
-            }
-        }
-
-        if check_vp_instant_victory(state) {
-            state.last_war_vp_swing = total_vp_swing;
-            return;
+            special_notes.push(format!("Atlantic Dominance (+2 to {:?})", ad_owner));
         }
     }
 
-    state.last_war_vp_swing = total_vp_swing;
+    // 2. Reveal & sum allocated Basic + Bonus War Tiles + apply theater-scoped tile effects
+    let br_tiles = awr.war_snapshot.theaters[t_idx].britain_tiles.clone();
+    let fr_tiles = awr.war_snapshot.theaters[t_idx].france_tiles.clone();
+    let mut br_tile_str: i16 = 0;
+    let mut fr_tile_str: i16 = 0;
+
+    for &wt_idx in &br_tiles {
+        let wt = &data.war_tiles[wt_idx];
+        br_tile_str += wt.strength as i16;
+        if let Some(note) = apply_war_tile_bonus_effect(state, Faction::Britain, wt.bonus_effect, regions, data) {
+            special_notes.push(format!("BR {}: {}", wt.name, note));
+        }
+    }
+    for &wt_idx in &fr_tiles {
+        let wt = &data.war_tiles[wt_idx];
+        fr_tile_str += wt.strength as i16;
+        if let Some(note) = apply_war_tile_bonus_effect(state, Faction::France, wt.bonus_effect, regions, data) {
+            special_notes.push(format!("FR {}: {}", wt.name, note));
+        }
+    }
+
+    let br_total = br_board + br_tile_str;
+    let fr_total = fr_board + fr_tile_str;
+
+    let mut winner_opt = None;
+    let mut margin: u8 = 0;
+    let mut vp_awarded: i8 = 0;
+    let mut cp_awarded: u8 = 0;
+    let mut loser_trp_awarded: u8 = 0;
+    let mut cp_spent_log: Vec<String> = Vec::new();
+    let mut enter_cp_step = false;
+
+    // 3. Exact 2nd Printing Margin-Tiered Winner & Loser Spoils
+    if br_total != fr_total {
+        let winner = if br_total > fr_total {
+            Faction::Britain
+        } else {
+            Faction::France
+        };
+        let loser = winner.opponent();
+        margin = br_total.abs_diff(fr_total).min(u8::MAX as u16) as u8;
+        winner_opt = Some(winner);
+        let spoils = compute_theater_spoils(war, t_idx, winner, margin);
+
+        vp_awarded = spoils.winner_vp;
+        cp_awarded = spoils.winner_cp;
+        loser_trp_awarded = spoils.loser_trp;
+
+        if spoils.winner_vp > 0 {
+            state.score_vp_for(winner, spoils.winner_vp);
+        }
+        if spoils.loser_trp > 0 {
+            state.tracks_mut(loser).treaty_points =
+                state.tracks(loser).treaty_points.saturating_add(spoils.loser_trp);
+        }
+        if let Some(mkt_reg) = spoils.unflag_market_region {
+            if let Some(sp_name) = unflag_best_opponent_space(
+                state,
+                loser,
+                &[mkt_reg],
+                Some(SpaceCategory::Market),
+                data,
+            ) {
+                special_notes.push(format!("Unflagged {:?} Market: {}", loser, sp_name));
+            }
+        }
+        if spoils.unflag_europe_political {
+            if let Some(sp_name) = unflag_best_opponent_space(
+                state,
+                loser,
+                &[Region::Europe],
+                Some(SpaceCategory::Political),
+                data,
+            ) {
+                special_notes.push(format!("Unflagged {:?} Europe Political: {}", loser, sp_name));
+            }
+        }
+        if spoils.loser_remove_squadrons > 0 {
+            remove_built_squadrons(
+                state,
+                loser,
+                spoils.loser_remove_squadrons,
+                regions,
+                spoils.permanent_squadron_removal,
+                data,
+            );
+            special_notes.push(format!(
+                "{:?} removes {} Squadron{}",
+                loser,
+                spoils.loser_remove_squadrons,
+                if spoils.loser_remove_squadrons == 1 { "" } else { "s" }
+            ));
+        }
+        if spoils.award_atlantic_dominance {
+            awr.atlantic_dominance_winner = Some(winner);
+            special_notes.push(format!("{:?} gains Atlantic Dominance (+2 in French & Indian War)", winner));
+        }
+        if spoils.fr_jacobite_marker {
+            state.jacobite_victory_markers = state.jacobite_victory_markers.saturating_add(1);
+            special_notes.push("France gains +1 Jacobite Victory marker".to_string());
+        }
+        if spoils.br_jacobite_defeat {
+            if let Some(jac) = data.ministry_cards.iter().find(|c| c.id == "M-4") {
+                state.removed_ministries[jac.idx] = true;
+            }
+            special_notes.push("Jacobite Uprisings (M-4) permanently removed".to_string());
+        }
+        if spoils.awi_usa_independence {
+            for sid in ["Space_024", "Space_028"] {
+                if let Some(idx) = data.space_idx(sid) {
+                    state.spaces[idx].alignment = Alignment::France;
+                }
+            }
+            state.recompute_advantage_owners(data);
+            special_notes.push("USA Independence: Sons of Liberty & Northern Colonies flip to France".to_string());
+        }
+        if spoils.awi_canada_conquest {
+            for sid in ["Space_004", "Space_017"] {
+                if let Some(idx) = data.space_idx(sid) {
+                    state.spaces[idx].alignment = Alignment::France;
+                }
+            }
+            state.recompute_advantage_owners(data);
+            special_notes.push("Canada Conquest: Québec & Montreal and Acadia flip to France".to_string());
+        }
+
+        // Rule 7.2.1: Spend Conquest Points immediately after this Theater resolves (before next Theater)
+        if spoils.winner_cp > 0 && !check_vp_instant_victory(state) {
+            if interactive_cp {
+                let targets = eligible_conquest_targets(state, winner, spoils.winner_cp, &tag, data);
+                if !targets.is_empty() {
+                    enter_cp_step = true;
+                    awr.conquest_winner = Some(winner);
+                    awr.conquest_cp_remaining = spoils.winner_cp;
+                    awr.conquest_theater_tag = tag.clone();
+                    state.active_player = winner;
+                } else {
+                    special_notes.push(format!("{} CP won — no eligible Territories to conquer", spoils.winner_cp));
+                }
+            } else {
+                cp_spent_log = apply_conquest_points(state, winner, spoils.winner_cp, &tag, data);
+            }
+        }
+    }
+
+    let vp_after = state.vp;
+    awr.current_theater_idx = t_idx;
+    awr.theaters[t_idx] = ResolvedTheaterSummary {
+        theater_idx: t_idx,
+        position: awr.war_snapshot.theaters[t_idx].position,
+        tag,
+        name: awr.war_snapshot.theaters[t_idx].name.clone(),
+        is_used: true,
+        is_resolved: true,
+        britain_tiles: br_tiles,
+        france_tiles: fr_tiles,
+        britain_board_bonus: br_board,
+        france_board_bonus: fr_board,
+        britain_tile_strength: br_tile_str,
+        france_tile_strength: fr_tile_str,
+        britain_total: br_total,
+        france_total: fr_total,
+        winner: winner_opt,
+        margin,
+        vp_awarded,
+        vp_before,
+        vp_after,
+        cp_awarded,
+        loser_trp_awarded,
+        cp_spent_log,
+        special_notes,
+    };
+
+    if enter_cp_step {
+        awr.phase_step = WarResolutionStep::SpendingConquestPoints;
+    } else {
+        awr.conquest_winner = None;
+        awr.conquest_cp_remaining = 0;
+        awr.conquest_theater_tag.clear();
+        let has_more = (t_idx + 1) < war.theater_count();
+        awr.phase_step = if has_more && !check_vp_instant_victory(state) {
+            WarResolutionStep::ShowingTheaterResult
+        } else {
+            WarResolutionStep::WarSummary
+        };
+    }
+
+    // Keep live net VP swing continuously accurate during the War
+    state.last_war_vp_swing = (state.vp as i16 - awr.war_start_vp as i16).clamp(-128, 127) as i8;
+}
+
+/// Finalizes War Steps 2-4 once all active theaters are resolved (or sudden death VP occurred).
+fn finalize_war_resolution(
+    state: &mut GameState,
+    awr: ActiveWarResolutionState,
+    data: &GameData,
+) {
+    let war = awr.war_code;
+    state.last_war_vp_swing = (state.vp as i16 - awr.war_start_vp as i16).clamp(-128, 127) as i8;
+    state.pending_war = None;
+    state.active_war_resolution = None;
 
     // War Step 2 (2nd Printing 4.2.2): Victory Check Phase immediately after War Resolution
     if check_vp_instant_victory(state) {
@@ -3739,10 +4052,10 @@ fn apply_war_resolution(state: &mut GameState, data: &GameData) {
         if let Some(next_war) = WarCode::upcoming_for_turn(state.turn) {
             state.setup_upcoming_war(next_war, data);
             if war == WarCode::Was && next_war == WarCode::SevenYears {
-                for _ in 0..was_carryover_bonus[0] {
+                for _ in 0..awr.was_carryover_bonus[0] {
                     state.assign_bonus_war_tile(Faction::Britain, None);
                 }
-                for _ in 0..was_carryover_bonus[1] {
+                for _ in 0..awr.was_carryover_bonus[1] {
                     state.assign_bonus_war_tile(Faction::France, None);
                 }
             }
@@ -3753,21 +4066,200 @@ fn apply_war_resolution(state: &mut GameState, data: &GameData) {
     }
 }
 
+/// Interactive step 1: begins War Resolution and resolves Theater 1 (index 0).
+fn start_interactive_war_resolution(state: &mut GameState, data: &GameData) {
+    let Some(mut awr) = init_active_war_resolution(state, data) else {
+        state.phase = Phase::TurnSetup;
+        return;
+    };
+    resolve_single_war_theater(state, &mut awr, 0, true, data);
+    if check_vp_instant_victory(state) {
+        finalize_war_resolution(state, awr, data);
+        return;
+    }
+    state.active_war_resolution = Some(awr);
+}
+
+/// Interactive Rule 7.2.1 CP spending step: conquers `space_idx` for 1 CP (empty) or 2 CP (enemy).
+fn apply_interactive_conquest_point(
+    state: &mut GameState,
+    space_idx: usize,
+    data: &GameData,
+) -> Result<(), String> {
+    let Some(mut awr) = state.active_war_resolution.take() else {
+        return Err("No active War Resolution in progress.".into());
+    };
+    if awr.phase_step != WarResolutionStep::SpendingConquestPoints {
+        state.active_war_resolution = Some(awr);
+        return Err("Not currently in Conquest Point spending step.".into());
+    }
+    let Some(winner) = awr.conquest_winner else {
+        state.active_war_resolution = Some(awr);
+        return Err("No conquest winner set.".into());
+    };
+    let targets = eligible_conquest_targets(
+        state,
+        winner,
+        awr.conquest_cp_remaining,
+        &awr.conquest_theater_tag,
+        data,
+    );
+    let Some(&(_, cost)) = targets.iter().find(|&&(idx, _)| idx == space_idx) else {
+        let tag_err = awr.conquest_theater_tag.clone();
+        state.active_war_resolution = Some(awr);
+        return Err(format!(
+            "Space {} is not an affordable eligible Conquest target in {}.",
+            space_idx, tag_err
+        ));
+    };
+
+    let own_align = Alignment::from_faction(winner);
+    let opp_align = Alignment::from_faction(winner.opponent());
+    let verb = if state.spaces[space_idx].alignment == opp_align {
+        "flips"
+    } else {
+        "flags"
+    };
+    state.spaces[space_idx].alignment = own_align;
+    state.spaces[space_idx].fort_damaged = false;
+    state.spaces[space_idx].conflict_markers = 0;
+    state.spaces[space_idx].conflict_source = None;
+    state.recompute_advantage_owners(data);
+
+    awr.conquest_cp_remaining = awr.conquest_cp_remaining.saturating_sub(cost);
+    let t_idx = awr.current_theater_idx;
+    if let Some(th) = awr.theaters.get_mut(t_idx) {
+        th.cp_spent_log.push(format!(
+            "{:?} {} {} ({} CP)",
+            winner, verb, data.spaces[space_idx].name, cost
+        ));
+    }
+
+    let remaining_targets = eligible_conquest_targets(
+        state,
+        winner,
+        awr.conquest_cp_remaining,
+        &awr.conquest_theater_tag,
+        data,
+    );
+    if awr.conquest_cp_remaining == 0 || remaining_targets.is_empty() {
+        awr.conquest_winner = None;
+        awr.conquest_cp_remaining = 0;
+        awr.conquest_theater_tag.clear();
+        let has_more = (t_idx + 1) < awr.war_code.theater_count();
+        awr.phase_step = if has_more {
+            WarResolutionStep::ShowingTheaterResult
+        } else {
+            WarResolutionStep::WarSummary
+        };
+    }
+
+    state.active_war_resolution = Some(awr);
+    Ok(())
+}
+
+/// Finishes spending remaining Conquest Points for the active theater.
+fn finish_interactive_conquest_step(state: &mut GameState) -> Result<(), String> {
+    let Some(awr) = state.active_war_resolution.as_mut() else {
+        return Err("No active War Resolution in progress.".into());
+    };
+    if awr.phase_step != WarResolutionStep::SpendingConquestPoints {
+        return Err("Not currently in Conquest Point spending step.".into());
+    }
+    let t_idx = awr.current_theater_idx;
+    awr.conquest_winner = None;
+    awr.conquest_cp_remaining = 0;
+    awr.conquest_theater_tag.clear();
+    let has_more = (t_idx + 1) < awr.war_code.theater_count();
+    awr.phase_step = if has_more {
+        WarResolutionStep::ShowingTheaterResult
+    } else {
+        WarResolutionStep::WarSummary
+    };
+    Ok(())
+}
+
+/// Advances to the next active theater (resolving it immediately) or finishes the War.
+fn advance_interactive_war_theater(state: &mut GameState, data: &GameData) -> Result<(), String> {
+    let Some(mut awr) = state.active_war_resolution.take() else {
+        return Err("No active War Resolution in progress.".into());
+    };
+    if awr.phase_step == WarResolutionStep::SpendingConquestPoints {
+        state.active_war_resolution = Some(awr);
+        return Err("Finish spending Conquest Points before advancing to the next theater.".into());
+    }
+    let next_idx = awr.current_theater_idx + 1;
+    if awr.phase_step == WarResolutionStep::ShowingTheaterResult
+        && next_idx < awr.war_code.theater_count()
+    {
+        resolve_single_war_theater(state, &mut awr, next_idx, true, data);
+        if check_vp_instant_victory(state) {
+            finalize_war_resolution(state, awr, data);
+            return Ok(());
+        }
+        state.active_war_resolution = Some(awr);
+    } else {
+        finalize_war_resolution(state, awr, data);
+    }
+    Ok(())
+}
+
+/// Batch/atomic War Resolution (legacy `Action::ResolveWar` used by unit tests):
+/// runs the exact same theater-by-theater engine with automatic CP spending after each theater.
+fn apply_war_resolution(state: &mut GameState, data: &GameData) {
+    let Some(mut awr) = state
+        .active_war_resolution
+        .take()
+        .or_else(|| init_active_war_resolution(state, data))
+    else {
+        state.phase = Phase::TurnSetup;
+        return;
+    };
+
+    let start_idx = if awr.theaters.get(awr.current_theater_idx).map_or(false, |t| t.is_resolved) {
+        if awr.phase_step == WarResolutionStep::SpendingConquestPoints {
+            if let Some(winner) = awr.conquest_winner {
+                let tag = awr.conquest_theater_tag.clone();
+                let log = apply_conquest_points(state, winner, awr.conquest_cp_remaining, &tag, data);
+                if let Some(th) = awr.theaters.get_mut(awr.current_theater_idx) {
+                    th.cp_spent_log.extend(log);
+                }
+            }
+            awr.conquest_winner = None;
+            awr.conquest_cp_remaining = 0;
+        }
+        awr.current_theater_idx + 1
+    } else {
+        0
+    };
+
+    for t_idx in start_idx..awr.war_code.theater_count() {
+        resolve_single_war_theater(state, &mut awr, t_idx, false, data);
+        if check_vp_instant_victory(state) {
+            finalize_war_resolution(state, awr, data);
+            return;
+        }
+    }
+
+    finalize_war_resolution(state, awr, data);
+}
+
 /// Applies a War Tile's special icon effect strictly scoped to spaces in the active
-/// regional conflict's `theater_regions`.
+/// regional conflict's `theater_regions`. Returns a human-readable summary if triggered.
 fn apply_war_tile_bonus_effect(
     state: &mut GameState,
     faction: Faction,
     effect: WarTileBonusEffect,
     theater_regions: &[Region],
     data: &GameData,
-) {
+) -> Option<String> {
     let opp = faction.opponent();
     let opp_align = Alignment::from_faction(opp);
     match effect {
-        WarTileBonusEffect::None => {}
+        WarTileBonusEffect::None => None,
         WarTileBonusEffect::OpponentDebt1 => {
             state.add_debt(opp, 1, data);
+            Some(format!("{:?} +1 Debt", opp))
         }
         WarTileBonusEffect::DamageFortOrReturnSquadron => {
             // Scoped to the active regional conflict's region(s): return a deployed Squadron or damage an undamaged Fort
@@ -3779,7 +4271,7 @@ fn apply_war_tile_bonus_effect(
                 {
                     state.spaces[idx].squadron = None;
                     state.tracks_mut(opp).navy_box_squadrons += 1;
-                    return;
+                    return Some(format!("Returned {:?} Squadron from {}", opp, sd.name));
                 }
             }
             for &idx in &data.map_space_indices {
@@ -3791,13 +4283,15 @@ fn apply_war_tile_bonus_effect(
                     && !state.spaces[idx].fort_damaged
                 {
                     state.spaces[idx].fort_damaged = true;
-                    return;
+                    return Some(format!("Damaged {:?} Fort at {}", opp, sd.name));
                 }
             }
+            None
         }
         WarTileBonusEffect::OpponentUnflagSpace => {
             // Scoped to the active regional conflict's region(s): prioritize high-value opponent Political/Market space
-            unflag_best_opponent_space(state, opp, theater_regions, None, data);
+            unflag_best_opponent_space(state, opp, theater_regions, None, data)
+                .map(|sp_name| format!("Unflagged {:?} {}", opp, sp_name))
         }
     }
 }
@@ -3817,6 +4311,45 @@ fn finalize_game_winner(state: &mut GameState) {
         } else {
             Some(Faction::Britain)
         };
+    }
+}
+
+/// Appends a clear per-Theater revealed-tile + strength + spoils breakdown to the public log.
+fn append_resolved_theater_logs(
+    entries: &mut Vec<String>,
+    war_abbr: &str,
+    th: &ResolvedTheaterSummary,
+    data: &GameData,
+) {
+    let fmt_tiles = |ids: &[usize]| -> String {
+        ids.iter()
+            .filter_map(|&idx| data.war_tiles.get(idx))
+            .map(|wt| {
+                if wt.strength > 0 {
+                    format!("{} (+{})", wt.name, wt.strength)
+                } else {
+                    format!("{} ({})", wt.name, wt.strength)
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let outcome = format_theater_outcome(th);
+    entries.push(format!(
+        "Theater {} [{}]: Britain {:+} vs France {:+} → {}",
+        th.position, th.name, th.britain_total, th.france_total, outcome
+    ));
+    entries.push(format!(
+        "{} {} Tiles — Britain [{}] (Board {:+}) vs France [{}] (Board {:+})",
+        war_abbr,
+        th.name,
+        fmt_tiles(&th.britain_tiles),
+        th.britain_board_bonus,
+        fmt_tiles(&th.france_tiles),
+        th.france_board_bonus
+    ));
+    for note in &th.special_notes {
+        entries.push(format!("  • {}", note));
     }
 }
 
@@ -4185,7 +4718,7 @@ pub fn collect_public_action_logs(
             // During War Resolution, all allocated War Tiles are now legally revealed!
             if let Some(uw) = &before.upcoming_war {
                 entries.push(format!("War Resolution: {} ({})", uw.full_name, uw.abbreviation));
-                for th in &uw.theaters {
+                for (t_idx, th) in uw.theaters.iter().enumerate() {
                     if !th.is_used {
                         continue;
                     }
@@ -4202,17 +4735,106 @@ pub fn collect_public_action_logs(
                             .collect::<Vec<_>>()
                             .join(", ")
                     };
+                    let theater_tags = uw.war_code.theater_tags();
+                    let tag = theater_tags.get(t_idx).map(String::as_str).unwrap_or("");
+                    let (br_b, fr_b) = compute_theater_bonus_strength(before, uw.war_code, t_idx, tag, data);
+                    let br_t: i16 = th.britain_tiles.iter().filter_map(|&i| data.war_tiles.get(i)).map(|w| w.strength as i16).sum();
+                    let fr_t: i16 = th.france_tiles.iter().filter_map(|&i| data.war_tiles.get(i)).map(|w| w.strength as i16).sum();
                     entries.push(format!(
-                        "{} — {}: Britain [{}] vs France [{}]",
-                        uw.abbreviation,
+                        "Theater {} [{}]: Britain {:+} [{}] vs France {:+} [{}]",
+                        th.position,
                         th.name,
+                        br_b + br_t,
                         fmt_tiles(&th.britain_tiles),
+                        fr_b + fr_t,
                         fmt_tiles(&th.france_tiles)
                     ));
                 }
+                let net_swing = after.vp as i16 - before.vp as i16;
                 entries.push(format!(
-                    "{} complete (VP swing: {:+}, VP now {})",
-                    uw.abbreviation, after.last_war_vp_swing, after.vp
+                    "{} complete — VP: {} → {} ({:+})",
+                    uw.abbreviation, before.vp, after.vp, net_swing
+                ));
+            }
+        }
+        Action::ResolveNextWarTheater => {
+            if let Some(awr) = &after.active_war_resolution {
+                entries.push(format!(
+                    "War Resolution: {} ({}) — Start VP: {}",
+                    awr.full_name, awr.abbreviation, awr.war_start_vp
+                ));
+                if let Some(th) = awr.theaters.get(awr.current_theater_idx) {
+                    append_resolved_theater_logs(&mut entries, &awr.abbreviation, th, data);
+                }
+            } else if let Some(uw) = &before.upcoming_war {
+                let net_swing = after.vp as i16 - before.vp as i16;
+                entries.push(format!(
+                    "{} complete — VP: {} → {} ({:+})",
+                    uw.abbreviation, before.vp, after.vp, net_swing
+                ));
+            }
+        }
+        Action::SpendWarConquestPoint { space_idx } => {
+            let sp_name = data
+                .spaces
+                .get(*space_idx)
+                .map_or("Territory", |s| s.name.as_str());
+            if let Some(bawr) = &before.active_war_resolution {
+                let winner = bawr.conquest_winner.unwrap_or(before.active_player);
+                let theater_name = bawr
+                    .theaters
+                    .get(bawr.current_theater_idx)
+                    .map_or("", |t| t.name.as_str());
+                let cost = bawr
+                    .conquest_cp_remaining
+                    .saturating_sub(
+                        after
+                            .active_war_resolution
+                            .as_ref()
+                            .map_or(0, |a| a.conquest_cp_remaining),
+                    )
+                    .max(1);
+                let opp_align = Alignment::from_faction(winner.opponent());
+                let verb = if before.spaces.get(*space_idx).map_or(false, |s| s.alignment == opp_align) {
+                    "flips"
+                } else {
+                    "flags"
+                };
+                entries.push(format!(
+                    "{:?} spends {} CP in {}: {} {}",
+                    winner, cost, theater_name, verb, sp_name
+                ));
+            }
+        }
+        Action::FinishWarConquest => {
+            if let Some(bawr) = &before.active_war_resolution {
+                let winner = bawr.conquest_winner.unwrap_or(before.active_player);
+                if bawr.conquest_cp_remaining > 0 {
+                    entries.push(format!(
+                        "{:?} finishes Conquest Point spending ({} CP unused)",
+                        winner, bawr.conquest_cp_remaining
+                    ));
+                }
+            }
+        }
+        Action::AdvanceWarTheater => {
+            if let Some(awr) = &after.active_war_resolution {
+                // Advanced to and resolved the next theater
+                let before_idx = before
+                    .active_war_resolution
+                    .as_ref()
+                    .map_or(usize::MAX, |b| b.current_theater_idx);
+                if awr.current_theater_idx != before_idx {
+                    if let Some(th) = awr.theaters.get(awr.current_theater_idx) {
+                        append_resolved_theater_logs(&mut entries, &awr.abbreviation, th, data);
+                    }
+                }
+            } else if let Some(bawr) = &before.active_war_resolution {
+                // Finished the final theater & closed the War!
+                let net_swing = after.vp as i16 - bawr.war_start_vp as i16;
+                entries.push(format!(
+                    "{} complete — VP: {} → {} ({:+})",
+                    bawr.abbreviation, bawr.war_start_vp, after.vp, net_swing
                 ));
             }
         }
@@ -4394,7 +5016,11 @@ pub fn record_ap_audit_action(
         | Action::ExchangeMinistry { .. }
         | Action::FinishMinistryPhase
         | Action::ResolveScoring
-        | Action::ResolveWar => return,
+        | Action::ResolveWar
+        | Action::ResolveNextWarTheater
+        | Action::SpendWarConquestPoint { .. }
+        | Action::FinishWarConquest
+        | Action::AdvanceWarTheater => return,
         _ => {}
     }
 

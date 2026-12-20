@@ -34,6 +34,9 @@ public sealed class UiStateSnapshotDto
 
     [JsonPropertyName("pending_bonus_war_tile")]
     public PendingWarTileViewDto? PendingBonusWarTile { get; set; }
+
+    [JsonPropertyName("war_resolution")]
+    public WarResolutionViewDto? WarResolution { get; set; }
 }
 
 public sealed class PendingWarTileViewDto
@@ -64,6 +67,177 @@ public sealed class PendingWarTileViewDto
 
     [JsonPropertyName("forced_theater_idx")]
     public int? ForcedTheaterIdx { get; set; }
+}
+
+public sealed class RevealedWarTileViewDto
+{
+    [JsonPropertyName("tile_idx")]
+    public int TileIdx { get; set; }
+
+    [JsonPropertyName("tile_id")]
+    public string TileId { get; set; } = string.Empty;
+
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = string.Empty;
+
+    [JsonPropertyName("strength")]
+    public int Strength { get; set; }
+
+    [JsonPropertyName("is_basic")]
+    public bool IsBasic { get; set; }
+
+    [JsonPropertyName("effect")]
+    public string Effect { get; set; } = string.Empty;
+
+    [JsonPropertyName("image_path")]
+    public string ImagePath { get; set; } = string.Empty;
+}
+
+public sealed class WarTheaterResolutionViewDto
+{
+    [JsonPropertyName("theater_idx")]
+    public int TheaterIdx { get; set; }
+
+    [JsonPropertyName("position")]
+    public int Position { get; set; }
+
+    [JsonPropertyName("tag")]
+    public string Tag { get; set; } = string.Empty;
+
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = string.Empty;
+
+    [JsonPropertyName("is_used")]
+    public bool IsUsed { get; set; }
+
+    [JsonPropertyName("is_resolved")]
+    public bool IsResolved { get; set; }
+
+    [JsonPropertyName("is_current")]
+    public bool IsCurrent { get; set; }
+
+    [JsonPropertyName("britain_tiles")]
+    public List<RevealedWarTileViewDto> BritainTiles { get; set; } = new();
+
+    [JsonPropertyName("france_tiles")]
+    public List<RevealedWarTileViewDto> FranceTiles { get; set; } = new();
+
+    [JsonPropertyName("britain_tile_count")]
+    public int BritainTileCount { get; set; }
+
+    [JsonPropertyName("france_tile_count")]
+    public int FranceTileCount { get; set; }
+
+    [JsonPropertyName("britain_board_bonus")]
+    public int BritainBoardBonus { get; set; }
+
+    [JsonPropertyName("france_board_bonus")]
+    public int FranceBoardBonus { get; set; }
+
+    [JsonPropertyName("britain_tile_strength")]
+    public int BritainTileStrength { get; set; }
+
+    [JsonPropertyName("france_tile_strength")]
+    public int FranceTileStrength { get; set; }
+
+    [JsonPropertyName("britain_total")]
+    public int BritainTotal { get; set; }
+
+    [JsonPropertyName("france_total")]
+    public int FranceTotal { get; set; }
+
+    [JsonPropertyName("winner")]
+    public string? Winner { get; set; }
+
+    [JsonPropertyName("margin")]
+    public int Margin { get; set; }
+
+    [JsonPropertyName("vp_awarded")]
+    public int VpAwarded { get; set; }
+
+    [JsonPropertyName("cp_awarded")]
+    public int CpAwarded { get; set; }
+
+    [JsonPropertyName("loser_trp_awarded")]
+    public int LoserTrpAwarded { get; set; }
+
+    [JsonPropertyName("outcome_summary")]
+    public string OutcomeSummary { get; set; } = string.Empty;
+
+    [JsonPropertyName("cp_spent_log")]
+    public List<string> CpSpentLog { get; set; } = new();
+
+    [JsonPropertyName("special_notes")]
+    public List<string> SpecialNotes { get; set; } = new();
+}
+
+public sealed class WarConquestTargetViewDto
+{
+    [JsonPropertyName("space_idx")]
+    public int SpaceIdx { get; set; }
+
+    [JsonPropertyName("space_id")]
+    public string SpaceId { get; set; } = string.Empty;
+
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = string.Empty;
+
+    [JsonPropertyName("sub_category")]
+    public string SubCategory { get; set; } = string.Empty;
+
+    [JsonPropertyName("current_alignment")]
+    public string CurrentAlignment { get; set; } = string.Empty;
+
+    [JsonPropertyName("cp_cost")]
+    public int CpCost { get; set; }
+
+    [JsonPropertyName("action_label")]
+    public string ActionLabel { get; set; } = string.Empty;
+}
+
+public sealed class WarResolutionViewDto
+{
+    [JsonPropertyName("war_code")]
+    public string WarCode { get; set; } = string.Empty;
+
+    [JsonPropertyName("abbreviation")]
+    public string Abbreviation { get; set; } = string.Empty;
+
+    [JsonPropertyName("full_name")]
+    public string FullName { get; set; } = string.Empty;
+
+    [JsonPropertyName("war_start_vp")]
+    public int WarStartVp { get; set; }
+
+    [JsonPropertyName("current_vp")]
+    public int CurrentVp { get; set; }
+
+    [JsonPropertyName("net_vp_swing")]
+    public int NetVpSwing { get; set; }
+
+    [JsonPropertyName("current_theater_idx")]
+    public int CurrentTheaterIdx { get; set; }
+
+    [JsonPropertyName("phase_step")]
+    public string PhaseStep { get; set; } = string.Empty;
+
+    [JsonPropertyName("conquest_winner")]
+    public string? ConquestWinner { get; set; }
+
+    [JsonPropertyName("conquest_cp_remaining")]
+    public int ConquestCpRemaining { get; set; }
+
+    [JsonPropertyName("conquest_theater_name")]
+    public string ConquestTheaterName { get; set; } = string.Empty;
+
+    [JsonPropertyName("is_final_theater")]
+    public bool IsFinalTheater { get; set; }
+
+    [JsonPropertyName("theaters")]
+    public List<WarTheaterResolutionViewDto> Theaters { get; set; } = new();
+
+    [JsonPropertyName("eligible_conquest_targets")]
+    public List<WarConquestTargetViewDto> EligibleConquestTargets { get; set; } = new();
 }
 
 /// <summary>

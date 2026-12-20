@@ -11,8 +11,9 @@ use ai::{choose_action_with_difficulty, choose_best_action, Difficulty};
 use data::{ApType, GameData};
 use effects::get_event_card_valid_targets;
 use rules::{
-    apply_action, collect_public_action_logs, eligible_debt_ap_types, eligible_tp_ap_types,
-    get_legal_actions, record_ap_audit_action, Action, ApAuditRound,
+    apply_action, collect_public_action_logs, eligible_conquest_targets, eligible_debt_ap_types,
+    eligible_tp_ap_types, format_theater_outcome, get_legal_actions, record_ap_audit_action,
+    Action, ApAuditRound,
 };
 use serde::{Deserialize, Serialize};
 use state::GameState;
@@ -137,6 +138,75 @@ struct PendingWarTileView {
 }
 
 #[derive(Serialize)]
+struct RevealedWarTileView {
+    tile_idx: usize,
+    tile_id: String,
+    name: String,
+    strength: i8,
+    is_basic: bool,
+    effect: String,
+    image_path: String,
+}
+
+#[derive(Serialize)]
+struct WarTheaterResolutionView {
+    theater_idx: usize,
+    position: u8,
+    tag: String,
+    name: String,
+    is_used: bool,
+    is_resolved: bool,
+    is_current: bool,
+    britain_tiles: Vec<RevealedWarTileView>,
+    france_tiles: Vec<RevealedWarTileView>,
+    britain_tile_count: u8,
+    france_tile_count: u8,
+    britain_board_bonus: i16,
+    france_board_bonus: i16,
+    britain_tile_strength: i16,
+    france_tile_strength: i16,
+    britain_total: i16,
+    france_total: i16,
+    winner: Option<data::Faction>,
+    margin: u8,
+    vp_awarded: i8,
+    cp_awarded: u8,
+    loser_trp_awarded: u8,
+    outcome_summary: String,
+    cp_spent_log: Vec<String>,
+    special_notes: Vec<String>,
+}
+
+#[derive(Serialize)]
+struct WarConquestTargetView {
+    space_idx: usize,
+    space_id: String,
+    name: String,
+    sub_category: String,
+    current_alignment: String,
+    cp_cost: u8,
+    action_label: String,
+}
+
+#[derive(Serialize)]
+struct WarResolutionView {
+    war_code: data::WarCode,
+    abbreviation: String,
+    full_name: String,
+    war_start_vp: u8,
+    current_vp: u8,
+    net_vp_swing: i16,
+    current_theater_idx: usize,
+    phase_step: state::WarResolutionStep,
+    conquest_winner: Option<data::Faction>,
+    conquest_cp_remaining: u8,
+    conquest_theater_name: String,
+    is_final_theater: bool,
+    theaters: Vec<WarTheaterResolutionView>,
+    eligible_conquest_targets: Vec<WarConquestTargetView>,
+}
+
+#[derive(Serialize)]
 struct UiStateSnapshot<'a> {
     state: &'a GameState,
     legal_actions: Vec<Action>,
@@ -150,6 +220,8 @@ struct UiStateSnapshot<'a> {
     eligible_tp_ap_types: Vec<ApType>,
     /// Rule 5.6.1: Drawn Bonus War Tile details exposed to the drawing player for theater placement.
     pending_bonus_war_tile: Option<PendingWarTileView>,
+    /// Interactive theater-by-theater War Resolution view (populated during `Phase::WarResolution`).
+    war_resolution: Option<WarResolutionView>,
 }
 
 /// Initializes a new Imperial Struggle game engine from the JSON `data/` directory.
@@ -217,6 +289,127 @@ fn build_ui_state_json_inner(engine: &EngineHandle) -> *mut c_char {
             forced_theater_idx: p.forced_theater_idx,
         })
     });
+    let war_resolution = engine.state.active_war_resolution.as_ref().map(|awr| {
+        let map_tile = |tid: usize| -> Option<RevealedWarTileView> {
+            let wt = engine.data.war_tiles.get(tid)?;
+            Some(RevealedWarTileView {
+                tile_idx: tid,
+                tile_id: wt.id.clone(),
+                name: wt.name.clone(),
+                strength: wt.strength,
+                is_basic: wt.is_basic,
+                effect: if wt.bonus_effects_text.is_empty() {
+                    String::new()
+                } else {
+                    wt.bonus_effects_text.join(" • ")
+                },
+                image_path: wt.image_file.clone(),
+            })
+        };
+
+        let theaters: Vec<WarTheaterResolutionView> = awr
+            .theaters
+            .iter()
+            .enumerate()
+            .map(|(i, th)| {
+                let snap_slot = &awr.war_snapshot.theaters[i];
+                let br_tiles = if th.is_resolved {
+                    th.britain_tiles.iter().filter_map(|&tid| map_tile(tid)).collect()
+                } else {
+                    Vec::new()
+                };
+                let fr_tiles = if th.is_resolved {
+                    th.france_tiles.iter().filter_map(|&tid| map_tile(tid)).collect()
+                } else {
+                    Vec::new()
+                };
+                WarTheaterResolutionView {
+                    theater_idx: th.theater_idx,
+                    position: th.position,
+                    tag: th.tag.clone(),
+                    name: th.name.clone(),
+                    is_used: th.is_used,
+                    is_resolved: th.is_resolved,
+                    is_current: i == awr.current_theater_idx,
+                    britain_tiles: br_tiles,
+                    france_tiles: fr_tiles,
+                    britain_tile_count: snap_slot.britain_tile_count,
+                    france_tile_count: snap_slot.france_tile_count,
+                    britain_board_bonus: th.britain_board_bonus,
+                    france_board_bonus: th.france_board_bonus,
+                    britain_tile_strength: th.britain_tile_strength,
+                    france_tile_strength: th.france_tile_strength,
+                    britain_total: th.britain_total,
+                    france_total: th.france_total,
+                    winner: th.winner,
+                    margin: th.margin,
+                    vp_awarded: th.vp_awarded,
+                    cp_awarded: th.cp_awarded,
+                    loser_trp_awarded: th.loser_trp_awarded,
+                    outcome_summary: format_theater_outcome(th),
+                    cp_spent_log: th.cp_spent_log.clone(),
+                    special_notes: th.special_notes.clone(),
+                }
+            })
+            .collect();
+
+        let eligible_targets: Vec<WarConquestTargetView> =
+            if awr.phase_step == state::WarResolutionStep::SpendingConquestPoints {
+                if let Some(winner) = awr.conquest_winner {
+                    eligible_conquest_targets(
+                        &engine.state,
+                        winner,
+                        awr.conquest_cp_remaining,
+                        &awr.conquest_theater_tag,
+                        &engine.data,
+                    )
+                    .into_iter()
+                    .filter_map(|(s_idx, cost)| {
+                        let sd = engine.data.spaces.get(s_idx)?;
+                        let st = engine.state.spaces.get(s_idx)?;
+                        let verb = if cost >= 2 { "Flip" } else { "Flag" };
+                        Some(WarConquestTargetView {
+                            space_idx: s_idx,
+                            space_id: sd.id.clone(),
+                            name: sd.name.clone(),
+                            sub_category: format!("{:?}", sd.sub_category),
+                            current_alignment: format!("{:?}", st.alignment),
+                            cp_cost: cost,
+                            action_label: format!("{} {} ({} CP)", verb, sd.name, cost),
+                        })
+                    })
+                    .collect()
+                } else {
+                    Vec::new()
+                }
+            } else {
+                Vec::new()
+            };
+
+        let conquest_theater_name = awr
+            .theaters
+            .get(awr.current_theater_idx)
+            .map(|t| t.name.clone())
+            .unwrap_or_default();
+
+        WarResolutionView {
+            war_code: awr.war_code,
+            abbreviation: awr.abbreviation.clone(),
+            full_name: awr.full_name.clone(),
+            war_start_vp: awr.war_start_vp,
+            current_vp: engine.state.vp,
+            net_vp_swing: engine.state.vp as i16 - awr.war_start_vp as i16,
+            current_theater_idx: awr.current_theater_idx,
+            phase_step: awr.phase_step,
+            conquest_winner: awr.conquest_winner,
+            conquest_cp_remaining: awr.conquest_cp_remaining,
+            conquest_theater_name,
+            is_final_theater: (awr.current_theater_idx + 1) >= awr.war_code.theater_count(),
+            theaters,
+            eligible_conquest_targets: eligible_targets,
+        }
+    });
+
     let snapshot = UiStateSnapshot {
         state: &engine.state,
         legal_actions,
@@ -226,6 +419,7 @@ fn build_ui_state_json_inner(engine: &EngineHandle) -> *mut c_char {
         eligible_debt_ap_types,
         eligible_tp_ap_types,
         pending_bonus_war_tile,
+        war_resolution,
     };
     match serde_json::to_string(&snapshot) {
         Ok(json) => CString::new(json).map_or_else(
@@ -334,7 +528,15 @@ pub unsafe extern "C" fn compute_ai_move_json(
             .state
             .pending_bonus_war_tile
             .as_ref()
-            .map_or(engine.state.active_player, |p| p.faction);
+            .map(|p| p.faction)
+            .or_else(|| {
+                engine
+                    .state
+                    .active_war_resolution
+                    .as_ref()
+                    .and_then(|a| a.conquest_winner)
+            })
+            .unwrap_or(engine.state.active_player);
         let action = choose_action_with_difficulty(&engine.state, faction, difficulty, &engine.data)
             .or_else(|| get_legal_actions(&engine.state, &engine.data).into_iter().next());
         let Some(action) = action else {
@@ -394,7 +596,15 @@ pub unsafe extern "C" fn compute_ai_move_ms_json(
             .state
             .pending_bonus_war_tile
             .as_ref()
-            .map_or(engine.state.active_player, |p| p.faction);
+            .map(|p| p.faction)
+            .or_else(|| {
+                engine
+                    .state
+                    .active_war_resolution
+                    .as_ref()
+                    .and_then(|a| a.conquest_winner)
+            })
+            .unwrap_or(engine.state.active_player);
         let action = choose_best_action(&engine.state, faction, time_budget_ms, &engine.data)
             .or_else(|| get_legal_actions(&engine.state, &engine.data).into_iter().next());
         let Some(action) = action else {

@@ -927,5 +927,435 @@
             </Border>
         </Border>
 
+        <!-- Interactive War Sheet & Theater-by-Theater War Resolution Modal -->
+        <Border Grid.Row="0"
+                Grid.RowSpan="2"
+                Panel.ZIndex="108"
+                Background="#C8120516"
+                Visibility="{Binding IsWarResolutionModalOpen, Converter={StaticResource BoolToVis}}">
+            <Border Background="#2E0D36"
+                    BorderBrush="#FFD700"
+                    BorderThickness="2"
+                    CornerRadius="10"
+                    MaxWidth="1120"
+                    MaxHeight="820"
+                    Margin="28"
+                    Padding="18"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center">
+                <Border.Effect>
+                    <DropShadowEffect Color="#000000" BlurRadius="28" ShadowDepth="6" Opacity="0.82" />
+                </Border.Effect>
+                <DockPanel LastChildFill="True">
+                    <!-- War Sheet Header -->
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border Background="#401449"
+                                    BorderBrush="#FFD700"
+                                    BorderThickness="1.2"
+                                    CornerRadius="6"
+                                    Padding="10,5"
+                                    Margin="0,0,10,0"
+                                    VerticalAlignment="Center">
+                                <TextBlock Text="{Binding WarResVpSummary}"
+                                           FontSize="13"
+                                           FontWeight="Bold"
+                                           Foreground="#FFD700" />
+                            </Border>
+                            <Button Content="{Binding WarModalPeekButtonText}"
+                                    Command="{Binding ToggleWarModalMinimizedCommand}"
+                                    ToolTip="Temporarily hide the War Sheet to inspect or click highlighted Territories on the map"
+                                    Style="{StaticResource RoyalButtonStyle}"
+                                    Background="#4E1C5A"
+                                    BorderBrush="#C8A96B"
+                                    Foreground="#FFF5D6"
+                                    FontSize="11.5"
+                                    FontWeight="SemiBold"
+                                    Padding="12,6" />
+                        </StackPanel>
+
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="{Binding WarResTitle}"
+                                       FontSize="20"
+                                       FontWeight="Bold"
+                                       Foreground="#FFD700" />
+                            <TextBlock Text="{Binding WarResPhaseStatus}"
+                                       FontSize="12"
+                                       Foreground="#E9D8F2"
+                                       TextWrapping="Wrap"
+                                       Margin="0,3,0,0" />
+                        </StackPanel>
+                    </DockPanel>
+
+                    <!-- Rule 7.2.1 Interactive Conquest Point Spending Bar -->
+                    <Border DockPanel.Dock="Top"
+                            Visibility="{Binding IsWarConquestActive, Converter={StaticResource BoolToVis}}"
+                            Background="#214E3A"
+                            BorderBrush="#5EE08D"
+                            BorderThickness="1.5"
+                            CornerRadius="7"
+                            Padding="12,10"
+                            Margin="0,0,0,10">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,8">
+                                <Button DockPanel.Dock="Right"
+                                        Content="Done Spending CP"
+                                        Command="{Binding FinishWarConquestCommand}"
+                                        Style="{StaticResource RoyalButtonStyle}"
+                                        Background="#5E1B24"
+                                        BorderBrush="#FF8A96"
+                                        Foreground="#FFFFFF"
+                                        FontSize="11.5"
+                                        FontWeight="SemiBold"
+                                        Padding="12,5" />
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding WarConquestHeader}"
+                                               FontSize="12.5"
+                                               FontWeight="Bold"
+                                               Foreground="#FFF5D6" />
+                                    <TextBlock Text="Rule 7.2.1: Spend 1 CP to flag an unflagged Territory or 2 CP to flip an enemy Territory (or click Peek Map to click pulsing gold Territories directly on the board)."
+                                               FontSize="10.5"
+                                               Foreground="#C8F7DC"
+                                               TextWrapping="Wrap"
+                                               Margin="0,2,0,0" />
+                                </StackPanel>
+                            </DockPanel>
+
+                            <ItemsControl ItemsSource="{Binding WarConquestTargets}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel Orientation="Horizontal" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:WarConquestTargetItemViewModel}">
+                                        <Button Content="{Binding ActionLabel}"
+                                                Command="{Binding ConquerCommand}"
+                                                ToolTip="{Binding ToolTipText}"
+                                                Style="{StaticResource RoyalButtonStyle}"
+                                                FontSize="12"
+                                                FontWeight="Bold"
+                                                Padding="12,6"
+                                                Margin="0,0,8,6">
+                                            <Button.Background>
+                                                <SolidColorBrush Color="#173B2B" />
+                                            </Button.Background>
+                                            <Button.BorderBrush>
+                                                <SolidColorBrush Color="#FFD700" />
+                                            </Button.BorderBrush>
+                                            <Button.Foreground>
+                                                <SolidColorBrush Color="#FFFFFF" />
+                                            </Button.Foreground>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Footer Bar: Continue to Next Theater / Finish War -->
+                    <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+                        <Button DockPanel.Dock="Right"
+                                Content="{Binding AdvanceWarTheaterButtonText}"
+                                Command="{Binding AdvanceWarTheaterCommand}"
+                                IsEnabled="{Binding CanAdvanceWarTheater}"
+                                Style="{StaticResource RoyalButtonStyle}"
+                                Background="#6B2778"
+                                BorderBrush="#FFD700"
+                                Foreground="#FFFFFF"
+                                FontSize="13.5"
+                                FontWeight="Bold"
+                                Padding="18,8" />
+                        <TextBlock VerticalAlignment="Center"
+                                   FontSize="11"
+                                   Foreground="#C9B0D8"
+                                   Text="Theaters resolve in order (1 → 4). Conquest Points are spent immediately after each Theater resolves." />
+                    </DockPanel>
+
+                    <!-- 4-Theater War Sheet Breakdown -->
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <ItemsControl ItemsSource="{Binding WarResolutionTheaters}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:WarTheaterResolutionItemViewModel}">
+                                    <Border CornerRadius="7" Padding="12,10" Margin="0,0,0,8" BorderThickness="1.5">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Background" Value="#3A1243" />
+                                                <Setter Property="BorderBrush" Value="#6B3178" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsCurrent}" Value="True">
+                                                        <Setter Property="Background" Value="#4B1957" />
+                                                        <Setter Property="BorderBrush" Value="#FFD700" />
+                                                        <Setter Property="BorderThickness" Value="2" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding IsNotUsed}" Value="True">
+                                                        <Setter Property="Background" Value="#250A2B" />
+                                                        <Setter Property="BorderBrush" Value="#4A2152" />
+                                                        <Setter Property="Opacity" Value="0.6" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="290" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="290" />
+                                            </Grid.ColumnDefinitions>
+
+                                            <!-- Left: Britain Revealed War Tiles & Strength -->
+                                            <Border Grid.Column="0"
+                                                    Background="#331018"
+                                                    BorderBrush="#D9383A"
+                                                    BorderThickness="1.2"
+                                                    CornerRadius="6"
+                                                    Padding="8,6"
+                                                    Visibility="{Binding IsUsed, Converter={StaticResource BoolToVis}}">
+                                                <StackPanel>
+                                                    <DockPanel Margin="0,0,0,4">
+                                                        <TextBlock Text="BRITAIN"
+                                                                   FontSize="10.5"
+                                                                   FontWeight="Bold"
+                                                                   Foreground="#FF8C90" />
+                                                        <TextBlock DockPanel.Dock="Right"
+                                                                   Text="{Binding BritainStrengthBreakdown}"
+                                                                   Visibility="{Binding IsResolved, Converter={StaticResource BoolToVis}}"
+                                                                   FontSize="10.5"
+                                                                   FontWeight="SemiBold"
+                                                                   Foreground="#FFE2E2"
+                                                                   HorizontalAlignment="Right" />
+                                                    </DockPanel>
+
+                                                    <TextBlock Text="{Binding PendingBritainText}"
+                                                               Visibility="{Binding IsPending, Converter={StaticResource BoolToVis}}"
+                                                               FontSize="11"
+                                                               FontStyle="Italic"
+                                                               Foreground="#D4A6AD"
+                                                               Margin="0,6,0,4" />
+
+                                                    <ItemsControl ItemsSource="{Binding BritainTiles}"
+                                                                  Visibility="{Binding IsResolved, Converter={StaticResource BoolToVis}}">
+                                                        <ItemsControl.ItemsPanel>
+                                                            <ItemsPanelTemplate>
+                                                                <WrapPanel Orientation="Horizontal" />
+                                                            </ItemsPanelTemplate>
+                                                        </ItemsControl.ItemsPanel>
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate DataType="{x:Type vm:WarTileVisualViewModel}">
+                                                                <Border Background="#240A10"
+                                                                        BorderBrush="#C44D52"
+                                                                        BorderThickness="1"
+                                                                        CornerRadius="4"
+                                                                        Padding="3"
+                                                                        Margin="0,0,6,4"
+                                                                        ToolTip="{Binding ToolTipText}">
+                                                                    <StackPanel Width="74">
+                                                                        <Image Source="{Binding TileImage}"
+                                                                               Visibility="{Binding HasTileImage, Converter={StaticResource BoolToVis}}"
+                                                                               Width="68"
+                                                                               Height="68"
+                                                                               Stretch="Uniform"
+                                                                               RenderOptions.BitmapScalingMode="HighQuality" />
+                                                                        <TextBlock Text="{Binding Name}"
+                                                                                   FontSize="9"
+                                                                                   Foreground="#FFD8DA"
+                                                                                   TextTrimming="CharacterEllipsis"
+                                                                                   HorizontalAlignment="Center"
+                                                                                   Margin="0,2,0,0" />
+                                                                        <TextBlock Text="{Binding StrengthText}"
+                                                                                   FontSize="10"
+                                                                                   FontWeight="Bold"
+                                                                                   Foreground="#FFD700"
+                                                                                   HorizontalAlignment="Center" />
+                                                                    </StackPanel>
+                                                                </Border>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </StackPanel>
+                                            </Border>
+
+                                            <!-- Center: Regional Conflict Title, Outcome & Special Notes -->
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="14,0">
+                                                <TextBlock HorizontalAlignment="Center"
+                                                           FontSize="15"
+                                                           FontWeight="Bold"
+                                                           Foreground="#FFF3D2">
+                                                    <Run Text="{Binding Position, Mode=OneWay}" />
+                                                    <Run Text=". " />
+                                                    <Run Text="{Binding Name, Mode=OneWay}" />
+                                                </TextBlock>
+
+                                                <Border CornerRadius="12"
+                                                        Padding="12,4"
+                                                        Margin="0,6,0,0"
+                                                        HorizontalAlignment="Center"
+                                                        BorderThickness="1">
+                                                    <Border.Style>
+                                                        <Style TargetType="Border">
+                                                            <Setter Property="Background" Value="#2B0D33" />
+                                                            <Setter Property="BorderBrush" Value="#7A3C88" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsBritainWinner}" Value="True">
+                                                                    <Setter Property="Background" Value="#6B1B20" />
+                                                                    <Setter Property="BorderBrush" Value="#FF6B73" />
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding IsFranceWinner}" Value="True">
+                                                                    <Setter Property="Background" Value="#163A66" />
+                                                                    <Setter Property="BorderBrush" Value="#6DB3FF" />
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding IsTie}" Value="True">
+                                                                    <Setter Property="Background" Value="#4A3A18" />
+                                                                    <Setter Property="BorderBrush" Value="#FFD700" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Border.Style>
+                                                    <TextBlock Text="{Binding OutcomeSummary}"
+                                                               FontSize="12"
+                                                               FontWeight="Bold"
+                                                               Foreground="#FFFFFF"
+                                                               TextWrapping="Wrap"
+                                                               TextAlignment="Center" />
+                                                </Border>
+
+                                                <TextBlock Text="{Binding DetailsSummary}"
+                                                           Visibility="{Binding HasDetailsSummary, Converter={StaticResource BoolToVis}}"
+                                                           FontSize="10.5"
+                                                           Foreground="#DFC9EC"
+                                                           TextWrapping="Wrap"
+                                                           TextAlignment="Center"
+                                                           Margin="0,6,0,0" />
+                                            </StackPanel>
+
+                                            <!-- Right: France Revealed War Tiles & Strength -->
+                                            <Border Grid.Column="2"
+                                                    Background="#12213B"
+                                                    BorderBrush="#2B6CB0"
+                                                    BorderThickness="1.2"
+                                                    CornerRadius="6"
+                                                    Padding="8,6"
+                                                    Visibility="{Binding IsUsed, Converter={StaticResource BoolToVis}}">
+                                                <StackPanel>
+                                                    <DockPanel Margin="0,0,0,4">
+                                                        <TextBlock Text="FRANCE"
+                                                                   FontSize="10.5"
+                                                                   FontWeight="Bold"
+                                                                   Foreground="#8BC4FF" />
+                                                        <TextBlock DockPanel.Dock="Right"
+                                                                   Text="{Binding FranceStrengthBreakdown}"
+                                                                   Visibility="{Binding IsResolved, Converter={StaticResource BoolToVis}}"
+                                                                   FontSize="10.5"
+                                                                   FontWeight="SemiBold"
+                                                                   Foreground="#DDEEFF"
+                                                                   HorizontalAlignment="Right" />
+                                                    </DockPanel>
+
+                                                    <TextBlock Text="{Binding PendingFranceText}"
+                                                               Visibility="{Binding IsPending, Converter={StaticResource BoolToVis}}"
+                                                               FontSize="11"
+                                                               FontStyle="Italic"
+                                                               Foreground="#9BB8D8"
+                                                               Margin="0,6,0,4" />
+
+                                                    <ItemsControl ItemsSource="{Binding FranceTiles}"
+                                                                  Visibility="{Binding IsResolved, Converter={StaticResource BoolToVis}}">
+                                                        <ItemsControl.ItemsPanel>
+                                                            <ItemsPanelTemplate>
+                                                                <WrapPanel Orientation="Horizontal" />
+                                                            </ItemsPanelTemplate>
+                                                        </ItemsControl.ItemsPanel>
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate DataType="{x:Type vm:WarTileVisualViewModel}">
+                                                                <Border Background="#0B1629"
+                                                                        BorderBrush="#4287CC"
+                                                                        BorderThickness="1"
+                                                                        CornerRadius="4"
+                                                                        Padding="3"
+                                                                        Margin="0,0,6,4"
+                                                                        ToolTip="{Binding ToolTipText}">
+                                                                    <StackPanel Width="74">
+                                                                        <Image Source="{Binding TileImage}"
+                                                                               Visibility="{Binding HasTileImage, Converter={StaticResource BoolToVis}}"
+                                                                               Width="68"
+                                                                               Height="68"
+                                                                               Stretch="Uniform"
+                                                                               RenderOptions.BitmapScalingMode="HighQuality" />
+                                                                        <TextBlock Text="{Binding Name}"
+                                                                                   FontSize="9"
+                                                                                   Foreground="#D2E8FF"
+                                                                                   TextTrimming="CharacterEllipsis"
+                                                                                   HorizontalAlignment="Center"
+                                                                                   Margin="0,2,0,0" />
+                                                                        <TextBlock Text="{Binding StrengthText}"
+                                                                                   FontSize="10"
+                                                                                   FontWeight="Bold"
+                                                                                   Foreground="#FFD700"
+                                                                                   HorizontalAlignment="Center" />
+                                                                    </StackPanel>
+                                                                </Border>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </StackPanel>
+                                            </Border>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+        </Border>
+
+        <!-- Minimized Floating Banner when peeking at the Board Map during War Resolution -->
+        <Border Grid.Row="1"
+                Panel.ZIndex="108"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Top"
+                Margin="0,12,0,0"
+                Background="#E82E0D36"
+                BorderBrush="#FFD700"
+                BorderThickness="1.8"
+                CornerRadius="8"
+                Padding="14,8"
+                Visibility="{Binding IsWarModalMinimizedBannerVisible, Converter={StaticResource BoolToVis}}">
+            <Border.Effect>
+                <DropShadowEffect Color="#000000" BlurRadius="16" ShadowDepth="4" Opacity="0.75" />
+            </Border.Effect>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="{Binding WarResPhaseStatus}"
+                           FontSize="12"
+                           FontWeight="SemiBold"
+                           Foreground="#FFF5D6"
+                           VerticalAlignment="Center"
+                           MaxWidth="640"
+                           TextTrimming="CharacterEllipsis"
+                           Margin="0,0,12,0" />
+                <Button Content="Done Spending CP"
+                        Command="{Binding FinishWarConquestCommand}"
+                        Visibility="{Binding IsWarConquestActive, Converter={StaticResource BoolToVis}}"
+                        Style="{StaticResource RoyalButtonStyle}"
+                        Background="#5E1B24"
+                        BorderBrush="#FF8A96"
+                        Foreground="#FFFFFF"
+                        FontSize="11"
+                        FontWeight="SemiBold"
+                        Padding="10,5"
+                        Margin="0,0,8,0" />
+                <Button Content="Return to War Sheet"
+                        Command="{Binding ToggleWarModalMinimizedCommand}"
+                        Style="{StaticResource RoyalButtonStyle}"
+                        Background="#6B2778"
+                        BorderBrush="#FFD700"
+                        Foreground="#FFFFFF"
+                        FontSize="11.5"
+                        FontWeight="Bold"
+                        Padding="12,5" />
+            </StackPanel>
+        </Border>
+
     </Grid>
 </Window>

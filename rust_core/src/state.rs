@@ -185,6 +185,66 @@ pub struct PendingWarTileDraw {
     pub return_phase: Phase,
 }
 
+/// Sub-step within an interactive theater-by-theater War Resolution (`Phase::WarResolution`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum WarResolutionStep {
+    /// Current theater's winner has Conquest Points (`conquest_cp_remaining > 0`) to spend immediately
+    /// on eligible Territories in this theater before the next theater resolves (Rule 7.2.1).
+    SpendingConquestPoints,
+    /// Current theater is resolved and CP spending is complete; waiting to advance to the next theater.
+    ShowingTheaterResult,
+    /// All active theaters in this War are resolved; waiting to finish the War and advance to next Turn.
+    WarSummary,
+}
+
+/// Complete revealed outcome of one regional conflict slot (Positions 1..=4) during War Resolution.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ResolvedTheaterSummary {
+    pub theater_idx: usize,
+    pub position: u8,
+    pub tag: String,
+    pub name: String,
+    pub is_used: bool,
+    pub is_resolved: bool,
+    pub britain_tiles: Vec<usize>,
+    pub france_tiles: Vec<usize>,
+    pub britain_board_bonus: i16,
+    pub france_board_bonus: i16,
+    pub britain_tile_strength: i16,
+    pub france_tile_strength: i16,
+    pub britain_total: i16,
+    pub france_total: i16,
+    pub winner: Option<Faction>,
+    pub margin: u8,
+    pub vp_awarded: i8,
+    pub vp_before: u8,
+    pub vp_after: u8,
+    pub cp_awarded: u8,
+    pub loser_trp_awarded: u8,
+    pub cp_spent_log: Vec<String>,
+    pub special_notes: Vec<String>,
+}
+
+/// Live interactive theater-by-theater War Resolution state tracked while `phase == Phase::WarResolution`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ActiveWarResolutionState {
+    pub war_code: WarCode,
+    pub abbreviation: String,
+    pub full_name: String,
+    /// Exact VP track reading at the moment this War began (for accurate signed net VP swing).
+    pub war_start_vp: u8,
+    pub current_theater_idx: usize,
+    pub phase_step: WarResolutionStep,
+    pub theaters: Vec<ResolvedTheaterSummary>,
+    pub conquest_winner: Option<Faction>,
+    pub conquest_cp_remaining: u8,
+    pub conquest_theater_tag: String,
+    pub atlantic_dominance_winner: Option<Faction>,
+    pub was_carryover_bonus: [u8; 2],
+    /// Snapshot of the `UpcomingWarState` being resolved across theaters 0..theater_count.
+    pub war_snapshot: UpcomingWarState,
+}
+
 /// One of a faction's two active Ministry Card slots for the current Peace Turn.
 /// Starts face-down (`is_revealed: false`) upon selection and flips face-up
 /// (`is_revealed: true`) automatically once triggered or used during play.
@@ -411,7 +471,10 @@ pub struct GameState {
     /// Rule 5.6.1: Drawn Bonus War Tile awaiting theater placement by the drawing faction.
     #[serde(default)]
     pub pending_bonus_war_tile: Option<PendingWarTileDraw>,
-    /// Last War summary log (for UI display / tests).
+    /// Interactive theater-by-theater War Resolution state (populated while resolving a War).
+    #[serde(default)]
+    pub active_war_resolution: Option<ActiveWarResolutionState>,
+    /// Last War net signed VP swing (`after_vp - war_start_vp`, positive = Britain, negative = France).
     pub last_war_vp_swing: i8,
 
     /// Deterministic PRNG for shuffles, Global Demand draws, and War tile draws.
@@ -537,6 +600,7 @@ impl GameState {
             pending_war: None,
             upcoming_war: None,
             pending_bonus_war_tile: None,
+            active_war_resolution: None,
             last_war_vp_swing: 0,
             rng,
         };

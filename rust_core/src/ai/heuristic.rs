@@ -213,7 +213,31 @@ pub fn score_action_prior(
 ) -> f64 {
     let opp_align = Alignment::from_faction(faction.opponent());
     match action {
-        Action::SetupTurn | Action::ResolveScoring | Action::ResolveWar => 10.0,
+        Action::SetupTurn
+        | Action::ResolveScoring
+        | Action::ResolveWar
+        | Action::ResolveNextWarTheater
+        | Action::AdvanceWarTheater => 10.0,
+        Action::SpendWarConquestPoint { space_idx } => {
+            let (Some(sd), Some(st)) = (data.spaces.get(*space_idx), state.spaces.get(*space_idx)) else {
+                return 2.0;
+            };
+            let mut s = if sd.sub_category == SpaceSubCategory::Territory {
+                8.5
+            } else {
+                5.5
+            };
+            if st.alignment == opp_align {
+                s += 3.5; // Flipping an enemy Territory is a huge swing
+            } else if st.alignment == Alignment::Spain {
+                s += 1.0;
+            }
+            if sd.connected_advantage.is_some() {
+                s += 1.2;
+            }
+            s
+        }
+        Action::FinishWarConquest => 0.1,
         Action::SelectMinistry { ministry_idx }
         | Action::ExchangeMinistry { ministry_idx, .. } => {
             let Some(m) = data.ministry_cards.get(*ministry_idx) else {

@@ -171,7 +171,11 @@ impl CardTracker {
         let mut opponent_basic_war_pool = Vec::new();
         let mut opponent_bonus_war_pool = Vec::new();
 
-        if let Some(uw) = &state.upcoming_war {
+        if let Some(uw) = state
+            .upcoming_war
+            .as_ref()
+            .or_else(|| state.active_war_resolution.as_ref().map(|a| &a.war_snapshot))
+        {
             for i in 0..4 {
                 let th = &uw.theaters[i];
                 if th.is_used {
@@ -377,6 +381,60 @@ impl CardTracker {
                 if pending.faction == opp {
                     if let Some(sampled_tid) = uw.remaining_bonus_pool[opp.idx()].pop() {
                         pending.tile_idx = sampled_tid;
+                    }
+                }
+            }
+        } else if let Some(awr) = &mut det.active_war_resolution {
+            // Mid-War zero-leakage: keep already-resolved theaters intact, sample unresolved theaters
+            let mut opp_basic = self.opponent_basic_war_pool.clone();
+            let mut opp_bonus = self.opponent_bonus_war_pool.clone();
+            // Remove opponent tiles already publicly revealed in resolved theaters
+            for th in &awr.theaters {
+                if th.is_resolved {
+                    let revealed = match opp {
+                        Faction::Britain => &th.britain_tiles,
+                        Faction::France => &th.france_tiles,
+                    };
+                    for &tid in revealed {
+                        if let Some(pos) = opp_basic.iter().position(|&x| x == tid) {
+                            opp_basic.swap_remove(pos);
+                        }
+                        if let Some(pos) = opp_bonus.iter().position(|&x| x == tid) {
+                            opp_bonus.swap_remove(pos);
+                        }
+                    }
+                }
+            }
+            rng.shuffle(&mut opp_basic);
+            rng.shuffle(&mut opp_bonus);
+            for i in 0..4 {
+                if !awr.war_snapshot.theaters[i].is_used
+                    || awr.theaters.get(i).map_or(false, |t| t.is_resolved)
+                {
+                    continue;
+                }
+                let cnt = self.opponent_war_tile_counts[i];
+                let mut sampled = Vec::with_capacity(cnt);
+                if cnt >= 1 {
+                    if let Some(b_tid) = opp_basic.pop() {
+                        sampled.push(b_tid);
+                    }
+                }
+                for _ in 1..cnt {
+                    if let Some(bn_tid) = opp_bonus.pop() {
+                        sampled.push(bn_tid);
+                    }
+                }
+                match opp {
+                    Faction::Britain => {
+                        awr.war_snapshot.theaters[i].britain_tiles = sampled;
+                        awr.war_snapshot.theaters[i].britain_tile_count =
+                            awr.war_snapshot.theaters[i].britain_tiles.len() as u8;
+                    }
+                    Faction::France => {
+                        awr.war_snapshot.theaters[i].france_tiles = sampled;
+                        awr.war_snapshot.theaters[i].france_tile_count =
+                            awr.war_snapshot.theaters[i].france_tiles.len() as u8;
                     }
                 }
             }
