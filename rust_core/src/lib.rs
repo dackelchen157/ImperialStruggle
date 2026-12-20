@@ -177,6 +177,71 @@ pub unsafe extern "C" fn init_game(data_dir_path: *const c_char, seed: u64) -> *
     .unwrap_or(std::ptr::null_mut())
 }
 
+/// Internal safe helper that serializes `EngineHandle` to a heap-allocated UTF-8 CString.
+fn build_ui_state_json_inner(engine: &EngineHandle) -> *mut c_char {
+    let legal_actions = get_legal_actions(&engine.state, &engine.data);
+    let mut event_card_targets: HashMap<usize, Vec<usize>> = HashMap::new();
+    for act in &legal_actions {
+        if let Action::PlayEventCard { card_idx, .. } = act {
+            if let Some(cdef) = engine.data.event_cards.get(*card_idx) {
+                let targets = get_event_card_valid_targets(
+                    &engine.state,
+                    engine.state.active_player,
+                    cdef.number,
+                    &engine.data,
+                );
+                if !targets.is_empty() {
+                    event_card_targets.insert(*card_idx, targets);
+                }
+            }
+        }
+    }
+    let eligible_debt_ap_types = eligible_debt_ap_types(&engine.state, &engine.data);
+    let eligible_tp_ap_types = eligible_tp_ap_types(&engine.state, &engine.data);
+    let pending_bonus_war_tile = engine.state.pending_bonus_war_tile.as_ref().and_then(|p| {
+        let wt = engine.data.war_tiles.get(p.tile_idx)?;
+        let eff_text = if wt.bonus_effects_text.is_empty() {
+            String::new()
+        } else {
+            wt.bonus_effects_text.join(" • ")
+        };
+        Some(PendingWarTileView {
+            faction: p.faction,
+            tile_idx: p.tile_idx,
+            tile_id: wt.id.clone(),
+            name: wt.name.clone(),
+            strength: wt.strength,
+            effect: eff_text,
+            image_path: wt.image_file.clone(),
+            remaining_draws_after: p.remaining_draws_after,
+            forced_theater_idx: p.forced_theater_idx,
+        })
+    });
+    let snapshot = UiStateSnapshot {
+        state: &engine.state,
+        legal_actions,
+        public_log: &engine.public_log,
+        ap_audit_rounds: &engine.ap_audit_rounds,
+        event_card_targets,
+        eligible_debt_ap_types,
+        eligible_tp_ap_types,
+        pending_bonus_war_tile,
+    };
+    match serde_json::to_string(&snapshot) {
+        Ok(json) => CString::new(json).map_or_else(
+            |e| {
+                set_last_engine_error(format!("CString error in get_ui_state_json: {}", e));
+                std::ptr::null_mut()
+            },
+            CString::into_raw,
+        ),
+        Err(e) => {
+            set_last_engine_error(format!("JSON serialize error in get_ui_state_json: {}", e));
+            std::ptr::null_mut()
+        }
+    }
+}
+
 /// Serializes the current `GameState` and `legal_actions` as a UTF-8 JSON string.
 /// Caller must free the returned string with `free_string`.
 #[no_mangle]
@@ -188,67 +253,7 @@ pub unsafe extern "C" fn get_ui_state_json(handle: *const EngineHandle) -> *mut 
             return std::ptr::null_mut();
         }
         let engine = &*handle;
-        let legal_actions = get_legal_actions(&engine.state, &engine.data);
-        let mut event_card_targets: HashMap<usize, Vec<usize>> = HashMap::new();
-        for act in &legal_actions {
-            if let Action::PlayEventCard { card_idx, .. } = act {
-                if let Some(cdef) = engine.data.event_cards.get(*card_idx) {
-                    let targets = get_event_card_valid_targets(
-                        &engine.state,
-                        engine.state.active_player,
-                        cdef.number,
-                        &engine.data,
-                    );
-                    if !targets.is_empty() {
-                        event_card_targets.insert(*card_idx, targets);
-                    }
-                }
-            }
-        }
-        let eligible_debt_ap_types = eligible_debt_ap_types(&engine.state, &engine.data);
-        let eligible_tp_ap_types = eligible_tp_ap_types(&engine.state, &engine.data);
-        let pending_bonus_war_tile = engine.state.pending_bonus_war_tile.as_ref().and_then(|p| {
-            let wt = engine.data.war_tiles.get(p.tile_idx)?;
-            let eff_text = if wt.bonus_effects_text.is_empty() {
-                String::new()
-            } else {
-                wt.bonus_effects_text.join(" • ")
-            };
-            Some(PendingWarTileView {
-                faction: p.faction,
-                tile_idx: p.tile_idx,
-                tile_id: wt.id.clone(),
-                name: wt.name.clone(),
-                strength: wt.strength,
-                effect: eff_text,
-                image_path: wt.image_file.clone(),
-                remaining_draws_after: p.remaining_draws_after,
-                forced_theater_idx: p.forced_theater_idx,
-            })
-        });
-        let snapshot = UiStateSnapshot {
-            state: &engine.state,
-            legal_actions,
-            public_log: &engine.public_log,
-            ap_audit_rounds: &engine.ap_audit_rounds,
-            event_card_targets,
-            eligible_debt_ap_types,
-            eligible_tp_ap_types,
-            pending_bonus_war_tile,
-        };
-        match serde_json::to_string(&snapshot) {
-            Ok(json) => CString::new(json).map_or_else(
-                |e| {
-                    set_last_engine_error(format!("CString error in get_ui_state_json: {}", e));
-                    std::ptr::null_mut()
-                },
-                CString::into_raw,
-            ),
-            Err(e) => {
-                set_last_engine_error(format!("JSON serialize error in get_ui_state_json: {}", e));
-                std::ptr::null_mut()
-            }
-        }
+        build_ui_state_json_inner(engine)
     })) {
         Ok(ptr) => ptr,
         Err(payload) => {
@@ -296,7 +301,7 @@ pub unsafe extern "C" fn apply_action_json(
             &action,
             &engine.data,
         );
-        get_ui_state_json(handle)
+        build_ui_state_json_inner(engine)
     })) {
         Ok(ptr) => ptr,
         Err(payload) => {
@@ -474,14 +479,18 @@ pub unsafe extern "C" fn import_save_json(
 
 #[no_mangle]
 pub unsafe extern "C" fn free_game(handle: *mut EngineHandle) {
-    if !handle.is_null() {
-        drop(Box::from_raw(handle));
-    }
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        if !handle.is_null() {
+            drop(Box::from_raw(handle));
+        }
+    }));
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn free_string(ptr: *mut c_char) {
-    if !ptr.is_null() {
-        drop(CString::from_raw(ptr));
-    }
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        if !ptr.is_null() {
+            drop(CString::from_raw(ptr));
+        }
+    }));
 }

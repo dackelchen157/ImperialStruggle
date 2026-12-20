@@ -139,10 +139,26 @@ public static class AssetImageLoader
 
     private static string EscapePackPath(string normalizedPath)
     {
-        string[] segments = normalizedPath.Split('/');
-        for (int i = 0; i < segments.Length; i++)
-            segments[i] = Uri.EscapeDataString(segments[i]);
-        return string.Join("/", segments);
+        // MSBuild's WPF .g.resources compiler encodes spaces as %20 while keeping parentheses '(' and ')'
+        // literal (e.g. "assets/counters/award_1%20trp(x2).png"). Uri.EscapeDataString encodes '(' / ')'
+        // into %28 / %29, which triggers first-chance IOExceptions on startup.
+        return normalizedPath
+            .Replace("%", "%25")
+            .Replace(" ", "%20")
+            .Replace("#", "%23");
+    }
+
+    /// <summary>
+    /// Verifies that <paramref name="relativeAssetPath"/> resolves directly from the embedded WPF
+    /// <c>pack://application:,,,/ImperialStruggle.WPF;component/...</c> resource stream without throwing.
+    /// </summary>
+    public static bool ExistsAsEmbeddedPackResource(string relativeAssetPath)
+    {
+        if (string.IsNullOrWhiteSpace(relativeAssetPath))
+            return false;
+        string normalized = relativeAssetPath.Replace('\\', '/').TrimStart('/');
+        string escaped = EscapePackPath(normalized);
+        return TryLoadFromPackUri(ComponentPackPrefix + escaped) is not null;
     }
 
     private static BitmapImage? LoadUncached(string normalizedPath)

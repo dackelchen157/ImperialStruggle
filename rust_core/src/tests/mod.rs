@@ -3194,7 +3194,7 @@ fn test_silk_and_22_advantages_plus_rule_9_1_tp_conversion() {
         audit_rounds[0].steps[0].cost_breakdown
     );
     assert!(
-        silk_logs.iter().any(|l| l.contains("-1 EP to unflag India Markets")),
+        silk_logs.iter().any(|l| l.contains("-1 EP to unflag in India")),
         "Public log for Silk must mention India unflag discount: {:?}",
         silk_logs
     );
@@ -3951,4 +3951,173 @@ fn test_rule_5_3_2_separate_major_minor_ap_pools_and_discard() {
     apply_action(&mut state, &data, &Action::SpendTreatyPointForAp { ap_type: ApType::Military }).unwrap();
     assert_eq!(state.major_ap_remaining, 4, "TP into same-type Major+Minor must credit Major");
     assert_eq!(state.minor_ap_remaining, 2);
+}
+
+#[test]
+fn test_silk_ai_no_waste_and_advantage_discount_logging() {
+    use crate::ai::heuristic::score_action_prior;
+    use crate::data::{ApType, Region, SpaceCategory};
+    use crate::rules::{
+        capture_ar_start_snapshot, collect_public_action_logs, has_valid_market_connection,
+        record_ap_audit_action, shift_space_cost, ApAuditRound,
+    };
+
+    let data = load_repo_data();
+    let mut state = GameState::new(&data, 884422);
+    apply_action(&mut state, &data, &Action::SetupTurn).unwrap();
+
+    let silk_idx = *data.advantage_by_name.get("Silk").expect("Silk Advantage must exist");
+    state.advantages[silk_idx].owner = Some(Faction::France);
+    state.advantages[silk_idx].is_face_up = true;
+    state.advantages[silk_idx].acquired_this_turn = false;
+    state.advantages[silk_idx].is_exhausted = false;
+
+    state.phase = Phase::ActionRoundSpendAp;
+    state.active_player = Faction::France;
+    state.action_round = 1;
+    state.clear_ap_pools();
+
+    // 1. With 0 Econ AP, heuristic MUST score activating Silk strongly negative (below EndActionRound)
+    let silk_act = Action::ActivateAdvantage { advantage_idx: silk_idx };
+    let score_no_ap = score_action_prior(&state, &silk_act, Faction::France, &data);
+    let end_score = score_action_prior(&state, &Action::EndActionRound, Faction::France, &data);
+    assert!(
+        score_no_ap < 0.0 && score_no_ap < end_score,
+        "Activating Silk with 0 EP must score strongly negative (got {}, end={})",
+        score_no_ap,
+        end_score
+    );
+
+    // 2. With 2 EP, but NO British Markets in India, heuristic MUST STILL score Silk negative!
+    for &idx in &data.map_space_indices {
+        if data.spaces[idx].region == Region::India && data.spaces[idx].category == SpaceCategory::Market {
+            state.spaces[idx].alignment = Alignment::Neutral;
+        }
+    }
+    state.major_ap_type = Some(ApType::Economic);
+    state.major_ap_remaining = 2;
+    state.sync_ap_totals();
+    capture_ar_start_snapshot(&mut state, &data);
+    let score_no_target = score_action_prior(&state, &silk_act, Faction::France, &data);
+    assert!(
+        score_no_target < 0.0,
+        "Activating Silk with no British Market in India must score negative, got {}",
+        score_no_target
+    );
+
+    // 3. Place an un-isolated British Market in India (cost >= 2 EP) connected to a French anchor,
+    //    with 1 EP remaining -> Silk reduces cost 2 -> 1 EP so France can unflag it now!
+    let target_india_market = data
+        .map_space_indices
+        .iter()
+        .copied()
+        .find(|&idx| {
+            let sd = &data.spaces[idx];
+            sd.region == Region::India
+                && sd.category == SpaceCategory::Market
+                && sd.control_cost >= 2
+                && sd.era_restriction.is_none()
+                && !sd.adjacent.is_empty()
+        })
+        .expect("Need a >=2-cost India Market with adjacent spaces");
+    let anchor_fr = data.spaces[target_india_market]
+        .adjacent
+        .iter()
+        .copied()
+        .find(|&nb| data.spaces[nb].category != SpaceCategory::Political)
+        .expect("Need non-political adjacent anchor for France");
+    let supply_br = data.spaces[target_india_market]
+        .adjacent
+        .iter()
+        .copied()
+        .find(|&nb| nb != anchor_fr && data.spaces[nb].category != SpaceCategory::Political);
+
+    // Ensure British Market is NOT isolated (give Britain a Territory/Fort or Naval anchor if available, or protect it)
+    state.spaces[target_india_market].alignment = Alignment::Britain;
+    state.spaces[target_india_market].conflict_markers = 0;
+    if data.spaces[anchor_fr].category == SpaceCategory::Naval {
+        state.spaces[anchor_fr].squadron = Some(Faction::France);
+    } else {
+        state.spaces[anchor_fr].alignment = Alignment::France;
+        state.spaces[anchor_fr].fort_damaged = false;
+        state.spaces[anchor_fr].conflict_markers = 0;
+    }
+    if let Some(br_nb) = supply_br {
+        if data.spaces[br_nb].category == SpaceCategory::Naval {
+            state.spaces[br_nb].squadron = Some(Faction::Britain);
+        } else {
+            state.spaces[br_nb].alignment = Alignment::Britain;
+            state.spaces[br_nb].fort_damaged = false;
+            state.spaces[br_nb].conflict_markers = 0;
+        }
+    }
+    capture_ar_start_snapshot(&mut state, &data);
+    assert!(has_valid_market_connection(&state, Faction::France, target_india_market, &data));
+    let cost_before = shift_space_cost(&state, Faction::France, target_india_market, &data);
+    assert!(cost_before >= 2, "Expected India Market cost >= 2 before Silk, got {}", cost_before);
+
+    state.major_ap_remaining = cost_before - 1;
+    state.sync_ap_totals();
+
+    // Now Silk makes the Indian Market affordable -> heuristic MUST score Silk strongly positive!
+    let score_usable = score_action_prior(&state, &silk_act, Faction::France, &data);
+    assert!(
+        score_usable > 4.0,
+        "Activating Silk with a valid India target and matching EP must score strongly positive, got {}",
+        score_usable
+    );
+
+    // 4. Activate Silk and unflag the Indian Market -> verify BOTH Action Log & AI AP Audit Ledger!
+    let mut audit_rounds: Vec<ApAuditRound> = vec![ApAuditRound {
+        turn: state.turn,
+        action_round: state.action_round,
+        faction: Faction::France,
+        tile_summary: "Economic".into(),
+        accrued_summary: "Major: EP".into(),
+        start_dip: 0,
+        start_mil: 0,
+        start_econ: state.econ_ap,
+        steps: Vec::new(),
+    }];
+
+    let before_silk = state.clone();
+    apply_action(&mut state, &data, &silk_act).unwrap();
+    let silk_logs = collect_public_action_logs(&before_silk, &state, &silk_act, &data);
+    assert!(
+        silk_logs
+            .iter()
+            .any(|l| l.contains("France activates Silk") && l.contains("-1 EP to unflag in India")),
+        "Expected Silk activation log, got: {:?}",
+        silk_logs
+    );
+    record_ap_audit_action(&mut audit_rounds, &before_silk, &state, &silk_act, &data);
+
+    let shift_act = Action::ShiftSpace {
+        space_idx: target_india_market,
+        ap_type: ApType::Economic,
+    };
+    let before_shift = state.clone();
+    let target_name = data.spaces[target_india_market].name.clone();
+    apply_action(&mut state, &data, &shift_act).unwrap();
+    assert_eq!(state.spaces[target_india_market].alignment, Alignment::Neutral);
+
+    let shift_logs = collect_public_action_logs(&before_shift, &state, &shift_act, &data);
+    assert!(
+        shift_logs
+            .iter()
+            .any(|l| l.contains("France unflags") && l.contains(&target_name) && l.contains("via Silk")),
+        "Expected unflag log naming '{}' and 'via Silk', got: {:?}",
+        target_name,
+        shift_logs
+    );
+
+    record_ap_audit_action(&mut audit_rounds, &before_shift, &state, &shift_act, &data);
+    let last_step = audit_rounds[0].steps.last().unwrap();
+    assert!(
+        last_step.action_label.contains(&target_name) && last_step.cost_breakdown.contains("via Silk"),
+        "Expected AI AP Audit Ledger step naming '{}' and 'via Silk', got label='{}', breakdown='{}'",
+        target_name,
+        last_step.action_label,
+        last_step.cost_breakdown
+    );
 }

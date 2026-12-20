@@ -345,12 +345,18 @@ pub struct GameState {
     /// Temporary AR-scoped -1 EP discount for unflagging opponent Markets in India (Silk / Textiles Advantages).
     #[serde(default)]
     pub ar_india_unflag_discount: u8,
+    #[serde(default)]
+    pub ar_india_unflag_source: Option<String>,
     /// Temporary AR-scoped -1 EP discount for unflagging opponent Markets in the Caribbean (Fruit / Rum Advantages).
     #[serde(default)]
     pub ar_caribbean_unflag_discount: u8,
+    #[serde(default)]
+    pub ar_caribbean_unflag_source: Option<String>,
     /// Temporary AR-scoped -1 EP discount for unflagging opponent Markets in North America (Wheat Advantage).
     #[serde(default)]
     pub ar_na_unflag_discount: u8,
+    #[serde(default)]
+    pub ar_na_unflag_source: Option<String>,
     /// Temporary AR-scoped -1 DP discount for Britain unflagging FR spaces in Prussia/German States/Russia (M-16 Charles Hanbury Williams).
     #[serde(default)]
     pub ar_ch_williams_discount: bool,
@@ -508,8 +514,11 @@ impl GameState {
             ar_squadron_cost_discount: 0,
             ar_spain_austria_unflag_discount: false,
             ar_india_unflag_discount: 0,
+            ar_india_unflag_source: None,
             ar_caribbean_unflag_discount: 0,
+            ar_caribbean_unflag_source: None,
             ar_na_unflag_discount: 0,
+            ar_na_unflag_source: None,
             ar_ch_williams_discount: false,
             turn_townshend_commodity: None,
             turn_m17_ignored_debt: 0,

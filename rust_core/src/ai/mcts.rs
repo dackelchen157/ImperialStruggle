@@ -170,12 +170,15 @@ pub fn run_ismcts_search(
     };
     let mut rng = FastRng::new(seed);
 
+    const MAX_TREE_NODES: usize = 32_768;
     let mut nodes: Vec<Node> = Vec::with_capacity(4096);
     nodes.push(Node::new(None, None, state.active_player));
 
-    // Smart time scaling for tiny 2-option decisions (e.g., Play 1 Event vs SkipEvent)
+    // Smart time scaling for tiny 2-option decisions or Turn-1 Ministry Selection (avoids excessive heap churn at startup)
     let effective_ms = if root_legal.len() <= 2 {
         (time_budget_ms / 3).max(5)
+    } else if state.phase == Phase::MinistrySelection {
+        time_budget_ms.min(400).max(5)
     } else {
         time_budget_ms.max(1)
     };
@@ -219,7 +222,7 @@ pub fn run_ismcts_search(
                 }
             }
 
-            if !untried.is_empty() {
+            if !untried.is_empty() && nodes.len() < MAX_TREE_NODES {
                 // Progressive heuristic-prior expansion: bias toward strong candidates while keeping exploration
                 let chosen_act = if rng.gen_range(100) < expand_greedy_pct {
                     let mut best_i = 0usize;

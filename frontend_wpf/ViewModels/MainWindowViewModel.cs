@@ -43,6 +43,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     private string _selectedDifficulty = "Normal";
     private bool _isAiThinking;
     private bool _isAdvancingEngine;
+    private int _sessionGeneration;
     private string _statusBanner = "Ready. Choose your faction and click New Game.";
 
     private int _vp = 15;
@@ -1523,6 +1524,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         if (IsInDesignMode || _catalog is null)
             return;
 
+        _sessionGeneration++;
         _bridge?.Dispose();
         ulong seed = seedOverride ?? (ulong)DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         _bridge = new RustEngineBridge(_dataDir, seed);
@@ -1983,11 +1985,13 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             return;
 
         _isAdvancingEngine = true;
+        int myGeneration = _sessionGeneration;
+        var activeBridge = _bridge;
         uint diff = difficultyOverride ?? DifficultyLevel;
 
         try
         {
-            while (_snapshot.State.Phase != "GameOver")
+            while (_snapshot.State.Phase != "GameOver" && myGeneration == _sessionGeneration && ReferenceEquals(_bridge, activeBridge))
             {
                 var phase = _snapshot.State.Phase;
                 if (phase is "TurnSetup" or "Scoring" or "WarResolution")
@@ -1999,7 +2003,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                         _ => "ResolveWar"
                     };
                     var beforeSnap = _snapshot;
-                    string nextJson = _bridge.ApplyActionJson(JsonSerializer.Serialize(new ActionDto { Type = stepType }, JsonOpts));
+                    string nextJson = activeBridge.ApplyActionJson(JsonSerializer.Serialize(new ActionDto { Type = stepType }, JsonOpts));
                     ApplySnapshot(nextJson);
                     LogEngineTransition(stepType, beforeSnap, _snapshot);
                     LogNewlyRevealedMinistries(beforeSnap, _snapshot);
@@ -2012,7 +2016,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                     && _snapshot.LegalActions.Any(a => a.Type == "SkipEvent"))
                 {
                     // Auto-advance past ActionRoundPlayEvent if no Event Card can legally be played (e.g. legacy save or non-Event tile)
-                    string nextJson = _bridge.ApplyActionJson(JsonSerializer.Serialize(new ActionDto { Type = "SkipEvent" }, JsonOpts));
+                    string nextJson = activeBridge.ApplyActionJson(JsonSerializer.Serialize(new ActionDto { Type = "SkipEvent" }, JsonOpts));
                     ApplySnapshot(nextJson);
                     continue;
                 }
@@ -2032,16 +2036,18 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                     break;
                 }
 
-                // AI's turn -> execute IS-MCTS asynchronously off the UI thread
+                // AI's turn -> execute IS-MCTS asynchronously on a dedicated 4 MB-stack worker thread
                 IsAiThinking = true;
                 string aiFaction = _snapshot.PendingBonusWarTile?.Faction ?? _snapshot.State.ActivePlayer;
                 StatusBanner = $"AI Thinking... ({aiFaction} — {SelectedDifficulty})";
                 try
                 {
                     var beforeSnap = _snapshot;
-                    string aiActionJson = await Task.Run(() => _bridge.ComputeAiMoveJson(diff));
+                    string aiActionJson = await activeBridge.ComputeAiMoveJsonAsync(diff);
+                    if (myGeneration != _sessionGeneration || !ReferenceEquals(_bridge, activeBridge))
+                        break;
                     var aiAction = JsonSerializer.Deserialize<ActionDto>(aiActionJson, JsonOpts);
-                    string nextJson = _bridge.ApplyActionJson(aiActionJson);
+                    string nextJson = activeBridge.ApplyActionJson(aiActionJson);
                     if (aiAction is not null)
                         RecordEventIfPlayed(aiAction, aiFaction, isAiPlay: true);
                     ApplySnapshot(nextJson);
@@ -2057,7 +2063,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                 }
             }
 
-            if (_snapshot.State.Phase == "GameOver")
+            if (_snapshot.State.Phase == "GameOver" && myGeneration == _sessionGeneration)
             {
                 StatusBanner = $"GAME OVER — Winner: {_snapshot.State.Winner} (Final VP: {_snapshot.State.Vp})";
             }
@@ -3511,8 +3517,20 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         }
         if (act.Type == "ActivateAdvantage")
         {
-            string? advLine = ExtractEnginePrefixLogLine($"{SelectedHumanFaction} activates Advantage ", beforeSnap, afterSnap);
+            string? advLine = ExtractEnginePrefixLogLine($"{SelectedHumanFaction} activates ", beforeSnap, afterSnap);
             AddLog(advLine ?? $"{SelectedHumanFaction}: {DescribeAction(act)}");
+            return;
+        }
+        if (act.Type == "ShiftSpace")
+        {
+            string? shiftLine = ExtractEnginePrefixLogLine($"{SelectedHumanFaction} unflags ", beforeSnap, afterSnap)
+                ?? ExtractEnginePrefixLogLine($"{SelectedHumanFaction} flags ", beforeSnap, afterSnap);
+            AddLog(shiftLine ?? $"{SelectedHumanFaction}: {DescribeAction(act)}");
+            if (afterSnap.State.LastDiscardedMinorAp > 0)
+            {
+                string mShort = FormatApShort(afterSnap.State.LastDiscardedMinorApType);
+                AddLog($"{SelectedHumanFaction}: Rule 5.3.2 discarded {afterSnap.State.LastDiscardedMinorAp} unspent Minor {mShort} remainder");
+            }
             return;
         }
         if (act.Type == "ActivateMinistry")
@@ -3687,8 +3705,15 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             }
             case "ActivateAdvantage":
             {
-                string? advLine = ExtractEnginePrefixLogLine($"{aiFaction} activates Advantage ", beforeSnap, afterSnap);
+                string? advLine = ExtractEnginePrefixLogLine($"{aiFaction} activates ", beforeSnap, afterSnap);
                 AddLog(advLine ?? $"{aiFaction}: {DescribeAction(act)}");
+                break;
+            }
+            case "ShiftSpace":
+            {
+                string? shiftLine = ExtractEnginePrefixLogLine($"{aiFaction} unflags ", beforeSnap, afterSnap)
+                    ?? ExtractEnginePrefixLogLine($"{aiFaction} flags ", beforeSnap, afterSnap);
+                AddLog(shiftLine ?? $"{aiFaction}: {DescribeAction(act)}");
                 break;
             }
             case "ActivateMinistry":
@@ -4320,6 +4345,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
     public void Dispose()
     {
+        _sessionGeneration++;
         CancelAiEventPreview();
         _bridge?.Dispose();
         _bridge = null;

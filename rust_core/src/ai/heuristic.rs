@@ -1,5 +1,5 @@
 use crate::data::{
-    Alignment, ApType, Faction, GameData, Region, SpaceSubCategory, WarCode,
+    Alignment, ApType, Faction, GameData, Region, SpaceCategory, SpaceSubCategory, WarCode,
 };
 use crate::effects::{count_commodity_markets, count_region_flags};
 use crate::rules::{shift_space_cost, Action};
@@ -416,7 +416,98 @@ pub fn score_action_prior(
             }
             if score.is_finite() { score.max(0.2) } else { 1.0 }
         }
-        Action::ActivateAdvantage { .. } => 4.2,
+        Action::ActivateAdvantage { advantage_idx } => {
+            let Some(adv_def) = data.advantages.get(*advantage_idx) else {
+                return -5.0;
+            };
+            let opp_align = Alignment::from_faction(faction.opponent());
+            match adv_def.name.as_str() {
+                // Regional Market Unflag Discount Advantages (-1 EP, min 1 EP):
+                // NEVER waste them unless the AI has BOTH (a) a connected opponent Market in that
+                // region whose cost is >= 2 EP (so -1 EP actually saves AP) AND (b) enough Econ AP
+                // to unflag that Market this Action Round!
+                "Silk" | "Textiles" | "Fruit" | "Rum" | "Wheat" => {
+                    let target_region = match adv_def.name.as_str() {
+                        "Silk" | "Textiles" => Region::India,
+                        "Fruit" | "Rum" => Region::Caribbean,
+                        _ => Region::NorthAmerica,
+                    };
+                    if state.econ_ap == 0 {
+                        return -5.0;
+                    }
+                    let mut best_bonus: Option<f64> = None;
+                    for &s_idx in &data.map_space_indices {
+                        let sd = &data.spaces[s_idx];
+                        if sd.region != target_region
+                            || sd.category != SpaceCategory::Market
+                            || state.spaces[s_idx].alignment != opp_align
+                            || !crate::rules::is_space_unlocked(state, s_idx, data)
+                            || !crate::rules::has_valid_market_connection(state, faction, s_idx, data)
+                        {
+                            continue;
+                        }
+                        let cost_before = shift_space_cost(state, faction, s_idx, data);
+                        // Discount only saves AP if current cost is >= 2 (min 1 EP)
+                        if cost_before < 2 {
+                            continue;
+                        }
+                        let cost_after = cost_before.saturating_sub(1).max(1);
+                        if state.econ_ap >= cost_after {
+                            let mut val = 4.4;
+                            // Extra value when the discount makes an unaffordable target affordable or hits Global Demand
+                            if state.econ_ap < cost_before {
+                                val += 0.8;
+                            }
+                            if sd.commodity.map_or(false, |c| state.global_demand.contains(&c)) {
+                                val += 0.6;
+                            }
+                            best_bonus = Some(best_bonus.map_or(val, |b| b.max(val)));
+                        }
+                    }
+                    best_bonus.unwrap_or(-5.0)
+                }
+                // Baltic Trade: reduce Debt by 2 — never waste at 0 Debt!
+                "Baltic Trade" => {
+                    let debt = state.tracks(faction).debt;
+                    if debt == 0 {
+                        -5.0
+                    } else if debt >= 2 {
+                        4.8
+                    } else {
+                        2.2
+                    }
+                }
+                // Paid immediate-action Advantages: require both AP and valid target (otherwise negative)
+                "Fur Trade" => {
+                    if state.econ_ap >= 1
+                        && data.map_space_indices.iter().any(|&idx| {
+                            data.spaces[idx].region == Region::NorthAmerica
+                                && data.spaces[idx].category == SpaceCategory::Market
+                                && state.spaces[idx].alignment == opp_align
+                        })
+                    {
+                        4.2
+                    } else {
+                        -5.0
+                    }
+                }
+                "German Diplomacy" | "Silesia Negotiations" | "Silesian Negotiations" | "Italy Influence" => {
+                    if state.dip_ap >= 1 { 4.2 } else { -5.0 }
+                }
+                "Naval Bastion" => {
+                    if state.mil_ap >= 1 { 4.0 } else { -5.0 }
+                }
+                "Slaving Contracts" => {
+                    if state.mil_ap >= 2 && state.tracks(faction).unbuilt_squadrons > 0 {
+                        4.3
+                    } else {
+                        -5.0
+                    }
+                }
+                // Conflict-placing Advantages (free, 0 AP)
+                _ => 4.0,
+            }
+        }
         Action::ActivateMinistry { slot_idx } => {
             let mid = state
                 .tracks(faction)
@@ -432,7 +523,19 @@ pub fn score_action_prior(
                     let t = state.tracks(faction);
                     if t.debt + 2 >= t.debt_limit { 4.8 } else { 3.4 }
                 }
-                "M-9" | "M-16" | "M-21" => 3.8,
+                "M-16" => {
+                    // Only activate Charles Hanbury Williams if Britain has Dip AP to unflag FR in Prussia/German States/Russia
+                    let has_target = state.dip_ap >= 1
+                        && data.map_space_indices.iter().any(|&idx| {
+                            let sd = &data.spaces[idx];
+                            state.spaces[idx].alignment == Alignment::France
+                                && (sd.name.starts_with("Prussia")
+                                    || sd.name.starts_with("German States")
+                                    || sd.name.starts_with("Russia"))
+                        });
+                    if has_target { 3.8 } else { -4.0 }
+                }
+                "M-9" | "M-21" => 3.8,
                 "M-5" => 2.6,
                 "M-10" => {
                     if state.tracks(faction).treaty_points <= 2 { 2.8 } else { 1.0 }

@@ -92,11 +92,16 @@ pub struct ShiftCostBreakdown {
     pub is_protected: bool,
     pub huguenot_penalty: bool,
     pub ministry_discount: bool,
+    pub advantage_discount: u8,
     pub total_cost: u8,
 }
 
 impl ShiftCostBreakdown {
     pub fn format_explanation(&self, ap_label: &str) -> String {
+        self.format_explanation_with_source(ap_label, None)
+    }
+
+    pub fn format_explanation_with_source(&self, ap_label: &str, adv_source: Option<&str>) -> String {
         let mut parts = Vec::new();
         parts.push(format!("Base {}", self.base_cost));
         if self.is_conflicted_discount && self.is_isolated_discount {
@@ -115,7 +120,30 @@ impl ShiftCostBreakdown {
         if self.ministry_discount {
             parts.push("Ministry (-1)".into());
         }
+        if self.advantage_discount > 0 {
+            if let Some(src) = adv_source {
+                parts.push(format!("-{} {} via {}", self.advantage_discount, ap_label, src));
+            } else {
+                parts.push(format!("Advantage (-{} {})", self.advantage_discount, ap_label));
+            }
+        }
         format!("{} = {} {}", parts.join(" • "), self.total_cost, ap_label)
+    }
+}
+
+/// Returns the active Advantage Tile name granting an AR unflag discount in `region` (if any).
+pub fn active_advantage_discount_source(state: &GameState, region: Region) -> Option<&str> {
+    match region {
+        Region::India if state.ar_india_unflag_discount > 0 => {
+            Some(state.ar_india_unflag_source.as_deref().unwrap_or("Silk/Textiles"))
+        }
+        Region::Caribbean if state.ar_caribbean_unflag_discount > 0 => {
+            Some(state.ar_caribbean_unflag_source.as_deref().unwrap_or("Fruit/Rum"))
+        }
+        Region::NorthAmerica if state.ar_na_unflag_discount > 0 => {
+            Some(state.ar_na_unflag_source.as_deref().unwrap_or("Wheat"))
+        }
+        _ => None,
     }
 }
 
@@ -464,6 +492,7 @@ pub fn compute_shift_cost_breakdown(
     }
 
     // 6. Regional Market unflag discounts from Advantage Tiles (Silk/Textiles, Fruit/Rum, Wheat) — min 1 AP
+    let mut advantage_discount: u8 = 0;
     if sdef.category == SpaceCategory::Market && sstate.alignment == opp_align {
         let adv_disc = match sdef.region {
             Region::India => state.ar_india_unflag_discount,
@@ -472,8 +501,9 @@ pub fn compute_shift_cost_breakdown(
             _ => 0,
         };
         if adv_disc > 0 {
-            cost = cost.saturating_sub(adv_disc).max(1);
-            ministry_discount = true;
+            let discounted = cost.saturating_sub(adv_disc).max(1);
+            advantage_discount = cost.saturating_sub(discounted);
+            cost = discounted;
         }
     }
 
@@ -484,6 +514,7 @@ pub fn compute_shift_cost_breakdown(
         is_protected,
         huguenot_penalty,
         ministry_discount,
+        advantage_discount,
         total_cost: cost,
     }
 }
@@ -1404,8 +1435,11 @@ pub fn apply_action(
             state.ar_squadron_cost_discount = 0;
             state.ar_spain_austria_unflag_discount = false;
             state.ar_india_unflag_discount = 0;
+            state.ar_india_unflag_source = None;
             state.ar_caribbean_unflag_discount = 0;
+            state.ar_caribbean_unflag_source = None;
             state.ar_na_unflag_discount = 0;
+            state.ar_na_unflag_source = None;
             state.ar_ch_williams_discount = false;
 
             // Snapshot Start-of-AR alignments, squadrons, and Market Isolation BFS
@@ -2060,8 +2094,11 @@ pub fn apply_action(
             state.ar_squadron_cost_discount = 0;
             state.ar_spain_austria_unflag_discount = false;
             state.ar_india_unflag_discount = 0;
+            state.ar_india_unflag_source = None;
             state.ar_caribbean_unflag_discount = 0;
+            state.ar_caribbean_unflag_source = None;
             state.ar_na_unflag_discount = 0;
+            state.ar_na_unflag_source = None;
             state.ar_ch_williams_discount = false;
             state.ar_start_alignments = None;
             state.ar_start_squadrons = None;
@@ -2379,12 +2416,15 @@ fn execute_advantage_effect_inner(
         // --- 5 Regional Market Unflag Cost Discount Advantages (-1 EP, min 1 AP, rest of AR) ---
         "Silk" | "Textiles" => {
             state.ar_india_unflag_discount = state.ar_india_unflag_discount.saturating_add(1);
+            state.ar_india_unflag_source = Some(adv_def.name.clone());
         }
         "Fruit" | "Rum" => {
             state.ar_caribbean_unflag_discount = state.ar_caribbean_unflag_discount.saturating_add(1);
+            state.ar_caribbean_unflag_source = Some(adv_def.name.clone());
         }
         "Wheat" => {
             state.ar_na_unflag_discount = state.ar_na_unflag_discount.saturating_add(1);
+            state.ar_na_unflag_source = Some(adv_def.name.clone());
         }
 
         // --- 1 Debt Reduction Advantage ---
@@ -3952,7 +3992,25 @@ pub fn collect_public_action_logs(
         }
         Action::ShiftSpace { space_idx, ap_type } => {
             if let Some(s) = data.spaces.get(*space_idx) {
-                entries.push(format!("{} shifts {} ({:?})", actor_name, s.name, ap_type));
+                let was_enemy = before
+                    .spaces
+                    .get(*space_idx)
+                    .map_or(false, |st| st.alignment == Alignment::from_faction(actor.opponent()));
+                let verb = if was_enemy { "unflags" } else { "flags" };
+                let bd = compute_shift_cost_breakdown(before, actor, *space_idx, data);
+                let short = ap_short(*ap_type);
+                if bd.advantage_discount > 0 {
+                    let src = active_advantage_discount_source(before, s.region).unwrap_or("Advantage");
+                    entries.push(format!(
+                        "{} {} {} ({} {}, -{} {} via {})",
+                        actor_name, verb, s.name, bd.total_cost, short, bd.advantage_discount, short, src
+                    ));
+                } else {
+                    entries.push(format!(
+                        "{} {} {} ({} {})",
+                        actor_name, verb, s.name, bd.total_cost, short
+                    ));
+                }
             }
         }
         Action::BuildOrRepairFort { space_idx } => {
@@ -4048,23 +4106,23 @@ pub fn collect_public_action_logs(
                     detail_parts.push("constructs 1 new Squadron".into());
                 }
                 if after.ar_india_unflag_discount > before.ar_india_unflag_discount {
-                    detail_parts.push("-1 EP to unflag India Markets this AR".into());
+                    detail_parts.push("-1 EP to unflag in India".into());
                 }
                 if after.ar_caribbean_unflag_discount > before.ar_caribbean_unflag_discount {
-                    detail_parts.push("-1 EP to unflag Caribbean Markets this AR".into());
+                    detail_parts.push("-1 EP to unflag in Caribbean".into());
                 }
                 if after.ar_na_unflag_discount > before.ar_na_unflag_discount {
-                    detail_parts.push("-1 EP to unflag North America Markets this AR".into());
+                    detail_parts.push("-1 EP to unflag in North America".into());
                 }
                 let debt_red = before.tracks(actor).debt.saturating_sub(after.tracks(actor).debt);
                 if debt_red > 0 {
                     detail_parts.push(format!("reduces Debt by {}", debt_red));
                 }
                 if detail_parts.is_empty() {
-                    entries.push(format!("{} activates Advantage [{}]", actor_name, a.name));
+                    entries.push(format!("{} activates {}", actor_name, a.name));
                 } else {
                     entries.push(format!(
-                        "{} activates Advantage [{}] -> {}",
+                        "{} activates {} ({})",
                         actor_name,
                         a.name,
                         detail_parts.join("; ")
@@ -4379,19 +4437,22 @@ pub fn record_ap_audit_action(
         }
         Action::SkipEvent => ("Skip Event".into(), "0 AP".into()),
         Action::ShiftSpace { space_idx, ap_type } => {
-            let sname = data
-                .spaces
-                .get(*space_idx)
-                .map_or("Space", |s| s.name.as_str());
+            let sdef = data.spaces.get(*space_idx);
+            let sname = sdef.map_or("Space", |s| s.name.as_str());
             let was_enemy = before
                 .spaces
                 .get(*space_idx)
                 .map_or(false, |s| s.alignment == Alignment::from_faction(actor.opponent()));
             let verb = if was_enemy { "Unflag" } else { "Flag" };
             let bd = compute_shift_cost_breakdown(before, actor, *space_idx, data);
+            let adv_src = if bd.advantage_discount > 0 {
+                sdef.and_then(|s| active_advantage_discount_source(before, s.region))
+            } else {
+                None
+            };
             (
                 format!("{} {}", verb, sname),
-                bd.format_explanation(ap_short(*ap_type)),
+                bd.format_explanation_with_source(ap_short(*ap_type), adv_src),
             )
         }
         Action::BuildOrRepairFort { space_idx } => {

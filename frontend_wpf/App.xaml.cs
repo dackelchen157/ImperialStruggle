@@ -521,7 +521,11 @@ public partial class App : Application
         AssertLoads("GlobalDemandBack", catalog.Tiles.GlobalDemandBackImage);
         AssertLoads("RegionalAwardBack", catalog.Tiles.AwardBackImage);
         foreach (var aw in catalog.Tiles.AwardTiles)
+        {
             AssertLoads($"RegionalAward/{aw.Id}", aw.ImageFile);
+            if (!string.IsNullOrWhiteSpace(aw.ImageFile) && !AssetImageLoader.ExistsAsEmbeddedPackResource(aw.ImageFile))
+                missing.Add($"RegionalAwardPackUri/{aw.Id}: '{aw.ImageFile}' did not resolve directly from pack:// resource");
+        }
         var seenWarImg = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var wt in catalog.Tiles.WarTiles)
         {

@@ -15,15 +15,15 @@
     <Resource Include="Assets\**" />
   </ItemGroup>
 
-  <!-- Automatically copy the compiled Rust core DLL into output directory -->
+  <!-- Always synchronize the compiled Rust core DLL into both Debug and Release output directories -->
   <ItemGroup>
     <None Include="..\rust_core\target\release\imperial_struggle_core.dll" Condition="Exists('..\rust_core\target\release\imperial_struggle_core.dll')">
       <Link>imperial_struggle_core.dll</Link>
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </None>
     <None Include="..\rust_core\target\debug\imperial_struggle_core.dll" Condition="!Exists('..\rust_core\target\release\imperial_struggle_core.dll') and Exists('..\rust_core\target\debug\imperial_struggle_core.dll')">
       <Link>imperial_struggle_core.dll</Link>
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </None>
   </ItemGroup>
 
@@ -34,4 +34,10 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
   </ItemGroup>
+
+  <Target Name="EnsureRustCoreDllSynchronized" AfterTargets="Build" Condition="Exists('..\rust_core\target\release\imperial_struggle_core.dll')">
+    <Copy SourceFiles="..\rust_core\target\release\imperial_struggle_core.dll"
+          DestinationFolder="$(OutputPath)"
+          SkipUnchangedFiles="true" />
+  </Target>
 </Project>
