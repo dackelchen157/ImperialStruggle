@@ -115,6 +115,7 @@ pub fn import_engine_save_json(engine: &mut EngineHandle, json_str: &str) -> Res
     {
         rules::capture_ar_start_snapshot(&mut payload.state, &engine.data);
     }
+    payload.state.restore_legacy_ap_pools(&engine.data);
 
     engine.state = payload.state;
     engine.public_log = payload.public_log;

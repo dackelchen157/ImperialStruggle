@@ -298,11 +298,35 @@ pub struct GameState {
     /// tracking Available / Active / UsedByBritain / UsedByFrance + per-faction draft order (1..=4).
     pub turn_tiles: Vec<TurnTileSlot>,
 
-    /// Action Points remaining in the current Action Round.
+    /// Action Points remaining in the current Action Round (synchronized totals across Major, Minor, and Bonus pools).
     pub dip_ap: u8,
     pub mil_ap: u8,
     pub econ_ap: u8,
     pub active_major_action: Option<ApType>,
+    /// Rule 5.3.2: Separate Major AP pool (splittable across any number of expenditures).
+    #[serde(default)]
+    pub major_ap_type: Option<ApType>,
+    #[serde(default)]
+    pub major_ap_remaining: u8,
+    /// Rule 5.3.2: Separate Minor AP pool (single expenditure only; unspent remainder discarded immediately).
+    #[serde(default)]
+    pub minor_ap_type: Option<ApType>,
+    #[serde(default)]
+    pub minor_ap_remaining: u8,
+    #[serde(default)]
+    pub minor_ap_used: bool,
+    /// Bonus / Event AP outside the drafted tile's Major/Minor pools (splittable).
+    #[serde(default)]
+    pub bonus_diplomacy: u8,
+    #[serde(default)]
+    pub bonus_economic: u8,
+    #[serde(default)]
+    pub bonus_military: u8,
+    /// Tracks unused Minor AP remainder discarded on the most recent expenditure (for Action Log & Audit Ledger).
+    #[serde(default)]
+    pub last_discarded_minor_ap: u8,
+    #[serde(default)]
+    pub last_discarded_minor_ap_type: Option<ApType>,
     pub can_play_event: bool,
     pub can_mil_upgrade: bool,
     pub event_played_this_ar: bool,
@@ -459,6 +483,16 @@ impl GameState {
             mil_ap: 0,
             econ_ap: 0,
             active_major_action: None,
+            major_ap_type: None,
+            major_ap_remaining: 0,
+            minor_ap_type: None,
+            minor_ap_remaining: 0,
+            minor_ap_used: false,
+            bonus_diplomacy: 0,
+            bonus_economic: 0,
+            bonus_military: 0,
+            last_discarded_minor_ap: 0,
+            last_discarded_minor_ap_type: None,
             can_play_event: false,
             can_mil_upgrade: false,
             event_played_this_ar: false,
@@ -740,6 +774,155 @@ impl GameState {
     #[inline]
     pub fn tracks_mut(&mut self, f: Faction) -> &mut FactionTracks {
         &mut self.factions[f.idx()]
+    }
+
+    /// Recomputes aggregate `dip_ap`, `mil_ap`, `econ_ap`, and `active_major_action` from
+    /// the authoritative Rule 5.3.2 Major, Minor, and Bonus AP pools.
+    pub fn sync_ap_totals(&mut self) {
+        if self.minor_ap_used {
+            self.minor_ap_remaining = 0;
+        }
+        let mut dip = self.bonus_diplomacy;
+        let mut mil = self.bonus_military;
+        let mut econ = self.bonus_economic;
+        if let Some(maj_t) = self.major_ap_type {
+            match maj_t {
+                ApType::Diplomacy => dip = dip.saturating_add(self.major_ap_remaining),
+                ApType::Military => mil = mil.saturating_add(self.major_ap_remaining),
+                ApType::Economic => econ = econ.saturating_add(self.major_ap_remaining),
+            }
+        }
+        if let Some(min_t) = self.minor_ap_type {
+            if !self.minor_ap_used {
+                match min_t {
+                    ApType::Diplomacy => dip = dip.saturating_add(self.minor_ap_remaining),
+                    ApType::Military => mil = mil.saturating_add(self.minor_ap_remaining),
+                    ApType::Economic => econ = econ.saturating_add(self.minor_ap_remaining),
+                }
+            }
+        }
+        self.dip_ap = dip;
+        self.mil_ap = mil;
+        self.econ_ap = econ;
+        if self.major_ap_type.is_some() {
+            self.active_major_action = self.major_ap_type;
+        }
+    }
+
+    /// Clears all Major, Minor, Bonus, and aggregate AP pools (called at EndActionRound).
+    pub fn clear_ap_pools(&mut self) {
+        self.dip_ap = 0;
+        self.mil_ap = 0;
+        self.econ_ap = 0;
+        self.active_major_action = None;
+        self.major_ap_type = None;
+        self.major_ap_remaining = 0;
+        self.minor_ap_type = None;
+        self.minor_ap_remaining = 0;
+        self.minor_ap_used = false;
+        self.bonus_diplomacy = 0;
+        self.bonus_economic = 0;
+        self.bonus_military = 0;
+    }
+
+    /// Adds splittable bonus/Event AP of `ap_type` into `bonus_*` (or directly into legacy totals
+    /// when called outside an active tile draft in standalone tests).
+    pub fn add_bonus_ap(&mut self, ap_type: ApType, amount: u8) {
+        if amount == 0 {
+            return;
+        }
+        let pools_active = self.major_ap_type.is_some()
+            || self.minor_ap_type.is_some()
+            || (self.dip_ap == self.bonus_diplomacy
+                && self.mil_ap == self.bonus_military
+                && self.econ_ap == self.bonus_economic);
+        if pools_active {
+            match ap_type {
+                ApType::Diplomacy => self.bonus_diplomacy = self.bonus_diplomacy.saturating_add(amount),
+                ApType::Military => self.bonus_military = self.bonus_military.saturating_add(amount),
+                ApType::Economic => self.bonus_economic = self.bonus_economic.saturating_add(amount),
+            }
+            self.sync_ap_totals();
+        } else {
+            match ap_type {
+                ApType::Diplomacy => self.dip_ap = self.dip_ap.saturating_add(amount),
+                ApType::Military => self.mil_ap = self.mil_ap.saturating_add(amount),
+                ApType::Economic => self.econ_ap = self.econ_ap.saturating_add(amount),
+            }
+        }
+    }
+
+    /// Credits Rule 6.1 Debt, Rule 9.1 Treaty Points, or Ministry AP to the appropriate pool:
+    /// - If `ap_type` matches `major_ap_type` (including when Major & Minor share the same type),
+    ///   credits `major_ap_remaining` so it is NOT subject to single-expenditure discard.
+    /// - Else if `ap_type` matches `minor_ap_type` and `!minor_ap_used`, credits `minor_ap_remaining`.
+    /// - Otherwise credits `bonus_*`.
+    pub fn add_ap_to_pool(&mut self, ap_type: ApType, amount: u8) {
+        if amount == 0 {
+            return;
+        }
+        if self.major_ap_type == Some(ap_type) {
+            self.major_ap_remaining = self.major_ap_remaining.saturating_add(amount);
+            self.sync_ap_totals();
+        } else if self.minor_ap_type == Some(ap_type) && !self.minor_ap_used {
+            self.minor_ap_remaining = self.minor_ap_remaining.saturating_add(amount);
+            self.sync_ap_totals();
+        } else {
+            self.add_bonus_ap(ap_type, amount);
+        }
+    }
+
+    /// Reconstructs separate Major/Minor/Bonus pools when loading a pre-Rule-5.3.2 save file.
+    pub fn restore_legacy_ap_pools(&mut self, data: &GameData) {
+        if self.major_ap_type.is_some() || self.minor_ap_type.is_some() {
+            return;
+        }
+        if !matches!(self.phase, Phase::ActionRoundPlayEvent | Phase::ActionRoundSpendAp) {
+            return;
+        }
+        let mut rem_dip = self.dip_ap;
+        let mut rem_mil = self.mil_ap;
+        let mut rem_econ = self.econ_ap;
+        if let Some(tid) = self.selected_tile {
+            if let Some(tdef) = data.investment_tiles.get(tid) {
+                let take = |t: ApType, rd: &mut u8, rm: &mut u8, re: &mut u8, cap: u8| -> u8 {
+                    let slot = match t {
+                        ApType::Diplomacy => rd,
+                        ApType::Military => rm,
+                        ApType::Economic => re,
+                    };
+                    let taken = (*slot).min(cap);
+                    *slot -= taken;
+                    taken
+                };
+                self.major_ap_type = Some(tdef.major_action);
+                self.minor_ap_type = Some(tdef.minor_action);
+                self.major_ap_remaining = take(
+                    tdef.major_action,
+                    &mut rem_dip,
+                    &mut rem_mil,
+                    &mut rem_econ,
+                    tdef.ap_for(tdef.major_action),
+                );
+                let min_taken = take(
+                    tdef.minor_action,
+                    &mut rem_dip,
+                    &mut rem_mil,
+                    &mut rem_econ,
+                    tdef.ap_for(tdef.minor_action),
+                );
+                self.minor_ap_remaining = min_taken;
+                self.minor_ap_used = min_taken == 0 && tdef.ap_for(tdef.minor_action) > 0;
+                self.bonus_diplomacy = rem_dip;
+                self.bonus_military = rem_mil;
+                self.bonus_economic = rem_econ;
+                self.sync_ap_totals();
+                return;
+            }
+        }
+        self.bonus_diplomacy = rem_dip;
+        self.bonus_military = rem_mil;
+        self.bonus_economic = rem_econ;
     }
 
     #[inline]

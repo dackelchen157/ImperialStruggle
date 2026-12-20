@@ -587,10 +587,20 @@ pub fn has_playable_event_card(state: &GameState, data: &GameData) -> bool {
 /// (c) any AP type granted by an Event card played during this Action Round.
 pub fn eligible_debt_ap_types(state: &GameState, data: &GameData) -> Vec<ApType> {
     let mut out = Vec::with_capacity(3);
-    if let Some(tid) = state.selected_tile {
+    if let Some(maj) = state.major_ap_type {
+        out.push(maj);
+    } else if let Some(tid) = state.selected_tile {
         if let Some(tdef) = data.investment_tiles.get(tid) {
             out.push(tdef.major_action);
-            if !out.contains(&tdef.minor_action) {
+        }
+    }
+    if let Some(min) = state.minor_ap_type {
+        if !state.minor_ap_used && !out.contains(&min) {
+            out.push(min);
+        }
+    } else if let Some(tid) = state.selected_tile {
+        if let Some(tdef) = data.investment_tiles.get(tid) {
+            if !state.minor_ap_used && !out.contains(&tdef.minor_action) {
                 out.push(tdef.minor_action);
             }
         }
@@ -604,13 +614,24 @@ pub fn eligible_debt_ap_types(state: &GameState, data: &GameData) -> Vec<ApType>
 }
 
 /// Rule 9.1: Returns the eligible AP types that the active player may convert Treaty Points (1 TP -> +1 AP)
-/// into during the current Action Round — strictly the drafted Investment Tile's Major and Minor AP types.
+/// into during the current Action Round — strictly the drafted Investment Tile's Major and Minor AP types
+/// (excluding an already-spent Minor pool per Rule 5.3.2).
 pub fn eligible_tp_ap_types(state: &GameState, data: &GameData) -> Vec<ApType> {
     let mut out = Vec::with_capacity(2);
-    if let Some(tid) = state.selected_tile {
+    if let Some(maj) = state.major_ap_type {
+        out.push(maj);
+    } else if let Some(tid) = state.selected_tile {
         if let Some(tdef) = data.investment_tiles.get(tid) {
             out.push(tdef.major_action);
-            if !out.contains(&tdef.minor_action) {
+        }
+    }
+    if let Some(min) = state.minor_ap_type {
+        if !state.minor_ap_used && !out.contains(&min) {
+            out.push(min);
+        }
+    } else if let Some(tid) = state.selected_tile {
+        if let Some(tdef) = data.investment_tiles.get(tid) {
+            if !state.minor_ap_used && !out.contains(&tdef.minor_action) {
                 out.push(tdef.minor_action);
             }
         }
@@ -1178,6 +1199,8 @@ pub fn apply_action(
     data: &GameData,
     action: &Action,
 ) -> Result<(), String> {
+    state.last_discarded_minor_ap = 0;
+    state.last_discarded_minor_ap_type = None;
     if state.phase == Phase::GameOver {
         return Err("Cannot apply action: game is already over.".into());
     }
@@ -1355,10 +1378,17 @@ pub fn apply_action(
             }
 
             let tdef = &data.investment_tiles[*tile_idx];
-            state.dip_ap = tdef.diplomacy_ap;
-            state.mil_ap = tdef.military_ap;
-            state.econ_ap = tdef.economic_ap;
-            state.active_major_action = Some(tdef.major_action);
+            state.clear_ap_pools();
+            state.major_ap_type = Some(tdef.major_action);
+            state.major_ap_remaining = tdef.ap_for(tdef.major_action);
+            state.minor_ap_type = Some(tdef.minor_action);
+            state.minor_ap_remaining = if tdef.minor_action == tdef.major_action {
+                0
+            } else {
+                tdef.ap_for(tdef.minor_action)
+            };
+            state.minor_ap_used = state.minor_ap_remaining == 0;
+            state.sync_ap_totals();
             state.can_play_event = tdef.major_event;
             state.can_mil_upgrade = tdef.allows_military_upgrade;
             state.event_played_this_ar = false;
@@ -1380,7 +1410,7 @@ pub fn apply_action(
                 let (br_fur, fr_fur) = count_commodity_markets(state, Commodity::Furs, data);
                 let (br_fish, fr_fish) = count_commodity_markets(state, Commodity::Fish, data);
                 if (fr_fur + fr_fish) > (br_fur + br_fish) && state.econ_ap > 0 {
-                    state.econ_ap = state.econ_ap.saturating_add(1);
+                    state.add_ap_to_pool(ApType::Economic, 1);
                     state.reveal_ministry(Faction::France, "M-24", data);
                 }
             }
@@ -1456,11 +1486,13 @@ pub fn apply_action(
 
             // M-26 Lavoisier: +1 AP to Major/Minor action when Event bonus triggers
             if bonus_hit && state.has_active_ministry(p, "M-26", data) {
-                if let Some(maj) = state.active_major_action {
-                    match maj {
-                        ApType::Diplomacy => state.dip_ap = state.dip_ap.saturating_add(1),
-                        ApType::Military => state.mil_ap = state.mil_ap.saturating_add(1),
-                        ApType::Economic => state.econ_ap = state.econ_ap.saturating_add(1),
+                if let Some(maj) = state.major_ap_type.or(state.active_major_action) {
+                    state.add_ap_to_pool(maj, 1);
+                    if let Some(min) = state.minor_ap_type {
+                        if min != maj && !state.minor_ap_used {
+                            state.minor_ap_remaining = state.minor_ap_remaining.saturating_add(1);
+                            state.sync_ap_totals();
+                        }
                     }
                     state.reveal_ministry(p, "M-26", data);
                 }
@@ -1852,11 +1884,7 @@ pub fn apply_action(
             } else {
                 1
             };
-            match ap_type {
-                ApType::Diplomacy => state.dip_ap = state.dip_ap.saturating_add(extra),
-                ApType::Military => state.mil_ap = state.mil_ap.saturating_add(extra),
-                ApType::Economic => state.econ_ap = state.econ_ap.saturating_add(extra),
-            }
+            state.add_ap_to_pool(*ap_type, extra);
         }
         Action::SpendTreatyPointForAp { ap_type } => {
             if state.phase != Phase::ActionRoundSpendAp {
@@ -1868,16 +1896,12 @@ pub fn apply_action(
             }
             if !eligible_tp_ap_types(state, data).contains(ap_type) {
                 return Err(format!(
-                    "Rule 9.1: {:?} AP is not printed as the Major or Minor action on the drafted Investment Tile.",
+                    "Rule 9.1: {:?} AP is not printed as an active Major or Minor action on the drafted Investment Tile.",
                     ap_type
                 ));
             }
             state.tracks_mut(p).treaty_points -= 1;
-            match ap_type {
-                ApType::Diplomacy => state.dip_ap = state.dip_ap.saturating_add(1),
-                ApType::Military => state.mil_ap = state.mil_ap.saturating_add(1),
-                ApType::Economic => state.econ_ap = state.econ_ap.saturating_add(1),
-            }
+            state.add_ap_to_pool(*ap_type, 1);
         }
         Action::ActivateAdvantage { advantage_idx } => {
             if state.phase != Phase::ActionRoundSpendAp {
@@ -1930,7 +1954,7 @@ pub fn apply_action(
             match mid.as_str() {
                 "M-1" => {
                     let bonus = count_m1_cardinal_ministers_bonus(state, data);
-                    state.dip_ap = state.dip_ap.saturating_add(bonus);
+                    state.add_ap_to_pool(ApType::Diplomacy, bonus);
                 }
                 "M-4" => {
                     spend_ap(state, ApType::Military, 3)?;
@@ -1975,16 +1999,16 @@ pub fn apply_action(
                     }
                 }
                 "M-11" => {
-                    state.mil_ap = state.mil_ap.saturating_add(1);
+                    state.add_ap_to_pool(ApType::Military, 1);
                 }
                 "M-15" => {
-                    state.dip_ap = state.dip_ap.saturating_add(1);
+                    state.add_ap_to_pool(ApType::Diplomacy, 1);
                 }
                 "M-16" => {
                     state.ar_ch_williams_discount = true;
                 }
                 "M-20" => {
-                    state.dip_ap = state.dip_ap.saturating_add(2);
+                    state.add_ap_to_pool(ApType::Diplomacy, 2);
                 }
                 "M-21" => {
                     // Pick the Global Demand commodity with the most opponent-controlled Markets
@@ -1998,7 +2022,7 @@ pub fn apply_action(
                 "M-22" => {
                     let ire = crate::effects::count_country_flags(state, "Ireland", Faction::Britain, data)
                         .min(2) as u8;
-                    state.dip_ap = state.dip_ap.saturating_add(ire);
+                    state.add_ap_to_pool(ApType::Diplomacy, ire);
                 }
                 _ => {}
             }
@@ -2016,10 +2040,7 @@ pub fn apply_action(
                     };
                 }
             }
-            state.dip_ap = 0;
-            state.mil_ap = 0;
-            state.econ_ap = 0;
-            state.active_major_action = None;
+            state.clear_ap_pools();
             state.can_play_event = false;
             state.can_mil_upgrade = false;
             state.ar_event_ap_types.clear();
@@ -2066,15 +2087,95 @@ pub fn apply_action(
 }
 
 fn spend_ap(state: &mut GameState, ap_type: ApType, cost: u8) -> Result<(), String> {
-    let slot = match ap_type {
-        ApType::Diplomacy => &mut state.dip_ap,
-        ApType::Military => &mut state.mil_ap,
-        ApType::Economic => &mut state.econ_ap,
-    };
-    if *slot < cost {
-        return Err(format!("Insufficient {:?} AP: have {}, need {}", ap_type, *slot, cost));
+    if cost == 0 {
+        return Ok(());
     }
-    *slot -= cost;
+    let maj = if state.major_ap_type == Some(ap_type) {
+        state.major_ap_remaining
+    } else {
+        0
+    };
+    let min = if state.minor_ap_type == Some(ap_type) && !state.minor_ap_used {
+        state.minor_ap_remaining
+    } else {
+        0
+    };
+    let bon = match ap_type {
+        ApType::Diplomacy => state.bonus_diplomacy,
+        ApType::Military => state.bonus_military,
+        ApType::Economic => state.bonus_economic,
+    };
+    let pool_total = maj.saturating_add(min).saturating_add(bon);
+    let raw_total = match ap_type {
+        ApType::Diplomacy => state.dip_ap,
+        ApType::Military => state.mil_ap,
+        ApType::Economic => state.econ_ap,
+    };
+
+    // Backwards-compatible fallback for standalone unit tests that directly set `dip_ap`/`mil_ap`/`econ_ap`
+    // without drafting an Investment Tile or populating separate Major/Minor/Bonus pools.
+    if state.major_ap_type.is_none() && state.minor_ap_type.is_none() && pool_total != raw_total {
+        let slot = match ap_type {
+            ApType::Diplomacy => &mut state.dip_ap,
+            ApType::Military => &mut state.mil_ap,
+            ApType::Economic => &mut state.econ_ap,
+        };
+        if *slot < cost {
+            return Err(format!("Insufficient {:?} AP: have {}, need {}", ap_type, *slot, cost));
+        }
+        *slot -= cost;
+        return Ok(());
+    }
+
+    if pool_total < cost {
+        return Err(format!(
+            "Insufficient {:?} AP: have {} (Major {}, Minor {}, Bonus {}), need {}",
+            ap_type, pool_total, maj, min, bon, cost
+        ));
+    }
+
+    // Rule 5.3.2 Expenditure Logic:
+    // 1. If splittable pools (Major + Bonus) can cover the entire cost, pay from Major first then Bonus,
+    //    keeping any Minor pool intact for its own single expenditure.
+    // 2. If the expenditure requires touching the Minor pool (either Minor-only or combining same-type
+    //    Major + Minor for a single larger cost), drain Major + Bonus first, spend the rest from Minor,
+    //    and IMMEDIATELY discard any unspent Minor remainder (`minor_ap_used = true`, `minor_ap_remaining = 0`).
+    let splittable = maj.saturating_add(bon);
+    if cost <= splittable {
+        let from_maj = cost.min(maj);
+        if from_maj > 0 {
+            state.major_ap_remaining = state.major_ap_remaining.saturating_sub(from_maj);
+        }
+        let from_bon = cost - from_maj;
+        if from_bon > 0 {
+            match ap_type {
+                ApType::Diplomacy => state.bonus_diplomacy = state.bonus_diplomacy.saturating_sub(from_bon),
+                ApType::Military => state.bonus_military = state.bonus_military.saturating_sub(from_bon),
+                ApType::Economic => state.bonus_economic = state.bonus_economic.saturating_sub(from_bon),
+            }
+        }
+    } else {
+        if maj > 0 {
+            state.major_ap_remaining = 0;
+        }
+        if bon > 0 {
+            match ap_type {
+                ApType::Diplomacy => state.bonus_diplomacy = 0,
+                ApType::Military => state.bonus_military = 0,
+                ApType::Economic => state.bonus_economic = 0,
+            }
+        }
+        let from_min = cost - splittable;
+        let leftover_minor = state.minor_ap_remaining.saturating_sub(from_min);
+        state.minor_ap_remaining = 0;
+        state.minor_ap_used = true;
+        if leftover_minor > 0 {
+            state.last_discarded_minor_ap = leftover_minor;
+            state.last_discarded_minor_ap_type = Some(ap_type);
+        }
+    }
+
+    state.sync_ap_totals();
     Ok(())
 }
 
@@ -2290,7 +2391,7 @@ fn execute_advantage_effect_inner(
                 .is_some()
                     && !ignore_ap_cost
                 {
-                    state.econ_ap = state.econ_ap.saturating_sub(1);
+                    let _ = spend_ap(state, ApType::Economic, 1);
                 }
             }
         }
@@ -2310,7 +2411,7 @@ fn execute_advantage_effect_inner(
                 .is_some()
                     && !ignore_ap_cost
                 {
-                    state.dip_ap = state.dip_ap.saturating_sub(1);
+                    let _ = spend_ap(state, ApType::Diplomacy, 1);
                 }
             }
         }
@@ -2332,7 +2433,7 @@ fn execute_advantage_effect_inner(
                 .is_some()
                     && !ignore_ap_cost
                 {
-                    state.dip_ap = state.dip_ap.saturating_sub(1);
+                    let _ = spend_ap(state, ApType::Diplomacy, 1);
                 }
             }
         }
@@ -2350,7 +2451,7 @@ fn execute_advantage_effect_inner(
                 .is_some()
                     && !ignore_ap_cost
                 {
-                    state.dip_ap = state.dip_ap.saturating_sub(1);
+                    let _ = spend_ap(state, ApType::Diplomacy, 1);
                 }
             }
         }
@@ -2365,7 +2466,7 @@ fn execute_advantage_effect_inner(
                     state.tracks_mut(opp).navy_box_squadrons =
                         state.tracks(opp).navy_box_squadrons.saturating_add(1);
                     if !ignore_ap_cost {
-                        state.mil_ap = state.mil_ap.saturating_sub(1);
+                        let _ = spend_ap(state, ApType::Military, 1);
                     }
                 }
             }
@@ -2373,7 +2474,7 @@ fn execute_advantage_effect_inner(
         "Slaving Contracts" => {
             if (ignore_ap_cost || state.mil_ap >= 2) && state.tracks(p).unbuilt_squadrons > 0 {
                 if !ignore_ap_cost {
-                    state.mil_ap = state.mil_ap.saturating_sub(2);
+                    let _ = spend_ap(state, ApType::Military, 2);
                 }
                 let t = state.tracks_mut(p);
                 t.unbuilt_squadrons -= 1;
@@ -4095,6 +4196,15 @@ pub fn collect_public_action_logs(
         }
     }
 
+    // Rule 5.3.2: Log any unused Minor AP remainder discarded after a single Minor expenditure
+    if after.last_discarded_minor_ap > 0 {
+        let mshort = after.last_discarded_minor_ap_type.map_or("AP", ap_short);
+        entries.push(format!(
+            "{}: Rule 5.3.2 discarded {} unspent Minor {} remainder",
+            actor_name, after.last_discarded_minor_ap, mshort
+        ));
+    }
+
     entries
 }
 
@@ -4155,8 +4265,11 @@ pub fn record_ap_audit_action(
                 return;
             };
             let mut accrued_parts = vec![format!(
-                "Tile Base: {} DP / {} MP / {} EP",
-                tdef.diplomacy_ap, tdef.military_ap, tdef.economic_ap
+                "Major: {} {} | Minor (Single): {} {}",
+                after.major_ap_remaining,
+                after.major_ap_type.map_or("AP", ap_short),
+                after.minor_ap_remaining,
+                after.minor_ap_type.map_or("AP", ap_short),
             )];
             let extra_ep = after.econ_ap.saturating_sub(tdef.economic_ap);
             if extra_ep > 0 {
@@ -4516,10 +4629,21 @@ pub fn record_ap_audit_action(
         _ => return,
     };
 
+    let mut final_breakdown = cost_breakdown;
+    if after.last_discarded_minor_ap > 0 {
+        let mshort = after
+            .last_discarded_minor_ap_type
+            .map_or("AP", ap_short);
+        final_breakdown.push_str(&format!(
+            " | Rule 5.3.2: -{} unspent Minor {} discarded",
+            after.last_discarded_minor_ap, mshort
+        ));
+    }
+
     round.steps.push(ApAuditStep {
         step_no,
         action_label,
-        cost_breakdown,
+        cost_breakdown: final_breakdown,
         delta_dip,
         delta_mil,
         delta_econ,

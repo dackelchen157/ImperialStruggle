@@ -58,6 +58,15 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     private int _dipAp;
     private int _milAp;
     private int _econAp;
+    private bool _hasActiveApPools;
+    private string _majorApBadgeText = string.Empty;
+    private string _minorApBadgeText = string.Empty;
+    private bool _isMinorApUsed;
+    private bool _hasBonusAp;
+    private string _bonusApBadgeText = string.Empty;
+    private string _dipApRoleLabel = string.Empty;
+    private string _econApRoleLabel = string.Empty;
+    private string _milApRoleLabel = string.Empty;
     private string _globalDemandText = "-";
     private int _drawDeckCount;
     private int _discardPileCount;
@@ -220,6 +229,15 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
         _brTp = 2; _brDebt = 1; _brDebtLimit = 6; _brNavyBox = 2; _brBonusWarTiles = 1;
         _frTp = 1; _frDebt = 2; _frDebtLimit = 6; _frNavyBox = 1; _frBonusWarTiles = 2;
+        HasActiveApPools = true;
+        MajorApBadgeText = "MAJOR: 3 DP (Splittable)";
+        MinorApBadgeText = "MINOR: 2 EP (1 Action)";
+        IsMinorApUsed = false;
+        HasBonusAp = true;
+        BonusApBadgeText = "EVENT BONUS: +1 MP";
+        DipApRoleLabel = "MAJOR";
+        EconApRoleLabel = "MINOR • 1 ACT";
+        MilApRoleLabel = "BONUS";
         IsDebtDipEligible = true;
         IsDebtEconEligible = false;
         IsDebtMilEligible = true;
@@ -667,7 +685,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             ActionRound = 2,
             Faction = "France",
             TileSummary = "Economic 3 / Military 2 + Event",
-            AccruedSummary = "Tile Base: 0 DP / 2 MP / 3 EP + Event Icon => Start: 0 DP / 2 MP / 3 EP",
+            AccruedSummary = "Major: 3 EP | Minor (Single): 2 MP + Event Icon => Start: 0 DP / 2 MP / 3 EP",
             StartDip = 0,
             StartMil = 2,
             StartEcon = 3,
@@ -677,7 +695,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                 new() { StepNo = 2, ActionLabel = "Skip Event", CostBreakdown = "0 AP", RemDip = 0, RemMil = 2, RemEcon = 3 },
                 new() { StepNo = 3, ActionLabel = "Unflag York Factory", CostBreakdown = "Base 2 • Conflicted (->1) • Protected (+1) = 2 EP", DeltaEcon = -2, RemDip = 0, RemMil = 2, RemEcon = 1 },
                 new() { StepNo = 4, ActionLabel = "Unflag New Orleans", CostBreakdown = "Base 2 • Isolated (->1) = 1 EP", DeltaEcon = -1, RemDip = 0, RemMil = 2, RemEcon = 0 },
-                new() { StepNo = 5, ActionLabel = "Deploy Squadron -> Gulf of Maine", CostBreakdown = "Displace Enemy Squadron = 2 MP", DeltaMil = -2, RemDip = 0, RemMil = 0, RemEcon = 0 },
+                new() { StepNo = 5, ActionLabel = "Deploy Squadron -> Gulf of Maine", CostBreakdown = "Empty Naval Space = 1 MP | Rule 5.3.2: -1 unspent Minor MP discarded", DeltaMil = -2, RemDip = 0, RemMil = 0, RemEcon = 0 },
                 new() { StepNo = 6, ActionLabel = "End Action Round 2", CostBreakdown = "Unspent discarded: 0 DP / 0 MP / 0 EP", RemDip = 0, RemMil = 0, RemEcon = 0 }
             }
         });
@@ -841,6 +859,15 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     public int DipAp { get => _dipAp; private set => SetProperty(ref _dipAp, value); }
     public int MilAp { get => _milAp; private set => SetProperty(ref _milAp, value); }
     public int EconAp { get => _econAp; private set => SetProperty(ref _econAp, value); }
+    public bool HasActiveApPools { get => _hasActiveApPools; private set => SetProperty(ref _hasActiveApPools, value); }
+    public string MajorApBadgeText { get => _majorApBadgeText; private set => SetProperty(ref _majorApBadgeText, value); }
+    public string MinorApBadgeText { get => _minorApBadgeText; private set => SetProperty(ref _minorApBadgeText, value); }
+    public bool IsMinorApUsed { get => _isMinorApUsed; private set => SetProperty(ref _isMinorApUsed, value); }
+    public bool HasBonusAp { get => _hasBonusAp; private set => SetProperty(ref _hasBonusAp, value); }
+    public string BonusApBadgeText { get => _bonusApBadgeText; private set => SetProperty(ref _bonusApBadgeText, value); }
+    public string DipApRoleLabel { get => _dipApRoleLabel; private set => SetProperty(ref _dipApRoleLabel, value); }
+    public string EconApRoleLabel { get => _econApRoleLabel; private set => SetProperty(ref _econApRoleLabel, value); }
+    public string MilApRoleLabel { get => _milApRoleLabel; private set => SetProperty(ref _milApRoleLabel, value); }
     public string GlobalDemandText { get => _globalDemandText; private set => SetProperty(ref _globalDemandText, value); }
 
     public int DrawDeckCount { get => _drawDeckCount; private set => SetProperty(ref _drawDeckCount, value); }
@@ -2123,6 +2150,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         DipAp = st.DipAp;
         MilAp = st.MilAp;
         EconAp = st.EconAp;
+        UpdateApPoolBreakdownDisplay(st);
         GlobalDemandText = st.GlobalDemand.Count > 0 ? string.Join(" • ", st.GlobalDemand) : "-";
         ActiveGlobalDemandTiles.Clear();
         for (int gdIdx = 0; gdIdx < st.GlobalDemand.Count; gdIdx++)
@@ -3329,8 +3357,74 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             return;
         }
         AddLog($"{SelectedHumanFaction}: {DescribeAction(act)}");
+        if (afterSnap.State.LastDiscardedMinorAp > 0)
+        {
+            string mShort = FormatApShort(afterSnap.State.LastDiscardedMinorApType);
+            AddLog($"{SelectedHumanFaction}: Rule 5.3.2 discarded {afterSnap.State.LastDiscardedMinorAp} unspent Minor {mShort} remainder");
+        }
         // Also log any Event-granted War Tile placement with full human tile details
         LogWarTilePlacement(SelectedHumanFaction, revealDetails: true, beforeSnap, afterSnap);
+    }
+
+    private static string FormatApShort(string? apType) => apType switch
+    {
+        "Diplomacy" => "DP",
+        "Economic" => "EP",
+        "Military" => "MP",
+        _ => "AP"
+    };
+
+    private void UpdateApPoolBreakdownDisplay(GameStateDto st)
+    {
+        bool hasPools = !string.IsNullOrEmpty(st.MajorApType) || !string.IsNullOrEmpty(st.MinorApType);
+        HasActiveApPools = hasPools;
+
+        if (!hasPools)
+        {
+            MajorApBadgeText = string.Empty;
+            MinorApBadgeText = string.Empty;
+            IsMinorApUsed = false;
+            HasBonusAp = false;
+            BonusApBadgeText = string.Empty;
+            DipApRoleLabel = string.Empty;
+            EconApRoleLabel = string.Empty;
+            MilApRoleLabel = string.Empty;
+            return;
+        }
+
+        string majShort = FormatApShort(st.MajorApType);
+        string minShort = FormatApShort(st.MinorApType);
+
+        MajorApBadgeText = !string.IsNullOrEmpty(st.MajorApType)
+            ? $"MAJOR: {st.MajorApRemaining} {majShort} (Splittable)"
+            : "MAJOR: —";
+        IsMinorApUsed = st.MinorApUsed;
+        MinorApBadgeText = !string.IsNullOrEmpty(st.MinorApType)
+            ? (st.MinorApUsed
+                ? $"MINOR ({minShort}): Used"
+                : $"MINOR: {st.MinorApRemaining} {minShort} (1 Action)")
+            : "MINOR: —";
+
+        var bonusParts = new List<string>();
+        if (st.BonusDiplomacy > 0) bonusParts.Add($"+{st.BonusDiplomacy} DP");
+        if (st.BonusEconomic > 0) bonusParts.Add($"+{st.BonusEconomic} EP");
+        if (st.BonusMilitary > 0) bonusParts.Add($"+{st.BonusMilitary} MP");
+        HasBonusAp = bonusParts.Count > 0;
+        BonusApBadgeText = HasBonusAp ? $"EVENT/BONUS: {string.Join(" • ", bonusParts)}" : string.Empty;
+
+        string RoleFor(string apType, int bonusAmt)
+        {
+            bool isMaj = string.Equals(st.MajorApType, apType, StringComparison.OrdinalIgnoreCase);
+            bool isMin = string.Equals(st.MinorApType, apType, StringComparison.OrdinalIgnoreCase);
+            if (isMaj && isMin) return st.MinorApUsed ? "MAJOR" : "MAJ + MIN";
+            if (isMaj) return bonusAmt > 0 ? "MAJOR + BON" : "MAJOR";
+            if (isMin) return st.MinorApUsed ? (bonusAmt > 0 ? "BONUS" : "USED") : "MINOR • 1 ACT";
+            return bonusAmt > 0 ? "BONUS" : string.Empty;
+        }
+
+        DipApRoleLabel = RoleFor("Diplomacy", st.BonusDiplomacy);
+        EconApRoleLabel = RoleFor("Economic", st.BonusEconomic);
+        MilApRoleLabel = RoleFor("Military", st.BonusMilitary);
     }
 
     private void LogHumanPlacedBonusWarTile(ActionDto act, UiStateSnapshotDto beforeSnap, UiStateSnapshotDto afterSnap)
@@ -3448,6 +3542,12 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         int netDrawn = afterHand - beforeHand + (act.Type == "PlayEventCard" ? 1 : 0);
         if (netDrawn > 0)
             AddLog($"{aiFaction} draws {netDrawn} Event card{(netDrawn == 1 ? "" : "s")}");
+
+        if (afterSnap.State.LastDiscardedMinorAp > 0)
+        {
+            string mShort = FormatApShort(afterSnap.State.LastDiscardedMinorApType);
+            AddLog($"{aiFaction}: Rule 5.3.2 discarded {afterSnap.State.LastDiscardedMinorAp} unspent Minor {mShort} remainder");
+        }
 
         LogWarTilePlacement(aiFaction, revealDetails: false, beforeSnap, afterSnap);
     }

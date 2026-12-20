@@ -60,7 +60,7 @@
                                FontSize="14"
                                FontWeight="Bold"
                                Foreground="#FFD700" />
-                    <TextBlock Text="Itemized Tile AP accrued, Event / Ministry / Debt modifiers, Protection / Isolation / Conflict cost breakdowns, and running DP / MP / EP balance"
+                    <TextBlock Text="Itemized Major vs. Minor (Rule 5.3.2 remainder discard), Event / Ministry / Debt / TP modifiers, Protection / Isolation / Conflict costs, and running DP / MP / EP balance"
                                FontSize="11"
                                Foreground="#DEC9E8"
                                TextTrimming="CharacterEllipsis" />

@@ -2804,7 +2804,7 @@ fn test_ev04_south_sea_speculation_finance_discount_and_action_log() {
 
     // 3. Verify ConstructSquadron discount: 2 MP (with M-10 Halley) -> 0 MP, and 4 MP base -> 2 MP
     let mut construct_base = state.clone();
-    construct_base.mil_ap = 2;
+    construct_base.add_bonus_ap(crate::data::ApType::Military, 2);
     assert_eq!(
         squadron_construct_cost(&construct_base, Faction::Britain, &data),
         2,
@@ -3712,4 +3712,243 @@ fn test_active_ministry_abilities_bank_of_england_once_per_turn_and_reset() {
         "M-17 Merchant Banks must ignore first 2 Debt taken as Economic AP per Peace turn"
     );
     assert!(state.tracks(Faction::Britain).active_ministries[1].unwrap().is_revealed);
+}
+
+#[test]
+fn test_rule_5_3_2_separate_major_minor_ap_pools_and_discard() {
+    use crate::data::{ApType, SpaceCategory};
+    use crate::rules::{
+        collect_public_action_logs, record_ap_audit_action, shift_space_cost, ApAuditRound,
+    };
+
+    let data = load_repo_data();
+    let mut state = GameState::new(&data, 53200);
+    apply_action(&mut state, &data, &Action::SetupTurn).unwrap();
+
+    // Find three unlocked neutral Political spaces (base cost 2) for Britain:
+    // mark pol_1a and pol_1b as Conflicted so each costs 1 DP to shift, and leave pol_2 unconflicted (2 DP).
+    let mut base2_pol: Vec<usize> = Vec::new();
+    for &idx in &data.map_space_indices {
+        let sd = &data.spaces[idx];
+        if sd.category != SpaceCategory::Political || sd.era_restriction.is_some() {
+            continue;
+        }
+        state.spaces[idx].alignment = Alignment::Neutral;
+        state.spaces[idx].conflict_markers = 0;
+        if shift_space_cost(&state, Faction::Britain, idx, &data) == 2 {
+            base2_pol.push(idx);
+            if base2_pol.len() == 3 {
+                break;
+            }
+        }
+    }
+    assert_eq!(base2_pol.len(), 3, "Need three unlocked 2-DP Political spaces");
+    let pol_1a = base2_pol[0];
+    let pol_1b = base2_pol[1];
+    let pol_2 = base2_pol[2];
+    state.spaces[pol_1a].conflict_markers = 1;
+    state.spaces[pol_1b].conflict_markers = 1;
+    assert_eq!(shift_space_cost(&state, Faction::Britain, pol_1a, &data), 1);
+    assert_eq!(shift_space_cost(&state, Faction::Britain, pol_1b, &data), 1);
+    assert_eq!(shift_space_cost(&state, Faction::Britain, pol_2, &data), 2);
+
+    // --- 1. Minor AP (2 DP) CANNOT split across two 1-DP Political spaces ---
+    let tile_econ4_dip2 = data
+        .investment_tiles
+        .iter()
+        .find(|t| t.major_action == ApType::Economic && t.minor_action == ApType::Diplomacy && t.diplomacy_ap == 2)
+        .expect("Must have Economic / Diplomacy 2 tile")
+        .idx;
+    state.phase = Phase::ActionRoundSelectTile;
+    state.active_player = Faction::Britain;
+    state.action_round = 1;
+    state.available_tiles = vec![tile_econ4_dip2];
+
+    let mut audit_rounds: Vec<ApAuditRound> = Vec::new();
+    let before_draft = state.clone();
+    apply_action(&mut state, &data, &Action::DraftInvestmentTile { tile_idx: tile_econ4_dip2 }).unwrap();
+    record_ap_audit_action(
+        &mut audit_rounds,
+        &before_draft,
+        &state,
+        &Action::DraftInvestmentTile { tile_idx: tile_econ4_dip2 },
+        &data,
+    );
+    if state.phase == Phase::ActionRoundPlayEvent {
+        apply_action(&mut state, &data, &Action::SkipEvent).unwrap();
+    }
+    assert_eq!(state.major_ap_type, Some(ApType::Economic));
+    assert_eq!(state.major_ap_remaining, 4);
+    assert_eq!(state.minor_ap_type, Some(ApType::Diplomacy));
+    assert_eq!(state.minor_ap_remaining, 2);
+    assert!(!state.minor_ap_used);
+
+    // Spend 1 DP from the 2 DP Minor pool on pol_1a -> remaining 1 DP MUST be immediately discarded!
+    let before_minor = state.clone();
+    apply_action(
+        &mut state,
+        &data,
+        &Action::ShiftSpace {
+            space_idx: pol_1a,
+            ap_type: ApType::Diplomacy,
+        },
+    )
+    .unwrap();
+    assert_eq!(state.spaces[pol_1a].alignment, Alignment::Britain);
+    assert!(state.minor_ap_used, "Minor pool must be marked used after single expenditure");
+    assert_eq!(state.minor_ap_remaining, 0, "Unspent Minor remainder must be discarded");
+    assert_eq!(state.dip_ap, 0, "Total Diplomacy AP must be 0 after discarding Minor remainder");
+    assert_eq!(state.last_discarded_minor_ap, 1);
+    assert_eq!(state.last_discarded_minor_ap_type, Some(ApType::Diplomacy));
+    // Major 4 EP pool must remain completely untouched
+    assert_eq!(state.major_ap_remaining, 4);
+    assert_eq!(state.econ_ap, 4);
+
+    // Verify Action Log and AI AP Audit Ledger both report the Rule 5.3.2 remainder discard
+    let logs = collect_public_action_logs(
+        &before_minor,
+        &state,
+        &Action::ShiftSpace { space_idx: pol_1a, ap_type: ApType::Diplomacy },
+        &data,
+    );
+    assert!(
+        logs.iter().any(|l| l.contains("Rule 5.3.2") && l.contains("1 unspent Minor DP")),
+        "Action Log must record Rule 5.3.2 Minor DP discard, got: {:?}",
+        logs
+    );
+    record_ap_audit_action(
+        &mut audit_rounds,
+        &before_minor,
+        &state,
+        &Action::ShiftSpace { space_idx: pol_1a, ap_type: ApType::Diplomacy },
+        &data,
+    );
+    assert!(
+        audit_rounds
+            .last()
+            .unwrap()
+            .steps
+            .last()
+            .unwrap()
+            .cost_breakdown
+            .contains("Rule 5.3.2: -1 unspent Minor DP discarded"),
+        "AI AP Audit Ledger must note discarded Minor remainder"
+    );
+
+    // Attempting to shift a 2nd 1-DP space (pol_1b) MUST fail!
+    assert!(
+        apply_action(
+            &mut state,
+            &data,
+            &Action::ShiftSpace {
+                space_idx: pol_1b,
+                ap_type: ApType::Diplomacy,
+            },
+        )
+        .is_err(),
+        "Cannot split a 2 DP Minor pool across two 1 DP spaces!"
+    );
+
+    // --- 2. Major AP (3 DP) splits freely across 2 DP + 1 DP ---
+    state.spaces[pol_1a].alignment = Alignment::Neutral;
+    state.spaces[pol_1a].conflict_markers = 1;
+    state.spaces[pol_2].alignment = Alignment::Neutral;
+    state.spaces[pol_2].conflict_markers = 0;
+    let tile_dip3_mil2 = data
+        .investment_tiles
+        .iter()
+        .find(|t| t.major_action == ApType::Diplomacy && t.diplomacy_ap == 3)
+        .expect("Must have Diplomacy 3 Major tile")
+        .idx;
+    state.phase = Phase::ActionRoundSelectTile;
+    state.available_tiles = vec![tile_dip3_mil2];
+    apply_action(&mut state, &data, &Action::DraftInvestmentTile { tile_idx: tile_dip3_mil2 }).unwrap();
+    if state.phase == Phase::ActionRoundPlayEvent {
+        apply_action(&mut state, &data, &Action::SkipEvent).unwrap();
+    }
+    assert_eq!(state.major_ap_type, Some(ApType::Diplomacy));
+    assert_eq!(state.major_ap_remaining, 3);
+
+    apply_action(
+        &mut state,
+        &data,
+        &Action::ShiftSpace {
+            space_idx: pol_2,
+            ap_type: ApType::Diplomacy,
+        },
+    )
+    .unwrap();
+    assert_eq!(state.major_ap_remaining, 1);
+    assert_eq!(state.dip_ap, 1);
+
+    apply_action(
+        &mut state,
+        &data,
+        &Action::ShiftSpace {
+            space_idx: pol_1a,
+            ap_type: ApType::Diplomacy,
+        },
+    )
+    .unwrap();
+    assert_eq!(state.major_ap_remaining, 0);
+    assert_eq!(state.dip_ap, 0);
+    assert_eq!(state.spaces[pol_2].alignment, Alignment::Britain);
+    assert_eq!(state.spaces[pol_1a].alignment, Alignment::Britain);
+
+    // --- 3. Same-type Major + Minor (3 MP + 1 MP) combine for a single 4 MP Squadron build ---
+    state.tracks_mut(Faction::Britain).active_ministries = [None, None]; // ensure base 4 MP build cost
+    state.tracks_mut(Faction::Britain).unbuilt_squadrons = 3;
+    state.tracks_mut(Faction::Britain).navy_box_squadrons = 1;
+    state.ar_squadron_cost_discount = 0;
+    state.clear_ap_pools();
+    state.major_ap_type = Some(ApType::Military);
+    state.major_ap_remaining = 3;
+    state.minor_ap_type = Some(ApType::Military);
+    state.minor_ap_remaining = 1;
+    state.minor_ap_used = false;
+    state.sync_ap_totals();
+    assert_eq!(state.mil_ap, 4);
+
+    apply_action(&mut state, &data, &Action::ConstructSquadron).unwrap();
+    assert_eq!(state.tracks(Faction::Britain).navy_box_squadrons, 2);
+    assert_eq!(state.major_ap_remaining, 0);
+    assert_eq!(state.minor_ap_remaining, 0);
+    assert!(state.minor_ap_used);
+    assert_eq!(state.last_discarded_minor_ap, 0);
+
+    // Same-type Major (3 MP) + Minor (2 MP) building 4 MP Squadron discards leftover 1 MP Minor remainder!
+    state.clear_ap_pools();
+    state.major_ap_type = Some(ApType::Military);
+    state.major_ap_remaining = 3;
+    state.minor_ap_type = Some(ApType::Military);
+    state.minor_ap_remaining = 2;
+    state.minor_ap_used = false;
+    state.sync_ap_totals();
+    apply_action(&mut state, &data, &Action::ConstructSquadron).unwrap();
+    assert_eq!(state.tracks(Faction::Britain).navy_box_squadrons, 3);
+    assert_eq!(state.major_ap_remaining, 0);
+    assert_eq!(state.minor_ap_remaining, 0);
+    assert!(state.minor_ap_used);
+    assert_eq!(state.last_discarded_minor_ap, 1);
+
+    // Same-type Major + Minor: Rule 6.1 Debt & Rule 9.1 TP credit Major by default (splittable)
+    state.clear_ap_pools();
+    state.major_ap_type = Some(ApType::Military);
+    state.major_ap_remaining = 2;
+    state.minor_ap_type = Some(ApType::Military);
+    state.minor_ap_remaining = 2;
+    state.minor_ap_used = false;
+    state.sync_ap_totals();
+    state.debt_taken_this_ar = 0;
+    state.tracks_mut(Faction::Britain).debt = 0;
+    state.tracks_mut(Faction::Britain).debt_limit = 6;
+    state.tracks_mut(Faction::Britain).treaty_points = 2;
+
+    apply_action(&mut state, &data, &Action::TakeDebtForAp { ap_type: ApType::Military }).unwrap();
+    assert_eq!(state.major_ap_remaining, 3, "Debt into same-type Major+Minor must credit Major");
+    assert_eq!(state.minor_ap_remaining, 2);
+
+    apply_action(&mut state, &data, &Action::SpendTreatyPointForAp { ap_type: ApType::Military }).unwrap();
+    assert_eq!(state.major_ap_remaining, 4, "TP into same-type Major+Minor must credit Major");
+    assert_eq!(state.minor_ap_remaining, 2);
 }

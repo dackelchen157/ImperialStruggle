@@ -226,6 +226,36 @@ public sealed class GameStateDto
     [JsonPropertyName("active_major_action")]
     public string? ActiveMajorAction { get; set; }
 
+    [JsonPropertyName("major_ap_type")]
+    public string? MajorApType { get; set; }
+
+    [JsonPropertyName("major_ap_remaining")]
+    public int MajorApRemaining { get; set; }
+
+    [JsonPropertyName("minor_ap_type")]
+    public string? MinorApType { get; set; }
+
+    [JsonPropertyName("minor_ap_remaining")]
+    public int MinorApRemaining { get; set; }
+
+    [JsonPropertyName("minor_ap_used")]
+    public bool MinorApUsed { get; set; }
+
+    [JsonPropertyName("bonus_diplomacy")]
+    public int BonusDiplomacy { get; set; }
+
+    [JsonPropertyName("bonus_economic")]
+    public int BonusEconomic { get; set; }
+
+    [JsonPropertyName("bonus_military")]
+    public int BonusMilitary { get; set; }
+
+    [JsonPropertyName("last_discarded_minor_ap")]
+    public int LastDiscardedMinorAp { get; set; }
+
+    [JsonPropertyName("last_discarded_minor_ap_type")]
+    public string? LastDiscardedMinorApType { get; set; }
+
     [JsonPropertyName("can_play_event")]
     public bool CanPlayEvent { get; set; }
 

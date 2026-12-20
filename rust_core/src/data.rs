@@ -656,6 +656,17 @@ pub struct InvestmentTileDef {
     pub bonus_effects: Vec<String>,
 }
 
+impl InvestmentTileDef {
+    #[inline]
+    pub fn ap_for(&self, ap_type: ApType) -> u8 {
+        match ap_type {
+            ApType::Diplomacy => self.diplomacy_ap,
+            ApType::Military => self.military_ap,
+            ApType::Economic => self.economic_ap,
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct WarTileDef {
     pub idx: usize,

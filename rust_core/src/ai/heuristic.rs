@@ -244,7 +244,7 @@ pub fn score_action_prior(
             if *pay_tp { 3.0 } else { 5.0 }
         }
         Action::SkipEvent => 0.8,
-        Action::ShiftSpace { space_idx, .. } => {
+        Action::ShiftSpace { space_idx, ap_type } => {
             let (Some(sd), Some(st)) = (data.spaces.get(*space_idx), state.spaces.get(*space_idx)) else {
                 return 0.5;
             };
@@ -287,7 +287,29 @@ pub fn score_action_prior(
             if sd.connected_advantage.is_some() {
                 value += 1.0;
             }
-            value / cost.max(1.0)
+            let mut score = value / cost.max(1.0);
+            // Rule 5.3.2 Minor AP efficiency: when spending from an unsplit Minor pool (>= 2 AP),
+            // prefer full utilization over spending 1 AP and discarding the remainder.
+            if state.minor_ap_type == Some(*ap_type)
+                && !state.minor_ap_used
+                && state.minor_ap_remaining >= 2
+                && state.major_ap_type != Some(*ap_type)
+            {
+                let bon = match ap_type {
+                    ApType::Diplomacy => state.bonus_diplomacy,
+                    ApType::Military => state.bonus_military,
+                    ApType::Economic => state.bonus_economic,
+                };
+                if bon == 0 {
+                    let c_u8 = cost as u8;
+                    if c_u8 >= state.minor_ap_remaining {
+                        score += 1.1;
+                    } else if c_u8 < state.minor_ap_remaining {
+                        score -= 0.85;
+                    }
+                }
+            }
+            score
         }
         Action::BuildOrRepairFort { space_idx } => {
             let Some(sd) = data.spaces.get(*space_idx) else {

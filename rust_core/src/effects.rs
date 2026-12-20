@@ -1440,11 +1440,9 @@ fn execute_card_effect_inner(
                 execute_card_effect_inner(state, faction, inner, preferred_target, data);
             }
         }
-        CardEffect::GainAp { ap_type, amount, .. } => match ap_type {
-            ApType::Diplomacy => state.dip_ap = state.dip_ap.saturating_add(*amount),
-            ApType::Military => state.mil_ap = state.mil_ap.saturating_add(*amount),
-            ApType::Economic => state.econ_ap = state.econ_ap.saturating_add(*amount),
-        },
+        CardEffect::GainAp { ap_type, amount, .. } => {
+            state.add_bonus_ap(*ap_type, *amount);
+        }
         CardEffect::GainVp { amount } => {
             state.score_vp_for(faction, *amount);
         }
@@ -1455,7 +1453,7 @@ fn execute_card_effect_inner(
         CardEffect::ReduceDebt { amount, econ_ap_for_unused } => {
             let reduced = state.reduce_debt(faction, *amount);
             if *econ_ap_for_unused && reduced < *amount {
-                state.econ_ap = state.econ_ap.saturating_add(*amount - reduced);
+                state.add_bonus_ap(ApType::Economic, *amount - reduced);
             }
         }
         CardEffect::AddOpponentDebt { amount } => {
@@ -2288,11 +2286,7 @@ fn execute_card_effect_inner(
             if units > 0 {
                 if let Some((ap_t, amt)) = ap_reward {
                     let gain = (units as u8).saturating_mul(*amt);
-                    match ap_t {
-                        ApType::Diplomacy => state.dip_ap = state.dip_ap.saturating_add(gain),
-                        ApType::Military => state.mil_ap = state.mil_ap.saturating_add(gain),
-                        ApType::Economic => state.econ_ap = state.econ_ap.saturating_add(gain),
-                    }
+                    state.add_bonus_ap(*ap_t, gain);
                 }
             }
         }
