@@ -1282,7 +1282,7 @@ fn collect_effect_targets(
                     let sd = &data.spaces[idx];
                     is_space_unlocked(state, idx, data)
                         && state.spaces[idx].conflict_markers == 0
-                        && sd.category != SpaceCategory::Fort
+                        && !matches!(sd.category, SpaceCategory::Fort | SpaceCategory::Territory)
                         && sd.category != SpaceCategory::Naval
                         && region.map_or(true, |r| sd.region == r)
                         && category.map_or(true, |c| sd.category == c)
@@ -1303,7 +1303,7 @@ fn collect_effect_targets(
                         let sd = &data.spaces[idx];
                         is_space_unlocked(state, idx, data)
                             && state.spaces[idx].conflict_markers == 0
-                            && sd.category != SpaceCategory::Fort
+                            && !matches!(sd.category, SpaceCategory::Fort | SpaceCategory::Territory)
                             && sd.category != SpaceCategory::Naval
                             && region.map_or(true, |r| sd.region == r)
                     })
@@ -1335,7 +1335,7 @@ fn collect_effect_targets(
                         let sd = &data.spaces[idx];
                         is_space_unlocked(state, idx, data)
                             && sd.region == Region::India
-                            && sd.category != SpaceCategory::Fort
+                            && !matches!(sd.category, SpaceCategory::Fort | SpaceCategory::Territory)
                             && sd.category != SpaceCategory::Naval
                             && state.spaces[idx].conflict_markers == 0
                             && !is_protected_by_opponent(state, faction, idx, data)
@@ -1511,7 +1511,7 @@ fn execute_card_effect_inner(
                         let sd = &data.spaces[idx];
                         is_space_unlocked(state, idx, data)
                             && state.spaces[idx].conflict_markers == 0
-                            && sd.category != SpaceCategory::Fort
+                            && !matches!(sd.category, SpaceCategory::Fort | SpaceCategory::Territory)
                             && sd.category != SpaceCategory::Naval
                             && region.map_or(true, |r| sd.region == r)
                             && category.map_or(true, |c| sd.category == c)
@@ -1531,7 +1531,7 @@ fn execute_card_effect_inner(
                             let sd = &data.spaces[idx];
                             is_space_unlocked(state, idx, data)
                                 && state.spaces[idx].conflict_markers == 0
-                                && sd.category != SpaceCategory::Fort
+                                && !matches!(sd.category, SpaceCategory::Fort | SpaceCategory::Territory)
                                 && sd.category != SpaceCategory::Naval
                                 && region.map_or(true, |r| sd.region == r)
                         })

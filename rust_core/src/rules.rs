@@ -279,6 +279,7 @@ pub fn has_valid_market_connection(
         match nb_def.category {
             SpaceCategory::Political | SpaceCategory::Track => false,
             SpaceCategory::Naval => nb_st.squadron == Some(faction),
+            SpaceCategory::Territory => nb_st.alignment == own_align,
             SpaceCategory::Fort => match nb_def.sub_category {
                 SpaceSubCategory::Territory => nb_st.alignment == own_align,
                 SpaceSubCategory::Fort => nb_st.alignment == own_align && !nb_st.fort_damaged,
@@ -395,7 +396,7 @@ pub fn matching_ap_for_space(sdef: &crate::data::SpaceDef) -> ApType {
     match sdef.category {
         SpaceCategory::Political => ApType::Diplomacy,
         SpaceCategory::Market => ApType::Economic,
-        SpaceCategory::Fort | SpaceCategory::Naval | SpaceCategory::Track => ApType::Military,
+        SpaceCategory::Territory | SpaceCategory::Fort | SpaceCategory::Naval | SpaceCategory::Track => ApType::Military,
     }
 }
 
@@ -1140,6 +1141,10 @@ pub fn get_legal_actions(state: &GameState, data: &GameData) -> Vec<Action> {
                             }
                         }
                     }
+                    SpaceCategory::Territory => {
+                        // Territories cannot be built or flagged with Peace Turn AP;
+                        // they are conquered via War Conquest Points (CP) or specific Events.
+                    }
                     SpaceCategory::Fort => {
                         if sdef.sub_category == SpaceSubCategory::Fort {
                             // Fort hex: build (if neutral), repair (if friendly & damaged),
@@ -1614,9 +1619,15 @@ pub fn apply_action(
                         );
                     }
                 }
+                SpaceCategory::Territory => {
+                    return Err(
+                        "Territory spaces cannot be built or flagged with Peace Turn AP (conquer via War Conquest Points or specific Events)."
+                            .into(),
+                    );
+                }
                 SpaceCategory::Fort => {
                     return Err(
-                        "Territories and Forts cannot be shifted via Peace-turn ShiftSpace (use BuildOrRepairFort or War Conquest Points)."
+                        "Fort spaces cannot be shifted via ShiftSpace (use BuildOrRepairFort with Military AP)."
                             .into(),
                     );
                 }

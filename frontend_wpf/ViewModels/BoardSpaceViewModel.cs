@@ -34,6 +34,7 @@ public sealed class BoardSpaceViewModel : ViewModelBase
     private string? _conflictSource;
     private string? _squadronOwner;
     private bool _isLegalTarget;
+    private bool _isConquestEligible;
     private string _legalActionHint = string.Empty;
     private string _statusBadge = string.Empty;
 
@@ -81,7 +82,8 @@ public sealed class BoardSpaceViewModel : ViewModelBase
     public bool IsPolygon => Shape is "Diamond" or "Hexagon" or "Pentagon" or "Triangle";
     public bool IsRectangle => !IsCircle && !IsPolygon;
     public bool IsTrack => Category == "Track";
-    public bool IsFort => Category == "Fort";
+    public bool IsTerritory => Category == "Territory" || SubCategory == "Territory";
+    public bool IsFort => Category == "Fort" && SubCategory != "Territory";
 
     // --- Real Vassal Artwork Counter Overlays (null-safe fallback for Design Mode / missing files) ---
 
@@ -490,6 +492,16 @@ public sealed class BoardSpaceViewModel : ViewModelBase
         }
     }
 
+    public bool IsConquestEligible
+    {
+        get => _isConquestEligible;
+        set
+        {
+            if (SetProperty(ref _isConquestEligible, value))
+                OnPropertyChanged(nameof(ToolTipText));
+        }
+    }
+
     public string LegalActionHint
     {
         get => _legalActionHint;
@@ -600,6 +612,15 @@ public sealed class BoardSpaceViewModel : ViewModelBase
             var hintStr = IsLegalTarget && !string.IsNullOrEmpty(LegalActionHint)
                 ? $"\nClick: {LegalActionHint}"
                 : "";
+            if (IsTerritory)
+            {
+                return $"{Name} (Territory)\nControl: {Alignment}{cfStr}{exStr}\nRule 7.2.1: Conquered via War Conquest Points (1 CP unflagged / 2 CP enemy) or Events{hintStr}";
+            }
+            if (IsFort)
+            {
+                var buildStr = ControlCost.HasValue ? $" | Build Cost: {ControlCost.Value} MP" : "";
+                return $"{Name} (Fort){buildStr}\nControl: {Alignment}{cfStr}{dmgStr}{exStr}{hintStr}";
+            }
             return $"{Name} ({Category}){costStr}{commStr}\nControl: {Alignment}{sqStr}{cfStr}{dmgStr}{exStr}{hintStr}";
         }
     }

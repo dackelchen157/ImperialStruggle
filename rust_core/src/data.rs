@@ -139,16 +139,21 @@ impl Region {
 pub enum SpaceCategory {
     Political,
     Market,
+    Territory,
     Fort,
     Naval,
     Track,
 }
+
+/// Alias for `SpaceCategory` matching tabletop rule terminology (`SpaceType::Territory`, `SpaceType::Fort`, etc.).
+pub type SpaceType = SpaceCategory;
 
 impl SpaceCategory {
     pub fn parse(s: &str) -> Self {
         match s {
             "Political" => SpaceCategory::Political,
             "Market" => SpaceCategory::Market,
+            "Territory" => SpaceCategory::Territory,
             "Fort" => SpaceCategory::Fort,
             "Naval" => SpaceCategory::Naval,
             _ => SpaceCategory::Track,

@@ -4278,3 +4278,96 @@ fn test_interactive_war_resolution_rule_7_2_1_hudson_bay_and_exact_vp_swing() {
         all_logs
     );
 }
+
+#[test]
+fn test_territories_typed_as_territory_and_blocked_from_peace_ap() {
+    use crate::data::{ApType, SpaceSubCategory, SpaceType};
+
+    let data = load_repo_data();
+
+    // 1. Verify the 6 key Territories (plus all 18 Territories) are typed SpaceType::Territory (NOT Fort)
+    let named_territories = [
+        ("Space_001", "Hudson Bay"),
+        ("Space_017", "Acadia"),
+        ("Space_056", "Gibraltar"),
+        ("Space_059", "Minorca"),
+        ("Space_063", "Asiento"),
+        ("Space_065", "San Agustin"),
+    ];
+    for (sid, label) in named_territories {
+        let idx = data.space_idx(sid).expect(label);
+        let sd = &data.spaces[idx];
+        assert_eq!(
+            sd.category,
+            SpaceType::Territory,
+            "{} ({}) must be SpaceType::Territory, got {:?}",
+            label,
+            sid,
+            sd.category
+        );
+        assert_eq!(sd.sub_category, SpaceSubCategory::Territory);
+    }
+
+    let territory_count = data
+        .spaces
+        .iter()
+        .filter(|s| s.category == SpaceType::Territory)
+        .count();
+    let fort_count = data
+        .spaces
+        .iter()
+        .filter(|s| s.category == SpaceType::Fort)
+        .count();
+    assert_eq!(territory_count, 18, "Expected 18 Territory spaces in data/spaces.json");
+    assert_eq!(fort_count, 6, "Expected 6 actual Fort spaces in data/spaces.json");
+
+    // 2. Verify true Forts remain SpaceType::Fort
+    for sid in ["Space_008", "Space_010", "Space_011", "Space_023", "Space_104", "Space_108"] {
+        let idx = data.space_idx(sid).unwrap();
+        assert_eq!(data.spaces[idx].category, SpaceType::Fort);
+        assert_eq!(data.spaces[idx].sub_category, SpaceSubCategory::Fort);
+    }
+
+    // 3. Verify Territories CANNOT be flagged or built with Peace Turn AP (even with abundant DP/EP/MP)
+    let mut state = GameState::new(&data, 9192);
+    state.phase = Phase::ActionRoundSpendAp;
+    state.active_player = Faction::Britain;
+    state.action_round = 1;
+    state.major_ap_type = Some(ApType::Military);
+    state.major_ap_remaining = 6;
+    state.bonus_diplomacy = 6;
+    state.bonus_economic = 6;
+    state.bonus_military = 6;
+    state.sync_ap_totals();
+
+    let legal = get_legal_actions(&state, &data);
+    for (sid, label) in named_territories {
+        let idx = data.space_idx(sid).unwrap();
+        state.spaces[idx].alignment = Alignment::Neutral;
+
+        assert!(
+            !legal.iter().any(|a| matches!(
+                a,
+                Action::ShiftSpace { space_idx, .. } | Action::BuildOrRepairFort { space_idx }
+                if *space_idx == idx
+            )),
+            "Territory {} ({}) must never expose Peace Turn ShiftSpace or BuildOrRepairFort legal action",
+            label,
+            sid
+        );
+
+        for ap_type in [ApType::Diplomacy, ApType::Economic, ApType::Military] {
+            assert!(
+                apply_action(&mut state, &data, &Action::ShiftSpace { space_idx: idx, ap_type }).is_err(),
+                "ShiftSpace({:?}) on Territory {} must be rejected",
+                ap_type,
+                label
+            );
+        }
+        assert!(
+            apply_action(&mut state, &data, &Action::BuildOrRepairFort { space_idx: idx }).is_err(),
+            "BuildOrRepairFort on Territory {} must be rejected",
+            label
+        );
+    }
+}

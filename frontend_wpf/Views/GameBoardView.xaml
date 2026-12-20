@@ -67,6 +67,29 @@
                     <Setter Property="Fill" Value="#33FFD700" />
                 </DataTrigger>
 
+                <!-- War Resolution Eligible Conquest Target Highlight (pulsating bright gold ring) -->
+                <DataTrigger Binding="{Binding IsConquestEligible}" Value="True">
+                    <Setter Property="Stroke" Value="#FFD700" />
+                    <Setter Property="Fill" Value="#48FFD700" />
+                    <DataTrigger.EnterActions>
+                        <BeginStoryboard x:Name="ConquestPulseStoryboard">
+                            <Storyboard RepeatBehavior="Forever" AutoReverse="True">
+                                <DoubleAnimation Storyboard.TargetProperty="StrokeThickness"
+                                                 From="10"
+                                                 To="24"
+                                                 Duration="0:0:0.7" />
+                                <DoubleAnimation Storyboard.TargetProperty="Opacity"
+                                                 From="0.45"
+                                                 To="1.0"
+                                                 Duration="0:0:0.7" />
+                            </Storyboard>
+                        </BeginStoryboard>
+                    </DataTrigger.EnterActions>
+                    <DataTrigger.ExitActions>
+                        <StopStoryboard BeginStoryboardName="ConquestPulseStoryboard" />
+                    </DataTrigger.ExitActions>
+                </DataTrigger>
+
                 <!-- Hover Highlight -->
                 <Trigger Property="IsMouseOver" Value="True">
                     <Setter Property="Stroke" Value="#FFD700" />

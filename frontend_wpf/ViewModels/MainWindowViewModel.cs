@@ -2025,8 +2025,10 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                 : EconAp <= 0
                     ? $"{meta.Name}: Needs Economic AP to flag Market (have 0 EP)."
                     : $"{meta.Name}: Requires an adjacent un-conflicted {_selectedHumanFaction} Territory, undamaged Fort, Squadron, or Start-of-AR Market (and enough EP; have {EconAp} EP).",
+            "Territory" =>
+                $"{meta.Name}: Territories cannot be built or flagged with Peace Turn AP (conquer via War Conquest Points or Events).",
             "Fort" when meta.SubCategory == "Territory" =>
-                $"{meta.Name}: Territories are conquered via War Conquest Points or Events (not Peace AP).",
+                $"{meta.Name}: Territories cannot be built or flagged with Peace Turn AP (conquer via War Conquest Points or Events).",
             "Fort" => isOwned && !ss.FortDamaged
                 ? $"{meta.Name}: Fort is already built and undamaged."
                 : MilAp <= 0
@@ -2392,6 +2394,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                     vm.SquadronImage = null;
                     vm.ConflictImage = null;
                     vm.IsLegalTarget = false;
+                    vm.IsConquestEligible = false;
                     vm.LegalActionHint = string.Empty;
                     vm.StatusBadge = string.Empty;
                     continue;
@@ -2432,8 +2435,10 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                 }
 
                 bool legal = _legalSpaceActions.TryGetValue(sIdx, out var acts) && acts.Count > 0;
+                bool isConquest = legal && acts!.Any(a => a.Type == "SpendWarConquestPoint");
                 vm.IsLegalTarget = legal;
-                if (legal && acts!.Any(a => a.Type == "SpendWarConquestPoint") && snap.WarResolution is { } wr)
+                vm.IsConquestEligible = isConquest;
+                if (isConquest && snap.WarResolution is { } wr)
                 {
                     var ct = wr.EligibleConquestTargets.FirstOrDefault(t => t.SpaceIdx == sIdx);
                     vm.LegalActionHint = ct is not null ? ct.ActionLabel : "Conquer Territory (CP)";
@@ -2460,6 +2465,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                 {
                     vm.AdvantageImage = null;
                     vm.IsLegalTarget = false;
+                    vm.IsConquestEligible = false;
                     vm.LegalActionHint = string.Empty;
                     vm.StatusBadge = string.Empty;
                 }
@@ -2470,6 +2476,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                         ? AssetImageLoader.TryLoadGrayscale(vm.AdvantageFaceDownImageFile)
                         : AssetImageLoader.TryLoad(vm.AdvantageFaceDownImageFile);
                     vm.IsLegalTarget = false;
+                    vm.IsConquestEligible = false;
                     vm.LegalActionHint = string.Empty;
                     vm.StatusBadge = ast.IsExhausted && !vm.HasAdvantageImage ? "EXH" : string.Empty;
                 }
@@ -2477,6 +2484,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             else if (vm.IsNavyBox)
             {
                 vm.IsLegalTarget = isHumanTurn && HasLegalAction("ConstructSquadron");
+                vm.IsConquestEligible = false;
                 vm.LegalActionHint = vm.IsLegalTarget ? "Construct Squadron" : string.Empty;
                 // Only show text fallback badge if Squadron artwork failed to load
                 vm.StatusBadge = (sqBr is not null && sqFr is not null) ? string.Empty : $"BR:{_brNavyBox}  FR:{_frNavyBox}";
