@@ -3495,3 +3495,221 @@ fn test_compute_ai_move_never_returns_null_across_full_ai_turns() {
         }
     }
 }
+
+#[test]
+fn test_active_ministry_abilities_bank_of_england_once_per_turn_and_reset() {
+    use crate::rules::{
+        can_activate_ministry_slot, collect_public_action_logs, record_ap_audit_action,
+        ApAuditRound,
+    };
+    use crate::state::ActiveMinistrySlot;
+
+    let data = load_repo_data();
+    let mut state = GameState::new(&data, 202608);
+    apply_action(&mut state, &data, &Action::SetupTurn).unwrap();
+
+    let m8_idx = data
+        .ministry_cards
+        .iter()
+        .find(|m| m.id == "M-8")
+        .expect("M-8 Bank of England must exist")
+        .idx;
+    let m5_idx = data
+        .ministry_cards
+        .iter()
+        .find(|m| m.id == "M-5")
+        .expect("M-5 Robert Walpole must exist")
+        .idx;
+
+    // Assign Bank of England (M-8, face-down) in Slot 0 and Robert Walpole (M-5, face-down) in Slot 1
+    state.tracks_mut(Faction::Britain).active_ministries = [
+        Some(ActiveMinistrySlot {
+            ministry_idx: m8_idx,
+            is_revealed: false,
+        }),
+        Some(ActiveMinistrySlot {
+            ministry_idx: m5_idx,
+            is_revealed: false,
+        }),
+    ];
+    state.tracks_mut(Faction::Britain).ministry_used_this_turn = [false, false];
+    state.tracks_mut(Faction::Britain).debt = 3;
+    state.tracks_mut(Faction::Britain).debt_limit = 6;
+    state.phase = Phase::ActionRoundSelectTile;
+    state.active_player = Faction::Britain;
+    state.action_round = 1;
+
+    // Draft a tile -> enter ActionRoundSpendAp
+    let tile_idx = state.available_tiles[0];
+    let mut audit_rounds: Vec<ApAuditRound> = Vec::new();
+    let before_draft = state.clone();
+    apply_action(&mut state, &data, &Action::DraftInvestmentTile { tile_idx }).unwrap();
+    record_ap_audit_action(
+        &mut audit_rounds,
+        &before_draft,
+        &state,
+        &Action::DraftInvestmentTile { tile_idx },
+        &data,
+    );
+    if state.phase == Phase::ActionRoundPlayEvent {
+        apply_action(&mut state, &data, &Action::SkipEvent).unwrap();
+    }
+    assert_eq!(state.phase, Phase::ActionRoundSpendAp);
+
+    // 1. Bank of England (slot 0) and Robert Walpole (slot 1) must both expose ActivateMinistry
+    assert!(can_activate_ministry_slot(&state, Faction::Britain, 0, &data));
+    assert!(can_activate_ministry_slot(&state, Faction::Britain, 1, &data));
+    let legal = get_legal_actions(&state, &data);
+    assert!(
+        legal.contains(&Action::ActivateMinistry { slot_idx: 0 }),
+        "Bank of England (M-8) must expose ActivateMinistry in ActionRoundSpendAp"
+    );
+    assert!(
+        legal.contains(&Action::ActivateMinistry { slot_idx: 1 }),
+        "Robert Walpole (M-5) must expose ActivateMinistry in ActionRoundSpendAp"
+    );
+
+    // 2. Activate Bank of England (M-8): flips face-up, increases Debt Limit 6 -> 7, marks used this turn
+    let before_m8 = state.clone();
+    apply_action(&mut state, &data, &Action::ActivateMinistry { slot_idx: 0 }).unwrap();
+    assert_eq!(
+        state.tracks(Faction::Britain).debt_limit,
+        7,
+        "Bank of England (M-8) printed ability must increase Debt Limit from 6 -> 7"
+    );
+    assert!(
+        state.tracks(Faction::Britain).active_ministries[0]
+            .unwrap()
+            .is_revealed,
+        "Activating Bank of England must reveal it face-up"
+    );
+    assert!(state.tracks(Faction::Britain).ministry_used_this_turn[0]);
+
+    // Verify Action & Combat Log and AI AP Audit Ledger record the activation cleanly
+    let logs = collect_public_action_logs(
+        &before_m8,
+        &state,
+        &Action::ActivateMinistry { slot_idx: 0 },
+        &data,
+    );
+    assert!(
+        logs.iter()
+            .any(|l| l.contains("Bank of England") && l.contains("Debt Limit +1")),
+        "Public log must mention Bank of England Debt Limit +1, got: {:?}",
+        logs
+    );
+    record_ap_audit_action(
+        &mut audit_rounds,
+        &before_m8,
+        &state,
+        &Action::ActivateMinistry { slot_idx: 0 },
+        &data,
+    );
+    assert!(
+        audit_rounds
+            .last()
+            .unwrap()
+            .steps
+            .iter()
+            .any(|s| s.action_label.contains("Bank of England") && s.cost_breakdown.contains("6 -> 7")),
+        "AI AP Audit Ledger must record Bank of England activation"
+    );
+
+    // 3. Cannot activate Bank of England a second time in the same AR or a later AR of the same Turn
+    assert!(!can_activate_ministry_slot(&state, Faction::Britain, 0, &data));
+    assert!(
+        apply_action(&mut state, &data, &Action::ActivateMinistry { slot_idx: 0 }).is_err(),
+        "Bank of England must not be usable twice in the same Turn"
+    );
+
+    // Also test Robert Walpole (M-5): draws 1 and discards 1 (hand size preserved)
+    let hand_before = state.hand_cards(Faction::Britain).len();
+    apply_action(&mut state, &data, &Action::ActivateMinistry { slot_idx: 1 }).unwrap();
+    assert_eq!(state.hand_cards(Faction::Britain).len(), hand_before);
+    assert!(state.tracks(Faction::Britain).ministry_used_this_turn[1]);
+
+    // Advance to AR 3 (same Turn 1): Bank of England must STILL be marked used this turn
+    state.action_round = 3;
+    assert!(!can_activate_ministry_slot(&state, Faction::Britain, 0, &data));
+
+    // 4. Resolve End-of-Turn Scoring / Reset Phase -> refreshes ministry_used_this_turn[0] for next Turn!
+    state.phase = Phase::Scoring;
+    apply_action(&mut state, &data, &Action::ResolveScoring).unwrap();
+    assert!(
+        !state.tracks(Faction::Britain).ministry_used_this_turn[0],
+        "Reset Phase (Step 14) must refresh Bank of England once-per-turn usage flag"
+    );
+    assert!(!state.tracks(Faction::Britain).ministry_used_this_turn[1]);
+
+    // Turn 2 ActionRoundSpendAp: Bank of England is usable again (7 -> 8)!
+    state.phase = Phase::ActionRoundSpendAp;
+    state.active_player = Faction::Britain;
+    assert!(can_activate_ministry_slot(&state, Faction::Britain, 0, &data));
+    apply_action(&mut state, &data, &Action::ActivateMinistry { slot_idx: 0 }).unwrap();
+    assert_eq!(state.tracks(Faction::Britain).debt_limit, 8);
+
+    // 5. Verify M-16 Charles Hanbury Williams (-1 DP to unflag FR Prussia/German States/Russia this AR)
+    //    and M-17 Merchant Banks (ignores first 2 Debt taken as Economic AP even at Debt Limit)
+    let m16_idx = data.ministry_cards.iter().find(|m| m.id == "M-16").unwrap().idx;
+    let m17_idx = data.ministry_cards.iter().find(|m| m.id == "M-17").unwrap().idx;
+    state.tracks_mut(Faction::Britain).active_ministries = [
+        Some(ActiveMinistrySlot {
+            ministry_idx: m16_idx,
+            is_revealed: false,
+        }),
+        Some(ActiveMinistrySlot {
+            ministry_idx: m17_idx,
+            is_revealed: false,
+        }),
+    ];
+    state.tracks_mut(Faction::Britain).ministry_used_this_turn = [false, false];
+    let prussia_idx = data
+        .map_space_indices
+        .iter()
+        .copied()
+        .find(|&idx| data.spaces[idx].name.starts_with("Prussia") && data.spaces[idx].control_cost >= 2)
+        .unwrap();
+    state.spaces[prussia_idx].alignment = Alignment::France;
+    state.spaces[prussia_idx].conflict_markers = 0;
+    let cost_before_m16 = crate::rules::shift_space_cost(&state, Faction::Britain, prussia_idx, &data);
+    apply_action(&mut state, &data, &Action::ActivateMinistry { slot_idx: 0 }).unwrap();
+    assert!(state.ar_ch_williams_discount);
+    let cost_after_m16 = crate::rules::shift_space_cost(&state, Faction::Britain, prussia_idx, &data);
+    assert_eq!(
+        cost_after_m16,
+        cost_before_m16.saturating_sub(1).max(1),
+        "M-16 Charles Hanbury Williams must reduce Dip AP cost to unflag FR Prussia space by 1"
+    );
+
+    // M-17 Merchant Banks: allow taking Economic AP via TakeDebtForAp even at Debt Limit with 0 Debt added
+    let econ_tile = data
+        .investment_tiles
+        .iter()
+        .find(|t| t.economic_ap > 0)
+        .unwrap()
+        .idx;
+    state.selected_tile = Some(econ_tile);
+    state.debt_taken_this_ar = 0;
+    state.turn_m17_ignored_debt = 0;
+    state.tracks_mut(Faction::Britain).debt = 8;
+    state.tracks_mut(Faction::Britain).debt_limit = 8;
+    let ep_before = state.econ_ap;
+    assert!(get_legal_actions(&state, &data).contains(&Action::TakeDebtForAp {
+        ap_type: crate::data::ApType::Economic
+    }));
+    apply_action(
+        &mut state,
+        &data,
+        &Action::TakeDebtForAp {
+            ap_type: crate::data::ApType::Economic,
+        },
+    )
+    .unwrap();
+    assert_eq!(state.econ_ap, ep_before + 1);
+    assert_eq!(
+        state.tracks(Faction::Britain).debt,
+        8,
+        "M-17 Merchant Banks must ignore first 2 Debt taken as Economic AP per Peace turn"
+    );
+    assert!(state.tracks(Faction::Britain).active_ministries[1].unwrap().is_revealed);
+}

@@ -404,6 +404,9 @@ public sealed class FactionTracksDto
     [JsonPropertyName("active_ministries")]
     [JsonConverter(typeof(ActiveMinistrySlotListConverter))]
     public List<ActiveMinistrySlotDto?> ActiveMinistries { get; set; } = new();
+
+    [JsonPropertyName("ministry_used_this_turn")]
+    public List<bool> MinistryUsedThisTurn { get; set; } = new();
 }
 
 public sealed class SpaceStateDto

@@ -395,6 +395,29 @@ pub fn score_action_prior(
             if score.is_finite() { score.max(0.2) } else { 1.0 }
         }
         Action::ActivateAdvantage { .. } => 4.2,
+        Action::ActivateMinistry { slot_idx } => {
+            let mid = state
+                .tracks(faction)
+                .active_ministries
+                .get(*slot_idx)
+                .and_then(|s| *s)
+                .and_then(|s| data.ministry_cards.get(s.ministry_idx))
+                .map_or("", |m| m.id.as_str());
+            match mid {
+                "M-1" | "M-11" | "M-15" | "M-20" | "M-22" => 5.2,
+                "M-4" => 5.5,
+                "M-8" => {
+                    let t = state.tracks(faction);
+                    if t.debt + 2 >= t.debt_limit { 4.8 } else { 3.4 }
+                }
+                "M-9" | "M-16" | "M-21" => 3.8,
+                "M-5" => 2.6,
+                "M-10" => {
+                    if state.tracks(faction).treaty_points <= 2 { 2.8 } else { 1.0 }
+                }
+                _ => 3.0,
+            }
+        }
         Action::ReduceDebt { .. } => {
             let t = state.tracks(faction);
             if t.debt >= t.debt_limit {

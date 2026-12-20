@@ -327,6 +327,15 @@ pub struct GameState {
     /// Temporary AR-scoped -1 EP discount for unflagging opponent Markets in North America (Wheat Advantage).
     #[serde(default)]
     pub ar_na_unflag_discount: u8,
+    /// Temporary AR-scoped -1 DP discount for Britain unflagging FR spaces in Prussia/German States/Russia (M-16 Charles Hanbury Williams).
+    #[serde(default)]
+    pub ar_ch_williams_discount: bool,
+    /// Turn-scoped Global Demand commodity marked by M-21 Townshend Acts (gives -1 EP unflag discount on that commodity's Markets this turn).
+    #[serde(default)]
+    pub turn_townshend_commodity: Option<Commodity>,
+    /// Turn-scoped counter of Debt ignored by Britain when taking Economic AP via M-17 Merchant Banks (max 2 per Peace turn).
+    #[serde(default)]
+    pub turn_m17_ignored_debt: u8,
     /// Squadrons parked on the Turn Track (`[Britain, France]`) returning to Navy Box on next Reset Phase (EV_18, EV_25).
     #[serde(default)]
     pub turn_track_squadrons: [u8; 2],
@@ -461,6 +470,9 @@ impl GameState {
             ar_india_unflag_discount: 0,
             ar_caribbean_unflag_discount: 0,
             ar_na_unflag_discount: 0,
+            ar_ch_williams_discount: false,
+            turn_townshend_commodity: None,
+            turn_m17_ignored_debt: 0,
             turn_track_squadrons: [0, 0],
             ar_start_alignments: None,
             ar_start_squadrons: None,

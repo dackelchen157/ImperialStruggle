@@ -72,6 +72,8 @@ pub enum Action {
     SpendTreatyPointForAp { ap_type: ApType },
     /// Activates (exhausts) an owned unexhausted Advantage tile for its AR bonus.
     ActivateAdvantage { advantage_idx: usize },
+    /// Activates a once-per-turn active Ministry card ability in `slot_idx` (0 or 1), revealing it if face-down.
+    ActivateMinistry { slot_idx: usize },
     /// Finishes the current Action Round and hands control to the next player/phase.
     EndActionRound,
     /// Resolves End-of-Turn Region Awards, Global Demand, and Housekeeping.
@@ -439,6 +441,26 @@ pub fn compute_shift_cost_breakdown(
             cost = cost.saturating_sub(1).max(1);
             ministry_discount = true;
         }
+        // M-16 Charles Hanbury Williams: FR-flagged Prussia, German States, Russia cost -1 Dip AP to unflag this AR
+        if state.ar_ch_williams_discount
+            && sstate.alignment == Alignment::France
+            && (sdef.name.starts_with("Prussia")
+                || sdef.name.starts_with("German States")
+                || sdef.name.starts_with("Russia"))
+        {
+            cost = cost.saturating_sub(1).max(1);
+            ministry_discount = true;
+        }
+        // M-21 Townshend Acts: Markets of the marked Global Demand commodity cost -1 Econ AP to unflag this turn
+        if let Some(marked_comm) = state.turn_townshend_commodity {
+            if sdef.category == SpaceCategory::Market
+                && sstate.alignment == Alignment::France
+                && sdef.commodity == Some(marked_comm)
+            {
+                cost = cost.saturating_sub(1).max(1);
+                ministry_discount = true;
+            }
+        }
     }
 
     // 6. Regional Market unflag discounts from Advantage Tiles (Silk/Textiles, Fruit/Rum, Wheat) — min 1 AP
@@ -667,6 +689,123 @@ pub fn can_activate_advantage(
         }
         "Slaving Contracts" => state.mil_ap >= 2 && state.tracks(p).unbuilt_squadrons > 0,
         _ => true,
+    }
+}
+
+/// Counts France-controlled Savoy, Sardinia, and Spain/Austria Prestige spaces (max 3) for M-1 The Cardinal Ministers.
+fn count_m1_cardinal_ministers_bonus(state: &GameState, data: &GameData) -> u8 {
+    let mut cnt: u8 = 0;
+    for &idx in &data.map_space_indices {
+        if state.spaces[idx].alignment != Alignment::France {
+            continue;
+        }
+        let sd = &data.spaces[idx];
+        let qualifies = sd.name.starts_with("Savoy")
+            || sd.name.starts_with("Sardinia")
+            || (sd.is_prestige && (sd.name.starts_with("Spain") || sd.name.starts_with("Austria")));
+        if qualifies {
+            cnt = cnt.saturating_add(1);
+        }
+    }
+    cnt.min(3)
+}
+
+/// Counts France's Scotland/Ireland spaces (+1 if Jacobite Victory marker is active, max 4) for M-4 Jacobite Uprisings.
+fn count_m4_jacobite_vp(state: &GameState, data: &GameData) -> u8 {
+    let mut cnt: u8 = 0;
+    for &idx in &data.map_space_indices {
+        if state.spaces[idx].alignment != Alignment::France {
+            continue;
+        }
+        let sd = &data.spaces[idx];
+        if sd.name.starts_with("Scotland") || sd.name.starts_with("Ireland") {
+            cnt = cnt.saturating_add(1);
+        }
+    }
+    cnt = cnt.saturating_add(state.jacobite_victory_markers);
+    cnt.min(4)
+}
+
+/// Returns true if the active Ministry card in `slot_idx` (0 or 1) has an active once-per-turn
+/// triggerable ability whose conditions are currently met during `ActionRoundSpendAp`.
+pub fn can_activate_ministry_slot(
+    state: &GameState,
+    p: Faction,
+    slot_idx: usize,
+    data: &GameData,
+) -> bool {
+    if slot_idx >= 2 || state.phase != Phase::ActionRoundSpendAp || state.active_player != p {
+        return false;
+    }
+    let tracks = state.tracks(p);
+    if tracks.ministry_used_this_turn[slot_idx] {
+        return false;
+    }
+    let Some(slot) = tracks.active_ministries[slot_idx] else {
+        return false;
+    };
+    let Some(mdef) = data.ministry_cards.get(slot.ministry_idx) else {
+        return false;
+    };
+    let tile_def = state
+        .selected_tile
+        .and_then(|tid| data.investment_tiles.get(tid));
+
+    match mdef.id.as_str() {
+        // M-1 The Cardinal Ministers (FR): Once/turn when tile has any Dip AP -> +1..3 Dip AP
+        "M-1" => {
+            tile_def.map_or(false, |t| t.diplomacy_ap > 0)
+                && count_m1_cardinal_ministers_bonus(state, data) > 0
+        }
+        // M-4 Jacobite Uprisings (FR): Once/turn spend 3 Mil AP -> score 1..4 VP for FR Scotland/Ireland + Jacobite Victory
+        "M-4" => state.mil_ap >= 3 && count_m4_jacobite_vp(state, data) > 0,
+        // M-5 Robert Walpole (BR): Once/turn draw 1 Event card, then discard 1 Event card
+        "M-5" => {
+            !state.draw_deck_order.is_empty()
+                || state.card_zones.iter().any(|&z| z == CardZone::InDiscardPile)
+        }
+        // M-8 Bank of England (BR): Once/turn increase Debt Limit by 1 (printed 2nd Printing text)
+        "M-8" => tracks.debt_limit < 30,
+        // M-9 New World Huguenots (FR): Once/turn place 1 Huguenots marker on a FR Territory in NA/Caribbean without one
+        "M-9" => data.map_space_indices.iter().any(|&idx| {
+            let sd = &data.spaces[idx];
+            sd.sub_category == SpaceSubCategory::Territory
+                && matches!(sd.region, Region::NorthAmerica | Region::Caribbean)
+                && state.spaces[idx].alignment == Alignment::France
+                && !state.spaces[idx].huguenot_marker
+        }),
+        // M-10 Edmond Halley (BR): Once/turn if BR has Squadron in Europe, discard 1 Event card -> +1 TP
+        "M-10" => {
+            let has_eu_sq = data.map_space_indices.iter().any(|&idx| {
+                data.spaces[idx].category == SpaceCategory::Naval
+                    && data.spaces[idx].region == Region::Europe
+                    && state.spaces[idx].squadron == Some(Faction::Britain)
+            });
+            has_eu_sq && !state.hand_cards(p).is_empty()
+        }
+        // M-11 Choiseul (FR): Once/turn when taking a Military action -> +1 Mil AP
+        "M-11" => tile_def.map_or(false, |t| t.military_ap > 0),
+        // M-15 Pitt the Elder (BR): Once/turn when taking a Diplomatic action -> +1 Dip AP
+        "M-15" => tile_def.map_or(false, |t| t.diplomacy_ap > 0),
+        // M-16 Charles Hanbury Williams (BR): Once/turn FR spaces in Prussia/German States/Russia cost -1 Dip AP to unflag this AR
+        "M-16" => !state.ar_ch_williams_discount,
+        // M-20 Papacy-Hanover Negotiations (BR): Once/turn when taking a Diplomatic action -> +2 Dip AP for Scotland/Ireland
+        "M-20" => {
+            tile_def.map_or(false, |t| t.diplomacy_ap > 0)
+                && data.map_space_indices.iter().any(|&idx| {
+                    let sd = &data.spaces[idx];
+                    (sd.name.starts_with("Scotland") || sd.name.starts_with("Ireland"))
+                        && state.spaces[idx].alignment != Alignment::Britain
+                })
+        }
+        // M-21 Townshend Acts (BR): Once/turn mark a Global Demand commodity (-1 EP to unflag its Markets this turn)
+        "M-21" => state.turn_townshend_commodity.is_none() && !state.global_demand.is_empty(),
+        // M-22 Edmund Burke (BR): Once/turn when Major Action is Diplomacy -> +1..2 Dip AP (1 per BR Ireland space)
+        "M-22" => {
+            state.active_major_action == Some(ApType::Diplomacy)
+                && crate::effects::count_country_flags(state, "Ireland", Faction::Britain, data) > 0
+        }
+        _ => false,
     }
 }
 
@@ -988,10 +1127,16 @@ pub fn get_legal_actions(state: &GameState, data: &GameData) -> Vec<Action> {
 
             // 5. Rule 6.1: Take Debt for +1 AP into any eligible AP type
             //    (drafted Investment Tile's Major AP, Minor AP, or any AP granted by an Event this AR),
-            //    up to Debt Limit, max 2 per Action Round.
-            if state.debt_taken_this_ar < 2 && state.tracks(p).debt < state.tracks(p).debt_limit {
+            //    up to Debt Limit, max 2 per Action Round (M-17 Merchant Banks allows first 2 Econ Debt even at limit).
+            if state.debt_taken_this_ar < 2 {
+                let under_limit = state.tracks(p).debt < state.tracks(p).debt_limit;
+                let has_m17_free_econ = p == Faction::Britain
+                    && state.turn_m17_ignored_debt < 2
+                    && state.has_active_ministry(Faction::Britain, "M-17", data);
                 for ap_type in eligible_debt_ap_types(state, data) {
-                    actions.push(Action::TakeDebtForAp { ap_type });
+                    if under_limit || (has_m17_free_econ && ap_type == ApType::Economic) {
+                        actions.push(Action::TakeDebtForAp { ap_type });
+                    }
                 }
             }
 
@@ -1010,6 +1155,13 @@ pub fn get_legal_actions(state: &GameState, data: &GameData) -> Vec<Action> {
                             advantage_idx: adv.idx,
                         });
                     }
+                }
+            }
+
+            // 6b. Activate an active once-per-turn Ministry card ability (M-1, M-4, M-5, M-8, M-9, M-10, M-11, M-15, M-16, M-20, M-21, M-22)
+            for slot_idx in 0..2 {
+                if can_activate_ministry_slot(state, p, slot_idx, data) {
+                    actions.push(Action::ActivateMinistry { slot_idx });
                 }
             }
 
@@ -1218,6 +1370,7 @@ pub fn apply_action(
             state.ar_india_unflag_discount = 0;
             state.ar_caribbean_unflag_discount = 0;
             state.ar_na_unflag_discount = 0;
+            state.ar_ch_williams_discount = false;
 
             // Snapshot Start-of-AR alignments, squadrons, and Market Isolation BFS
             capture_ar_start_snapshot(state, data);
@@ -1666,7 +1819,13 @@ pub fn apply_action(
                 return Err("TakeDebtForAp only valid in ActionRoundSpendAp.".into());
             }
             let p = state.active_player;
-            if state.debt_taken_this_ar >= 2 || state.tracks(p).debt >= state.tracks(p).debt_limit {
+            let m17_ignores = p == Faction::Britain
+                && *ap_type == ApType::Economic
+                && state.turn_m17_ignored_debt < 2
+                && state.has_active_ministry(Faction::Britain, "M-17", data);
+            if state.debt_taken_this_ar >= 2
+                || (!m17_ignores && state.tracks(p).debt >= state.tracks(p).debt_limit)
+            {
                 return Err("Cannot take more Debt this Action Round.".into());
             }
             if !eligible_debt_ap_types(state, data).contains(ap_type) {
@@ -1676,7 +1835,12 @@ pub fn apply_action(
                 ));
             }
             state.debt_taken_this_ar += 1;
-            state.add_debt(p, 1, data);
+            if m17_ignores {
+                state.turn_m17_ignored_debt = state.turn_m17_ignored_debt.saturating_add(1);
+                state.reveal_ministry(Faction::Britain, "M-17", data);
+            } else {
+                state.add_debt(p, 1, data);
+            }
             // M-23 Turgot: first Debt taken per AR grants +1 extra AP if FR has more Available Debt
             let extra = if p == Faction::France
                 && state.debt_taken_this_ar == 1
@@ -1736,6 +1900,109 @@ pub fn apply_action(
             state.advantage_used_this_ar = true;
             execute_advantage_effect_inner(state, p, *advantage_idx, false, data);
         }
+        Action::ActivateMinistry { slot_idx } => {
+            if state.phase != Phase::ActionRoundSpendAp {
+                return Err("ActivateMinistry only valid in ActionRoundSpendAp.".into());
+            }
+            let p = state.active_player;
+            if !can_activate_ministry_slot(state, p, *slot_idx, data) {
+                return Err(
+                    "Ministry ability cannot be activated (already used this turn, passive-only, or condition not met)."
+                        .into(),
+                );
+            }
+            let m_idx = state.tracks(p).active_ministries[*slot_idx]
+                .ok_or("Empty Ministry slot.")?
+                .ministry_idx;
+            let mid = data
+                .ministry_cards
+                .get(m_idx)
+                .ok_or("Invalid ministry_idx.")?
+                .id
+                .clone();
+
+            // Reveal the Ministry card (if still face-down) and mark its once-per-turn ability used
+            if let Some(ref mut slot) = state.tracks_mut(p).active_ministries[*slot_idx] {
+                slot.is_revealed = true;
+            }
+            state.tracks_mut(p).ministry_used_this_turn[*slot_idx] = true;
+
+            match mid.as_str() {
+                "M-1" => {
+                    let bonus = count_m1_cardinal_ministers_bonus(state, data);
+                    state.dip_ap = state.dip_ap.saturating_add(bonus);
+                }
+                "M-4" => {
+                    spend_ap(state, ApType::Military, 3)?;
+                    let vp = count_m4_jacobite_vp(state, data) as i8;
+                    if vp > 0 {
+                        state.score_vp_for(Faction::France, vp);
+                        check_vp_instant_victory(state);
+                    }
+                }
+                "M-5" => {
+                    let prev_len = state.hand_cards(p).len();
+                    draw_event_cards(state, p, 1);
+                    trim_hand_to_limit(state, p, prev_len, data);
+                }
+                "M-8" => {
+                    let t = state.tracks_mut(p);
+                    t.debt_limit = t.debt_limit.saturating_add(1).min(30);
+                }
+                "M-9" => {
+                    let best_terr = data
+                        .map_space_indices
+                        .iter()
+                        .copied()
+                        .filter(|&idx| {
+                            let sd = &data.spaces[idx];
+                            sd.sub_category == SpaceSubCategory::Territory
+                                && matches!(sd.region, Region::NorthAmerica | Region::Caribbean)
+                                && state.spaces[idx].alignment == Alignment::France
+                                && !state.spaces[idx].huguenot_marker
+                        })
+                        .max_by_key(|&idx| (data.spaces[idx].control_cost, usize::MAX - idx));
+                    if let Some(t_idx) = best_terr {
+                        state.spaces[t_idx].huguenot_marker = true;
+                    }
+                }
+                "M-10" => {
+                    let cur_len = state.hand_cards(p).len();
+                    if cur_len > 0 {
+                        trim_hand_to_limit(state, p, cur_len - 1, data);
+                        state.tracks_mut(p).treaty_points =
+                            state.tracks(p).treaty_points.saturating_add(1);
+                    }
+                }
+                "M-11" => {
+                    state.mil_ap = state.mil_ap.saturating_add(1);
+                }
+                "M-15" => {
+                    state.dip_ap = state.dip_ap.saturating_add(1);
+                }
+                "M-16" => {
+                    state.ar_ch_williams_discount = true;
+                }
+                "M-20" => {
+                    state.dip_ap = state.dip_ap.saturating_add(2);
+                }
+                "M-21" => {
+                    // Pick the Global Demand commodity with the most opponent-controlled Markets
+                    let best_comm = state
+                        .global_demand
+                        .iter()
+                        .copied()
+                        .max_by_key(|&c| count_commodity_markets(state, c, data).1);
+                    state.turn_townshend_commodity = best_comm;
+                }
+                "M-22" => {
+                    let ire = crate::effects::count_country_flags(state, "Ireland", Faction::Britain, data)
+                        .min(2) as u8;
+                    state.dip_ap = state.dip_ap.saturating_add(ire);
+                }
+                _ => {}
+            }
+        }
         Action::EndActionRound => {
             if state.phase != Phase::ActionRoundSpendAp {
                 return Err("EndActionRound only valid in ActionRoundSpendAp.".into());
@@ -1761,6 +2028,7 @@ pub fn apply_action(
             state.ar_india_unflag_discount = 0;
             state.ar_caribbean_unflag_discount = 0;
             state.ar_na_unflag_discount = 0;
+            state.ar_ch_williams_discount = false;
             state.ar_start_alignments = None;
             state.ar_start_squadrons = None;
             state.ar_start_isolated = None;
@@ -2320,6 +2588,9 @@ fn apply_turn_setup(state: &mut GameState, data: &GameData) {
     //   and players may optionally exchange any still face-down (`is_revealed == false`) Ministry card.
     state.ministry_phase_done = [false, false];
     state.ministry_slot_exchanged = [[false, false], [false, false]];
+    state.ar_ch_williams_discount = false;
+    state.turn_townshend_commodity = None;
+    state.turn_m17_ignored_debt = 0;
 
     let is_first_turn_of_era = state.turn % 2 == 1;
     if is_first_turn_of_era {
@@ -2476,6 +2747,32 @@ fn apply_end_of_turn_scoring(state: &mut GameState, data: &GameData) {
                 state.reveal_ministry(Faction::France, "M-12", data);
             }
         }
+        // M-14 Voltaire: When the Europe Award is given, France gains +1 TP per multi-space country with a FR Prestige space (max 3)
+        if region == Region::Europe
+            && (br > fr || fr > br)
+            && margin >= min_margin
+            && state.has_active_ministry(Faction::France, "M-14", data)
+        {
+            let prefixes = ["Spain", "Austria", "Prussia", "German States", "Scotland", "Ireland", "Russia"];
+            let mut m14_tp: u8 = 0;
+            for pref in prefixes {
+                let has_fr_prestige = data.map_space_indices.iter().any(|&idx| {
+                    let sd = &data.spaces[idx];
+                    sd.region == Region::Europe
+                        && sd.is_prestige
+                        && sd.name.starts_with(pref)
+                        && state.spaces[idx].alignment == Alignment::France
+                });
+                if has_fr_prestige {
+                    m14_tp = m14_tp.saturating_add(1);
+                }
+            }
+            if m14_tp > 0 {
+                state.tracks_mut(Faction::France).treaty_points =
+                    state.tracks(Faction::France).treaty_points.saturating_add(m14_tp.min(3));
+                state.reveal_ministry(Faction::France, "M-14", data);
+            }
+        }
         if state.phase == Phase::GameOver {
             return;
         }
@@ -2554,12 +2851,16 @@ fn apply_end_of_turn_scoring(state: &mut GameState, data: &GameData) {
         return;
     }
 
-    // Peace Step 14 (Reset Phase): refresh all Advantages and return Turn Track Squadrons to Navy Box
+    // Peace Step 14 (Reset Phase): refresh all Advantages, Ministry per-turn abilities, and Turn Track Squadrons
     for adv in &mut state.advantages {
         adv.is_exhausted = false;
         adv.acquired_this_turn = false;
     }
+    state.ar_ch_williams_discount = false;
+    state.turn_townshend_commodity = None;
+    state.turn_m17_ignored_debt = 0;
     for f in [Faction::Britain, Faction::France] {
+        state.tracks_mut(f).ministry_used_this_turn = [false, false];
         let returning = state.turn_track_squadrons[f.idx()];
         if returning > 0 {
             state.tracks_mut(f).navy_box_squadrons =
@@ -3653,6 +3954,48 @@ pub fn collect_public_action_logs(
                 }
             }
         }
+        Action::ActivateMinistry { slot_idx } => {
+            if let Some(slot) = before.tracks(actor).active_ministries.get(*slot_idx).and_then(|s| *s) {
+                if let Some(mdef) = data.ministry_cards.get(slot.ministry_idx) {
+                    let mut parts = Vec::new();
+                    let dl_before = before.tracks(actor).debt_limit;
+                    let dl_after = after.tracks(actor).debt_limit;
+                    if dl_after > dl_before {
+                        parts.push(format!("Debt Limit +{} ({} -> {})", dl_after - dl_before, dl_before, dl_after));
+                    }
+                    let dp_gain = after.dip_ap.saturating_sub(before.dip_ap);
+                    let mp_gain = after.mil_ap.saturating_sub(before.mil_ap);
+                    let ep_gain = after.econ_ap.saturating_sub(before.econ_ap);
+                    if dp_gain > 0 { parts.push(format!("+{} DP", dp_gain)); }
+                    if mp_gain > 0 { parts.push(format!("+{} MP", mp_gain)); }
+                    if ep_gain > 0 { parts.push(format!("+{} EP", ep_gain)); }
+                    let mp_paid = before.mil_ap.saturating_sub(after.mil_ap);
+                    if mp_paid > 0 { parts.push(format!("paid {} MP", mp_paid)); }
+                    if after.vp != before.vp {
+                        let swing = (after.vp as i16 - before.vp as i16).abs();
+                        parts.push(format!("+{} VP (VP now {})", swing, after.vp));
+                    }
+                    let tp_gain = after.tracks(actor).treaty_points.saturating_sub(before.tracks(actor).treaty_points);
+                    if tp_gain > 0 { parts.push(format!("discarded 1 Event -> +{} TP", tp_gain)); }
+                    if mdef.id == "M-5" { parts.push("drew 1 Event & discarded 1 Event".into()); }
+                    if after.ar_ch_williams_discount && !before.ar_ch_williams_discount {
+                        parts.push("-1 DP to unflag FR in Prussia/German States/Russia this AR".into());
+                    }
+                    if let Some(comm) = after.turn_townshend_commodity {
+                        if before.turn_townshend_commodity.is_none() {
+                            parts.push(format!("marked Global Demand {:?} (-1 EP unflag this turn)", comm));
+                        }
+                    }
+                    if let Some(t_idx) = data.map_space_indices.iter().copied().find(|&idx| {
+                        after.spaces[idx].huguenot_marker && !before.spaces[idx].huguenot_marker
+                    }) {
+                        parts.push(format!("placed Huguenots marker on {}", data.spaces[t_idx].name));
+                    }
+                    let suffix = if parts.is_empty() { String::new() } else { format!(" -> {}", parts.join("; ")) };
+                    entries.push(format!("{} activates Ministry [{}]{}", actor_name, mdef.title, suffix));
+                }
+            }
+        }
         Action::EndActionRound => {
             entries.push(format!("{} ends Action Round {}", actor_name, before.action_round));
         }
@@ -4115,6 +4458,53 @@ pub fn record_ap_audit_action(
                 notes.join(" • ")
             };
             (format!("Activate Advantage [{}]", aname), note_str)
+        }
+        Action::ActivateMinistry { slot_idx } => {
+            let mtitle = before
+                .tracks(actor)
+                .active_ministries
+                .get(*slot_idx)
+                .and_then(|s| *s)
+                .and_then(|s| data.ministry_cards.get(s.ministry_idx))
+                .map_or("Ministry", |m| m.title.as_str());
+            let mut notes = Vec::new();
+            if after.tracks(actor).debt_limit > before.tracks(actor).debt_limit {
+                notes.push(format!(
+                    "Debt Limit {} -> {}",
+                    before.tracks(actor).debt_limit,
+                    after.tracks(actor).debt_limit
+                ));
+            }
+            if delta_dip > 0 {
+                notes.push(format!("+{} DP", delta_dip));
+                round.accrued_summary.push_str(&format!(" | {}: +{} DP", mtitle, delta_dip));
+            }
+            if delta_mil > 0 {
+                notes.push(format!("+{} MP", delta_mil));
+                round.accrued_summary.push_str(&format!(" | {}: +{} MP", mtitle, delta_mil));
+            } else if delta_mil < 0 {
+                notes.push(format!("Paid {} MP", -delta_mil));
+            }
+            if delta_econ > 0 {
+                notes.push(format!("+{} EP", delta_econ));
+                round.accrued_summary.push_str(&format!(" | {}: +{} EP", mtitle, delta_econ));
+            }
+            if after.vp != before.vp {
+                notes.push(format!("VP {} -> {}", before.vp, after.vp));
+            }
+            if after.tracks(actor).treaty_points > before.tracks(actor).treaty_points {
+                notes.push("+1 TP".into());
+            }
+            if after.ar_ch_williams_discount && !before.ar_ch_williams_discount {
+                notes.push("-1 DP unflag PR/DE/RU this AR".into());
+            }
+            if after.turn_townshend_commodity.is_some() && before.turn_townshend_commodity.is_none() {
+                notes.push("Marked GD commodity (-1 EP unflag)".into());
+            }
+            if notes.is_empty() {
+                notes.push("Once-per-turn ability (0 AP)".into());
+            }
+            (format!("Activate Ministry [{}]", mtitle), notes.join(" • "))
         }
         Action::EndActionRound => (
             format!("End Action Round {}", before.action_round),

@@ -10,6 +10,10 @@ public sealed class CardViewModel : ViewModelBase
     private bool _isFirstInHand;
     private bool _isRevealed;
     private bool _isSelectedInModal;
+    private bool _canActivateMinistryAbility;
+    private bool _isMinistryAbilityUsedThisTurn;
+    private string _ministryAbilityButtonText = string.Empty;
+    private string _ministryAbilityToolTip = string.Empty;
     private string _zone = string.Empty;
     private BitmapImage? _cardImage;
     private BitmapImage? _cardBackImage;
@@ -29,6 +33,33 @@ public sealed class CardViewModel : ViewModelBase
     public bool IsOpponentCard { get; init; }
     public bool IsEmptySlot { get; init; }
     public bool IsOccupiedSlot => !IsEmptySlot;
+    public int MinistrySlotIndex { get; init; } = -1;
+    public bool HasActiveMinistryAbility { get; init; }
+    public bool ShowMinistryAbilityButton => !IsEmptySlot && !IsOpponentCard && HasActiveMinistryAbility;
+
+    public bool CanActivateMinistryAbility
+    {
+        get => _canActivateMinistryAbility;
+        set => SetProperty(ref _canActivateMinistryAbility, value);
+    }
+
+    public bool IsMinistryAbilityUsedThisTurn
+    {
+        get => _isMinistryAbilityUsedThisTurn;
+        set => SetProperty(ref _isMinistryAbilityUsedThisTurn, value);
+    }
+
+    public string MinistryAbilityButtonText
+    {
+        get => _ministryAbilityButtonText;
+        set => SetProperty(ref _ministryAbilityButtonText, value);
+    }
+
+    public string MinistryAbilityToolTip
+    {
+        get => _ministryAbilityToolTip;
+        set => SetProperty(ref _ministryAbilityToolTip, value);
+    }
 
     public BitmapImage? CardImage
     {
@@ -157,4 +188,5 @@ public sealed class CardViewModel : ViewModelBase
 
     public ICommand? PlayCommand { get; init; }
     public ICommand? ToggleSelectCommand { get; init; }
+    public ICommand? ActivateMinistryCommand { get; init; }
 }

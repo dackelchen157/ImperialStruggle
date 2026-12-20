@@ -239,22 +239,34 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         AddGlobalDemandTile("Sugar", 1, "Succession", "GD_Sugar", "Assets/Tiles/GD_Sugar.png");
         AddGlobalDemandTile("Cotton", 2, "Succession", "GD_Cotton", "Assets/Tiles/GD_Cotton.png");
 
-        // Sample Active Ministries (Left Sidebar: 2 Human slots showing both REVEALED and HIDDEN states)
+        // Sample Active Ministries (Left Sidebar: 2 Human slots showing REVEALED active ability button + Used this Turn badge)
         ActiveMinistries.Add(new CardViewModel
         {
-            Index = 0, Id = "M-5", Title = "Robert Walpole", CardType = "Ministry", Era = "Succession",
-            Faction = "Britain", KeywordsText = "Governance", IsRevealed = true,
-            ImageFile = "Assets/Cards/M-5.jpg", CardImage = AssetImageLoader.TryLoad("Assets/Cards/M-5.jpg"),
+            Index = 7, Id = "M-8", Title = "Bank of England", CardType = "Ministry", Era = "Succession",
+            Faction = "Britain", KeywordsText = "Finance", IsRevealed = true,
+            MinistrySlotIndex = 0,
+            HasActiveMinistryAbility = true,
+            CanActivateMinistryAbility = true,
+            IsMinistryAbilityUsedThisTurn = false,
+            MinistryAbilityButtonText = "Debt Limit +1 (1/Turn)",
+            MinistryAbilityToolTip = "Bank of England (M-8): Once per turn, increase your Debt Limit by 1. Ready to activate.",
+            ImageFile = "Assets/Cards/M-8.png", CardImage = AssetImageLoader.TryLoad("Assets/Cards/M-8.png"),
             CardBackImage = CardBackImage,
-            RulesText = "Once per turn, you may draw one Event card, then discard one Event card."
+            RulesText = "Once per turn, you may increase your Debt Limit by 1. Once per turn, you may play an Economic event even if your selected Investment Tile does not have an Economic Major Action."
         });
         ActiveMinistries.Add(new CardViewModel
         {
-            Index = 2, Id = "M-7", Title = "East India Company", CardType = "Ministry", Era = "Succession",
-            Faction = "Britain", KeywordsText = "Mercantilism", IsRevealed = false,
-            ImageFile = "Assets/Cards/M-7.png", CardImage = AssetImageLoader.TryLoad("Assets/Cards/M-7.png"),
+            Index = 4, Id = "M-5", Title = "Robert Walpole", CardType = "Ministry", Era = "Succession",
+            Faction = "Britain", KeywordsText = "Governance", IsRevealed = false,
+            MinistrySlotIndex = 1,
+            HasActiveMinistryAbility = true,
+            CanActivateMinistryAbility = false,
+            IsMinistryAbilityUsedThisTurn = true,
+            MinistryAbilityButtonText = "Used this Turn",
+            MinistryAbilityToolTip = "Robert Walpole (M-5): Already used this Turn (refreshes during Reset Phase).",
+            ImageFile = "Assets/Cards/M-5.jpg", CardImage = AssetImageLoader.TryLoad("Assets/Cards/M-5.jpg"),
             CardBackImage = CardBackImage,
-            RulesText = "During Scoring, score 1 VP per unexhausted trade Advantage (max 3)."
+            RulesText = "Once per turn, you may draw one Event card, then discard one Event card."
         });
 
         // Sample Opponent Active Ministries (Right Sidebar: 2 AI slots — 1 REVEALED face-up, 1 HIDDEN Card_Back)
@@ -1916,6 +1928,14 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             await ExecuteHumanActionAsync(act);
     }
 
+    private async Task ActivateMinistrySlotAsync(int slotIdx)
+    {
+        var act = _snapshot.LegalActions.FirstOrDefault(a =>
+            a.Type == "ActivateMinistry" && a.SlotIdx == slotIdx);
+        if (act is not null)
+            await ExecuteHumanActionAsync(act);
+    }
+
     /// <summary>
     /// Automatically steps forced engine transitions (TurnSetup, Scoring, WarResolution)
     /// and asynchronously runs Rust IS-MCTS turns on a background thread whenever it is the AI's turn.
@@ -2389,8 +2409,28 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         int humanFacIdx = _selectedHumanFaction == "Britain" ? 0 : 1;
         int oppFacIdx = 1 - humanFacIdx;
 
-        RebuildActiveMinistrySlots(ActiveMinistries, humanFacIdx < st.Factions.Count ? st.Factions[humanFacIdx].ActiveMinistries : null, isOpponent: false);
-        RebuildActiveMinistrySlots(OpponentActiveMinistries, oppFacIdx < st.Factions.Count ? st.Factions[oppFacIdx].ActiveMinistries : null, isOpponent: true);
+        var legalActivateMinistrySlots = new HashSet<int>();
+        if (isHumanTurn)
+        {
+            foreach (var act in snap.LegalActions)
+            {
+                if (act.Type == "ActivateMinistry" && act.SlotIdx is int msIdx)
+                    legalActivateMinistrySlots.Add(msIdx);
+            }
+        }
+
+        RebuildActiveMinistrySlots(
+            ActiveMinistries,
+            humanFacIdx < st.Factions.Count ? st.Factions[humanFacIdx].ActiveMinistries : null,
+            humanFacIdx < st.Factions.Count ? st.Factions[humanFacIdx].MinistryUsedThisTurn : null,
+            legalActivateMinistrySlots,
+            isOpponent: false);
+        RebuildActiveMinistrySlots(
+            OpponentActiveMinistries,
+            oppFacIdx < st.Factions.Count ? st.Factions[oppFacIdx].ActiveMinistries : null,
+            oppFacIdx < st.Factions.Count ? st.Factions[oppFacIdx].MinistryUsedThisTurn : null,
+            null,
+            isOpponent: true);
 
         int humanChosenCount = humanFacIdx < st.Factions.Count
             ? st.Factions[humanFacIdx].ActiveMinistries.Count(s => s is not null)
@@ -3001,9 +3041,28 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         });
     }
 
+    private static (bool HasActive, string ShortLabel) GetMinistryAbilityMeta(string ministryId) => ministryId switch
+    {
+        "M-1" => (true, "+Dip AP (1/Turn)"),
+        "M-4" => (true, "3 MP → +VP (1/Turn)"),
+        "M-5" => (true, "Draw/Discard (1/Turn)"),
+        "M-8" => (true, "Debt Limit +1 (1/Turn)"),
+        "M-9" => (true, "Place Huguenots (1/Turn)"),
+        "M-10" => (true, "Discard → +1 TP (1/Turn)"),
+        "M-11" => (true, "+1 Mil AP (1/Turn)"),
+        "M-15" => (true, "+1 Dip AP (1/Turn)"),
+        "M-16" => (true, "-1 DP Unflag (1/Turn)"),
+        "M-20" => (true, "+2 DP Scot/Ire (1/Turn)"),
+        "M-21" => (true, "Mark GD Comm (1/Turn)"),
+        "M-22" => (true, "+DP / Ireland (1/Turn)"),
+        _ => (false, string.Empty)
+    };
+
     private void RebuildActiveMinistrySlots(
         ObservableCollection<CardViewModel> target,
         List<ActiveMinistrySlotDto?>? slots,
+        List<bool>? usedThisTurn,
+        HashSet<int>? legalActivateSlots,
         bool isOpponent)
     {
         target.Clear();
@@ -3012,11 +3071,51 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             var slot = (slots is not null && slotIdx < slots.Count) ? slots[slotIdx] : null;
             if (slot is not null && slot.MinistryIdx >= 0 && _catalog is not null && slot.MinistryIdx < _catalog.Cards.MinistryCards.Count)
             {
-                target.Add(CreateMinistryCardVm(
+                var mDef = _catalog.Cards.MinistryCards[slot.MinistryIdx];
+                var (hasActive, shortLabel) = GetMinistryAbilityMeta(mDef.Id);
+                bool isUsed = usedThisTurn is not null && slotIdx < usedThisTurn.Count && usedThisTurn[slotIdx];
+                bool canActivate = !isOpponent && hasActive && !isUsed
+                    && legalActivateSlots is not null && legalActivateSlots.Contains(slotIdx);
+                int capturedSlot = slotIdx;
+
+                string btnText = isUsed ? "Used this Turn" : shortLabel;
+                string btnTip = isUsed
+                    ? $"{mDef.Title} ({mDef.Id}): Already used this Turn (refreshes during Reset Phase).\n{mDef.RulesText}"
+                    : canActivate
+                        ? $"{mDef.Title} ({mDef.Id}): Click to activate once-per-turn ability.\n{mDef.RulesText}"
+                        : $"{mDef.Title} ({mDef.Id}): Available during your Spend AP phase when its condition is met.\n{mDef.RulesText}";
+
+                var baseVm = CreateMinistryCardVm(
                     slot.MinistryIdx,
                     selectable: false,
                     isRevealed: slot.IsRevealed,
-                    isOpponent: isOpponent));
+                    isOpponent: isOpponent);
+
+                target.Add(new CardViewModel
+                {
+                    Index = baseVm.Index,
+                    Id = baseVm.Id,
+                    Title = baseVm.Title,
+                    CardType = baseVm.CardType,
+                    Era = baseVm.Era,
+                    Faction = baseVm.Faction,
+                    KeywordsText = baseVm.KeywordsText,
+                    RulesText = baseVm.RulesText,
+                    ImageFile = baseVm.ImageFile,
+                    CardImage = baseVm.CardImage,
+                    CardBackImage = baseVm.CardBackImage,
+                    IsOpponentCard = baseVm.IsOpponentCard,
+                    IsRevealed = baseVm.IsRevealed,
+                    MinistrySlotIndex = slotIdx,
+                    HasActiveMinistryAbility = hasActive,
+                    CanActivateMinistryAbility = canActivate,
+                    IsMinistryAbilityUsedThisTurn = isUsed,
+                    MinistryAbilityButtonText = btnText,
+                    MinistryAbilityToolTip = btnTip,
+                    ActivateMinistryCommand = hasActive && !isOpponent
+                        ? new AsyncRelayCommand(() => ActivateMinistrySlotAsync(capturedSlot), () => canActivate && !IsAiThinking)
+                        : null
+                });
             }
             else
             {
@@ -3028,6 +3127,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                     CardType = "Ministry",
                     IsOpponentCard = isOpponent,
                     IsEmptySlot = true,
+                    MinistrySlotIndex = slotIdx,
                     CardBackImage = CardBackImage
                 });
             }
@@ -3217,6 +3317,12 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             AddLog(advLine ?? $"{SelectedHumanFaction}: {DescribeAction(act)}");
             return;
         }
+        if (act.Type == "ActivateMinistry")
+        {
+            string? minLine = ExtractEnginePrefixLogLine($"{SelectedHumanFaction} activates Ministry ", beforeSnap, afterSnap);
+            AddLog(minLine ?? $"{SelectedHumanFaction}: Activated Ministry ability");
+            return;
+        }
         if (act.Type == "SpendTreatyPointForAp")
         {
             AddLog($"{SelectedHumanFaction}: Spent 1 TP -> +1 {act.ApType} AP (Rule 9.1)");
@@ -3319,6 +3425,12 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             {
                 string? advLine = ExtractEnginePrefixLogLine($"{aiFaction} activates Advantage ", beforeSnap, afterSnap);
                 AddLog(advLine ?? $"{aiFaction}: {DescribeAction(act)}");
+                break;
+            }
+            case "ActivateMinistry":
+            {
+                string? minLine = ExtractEnginePrefixLogLine($"{aiFaction} activates Ministry ", beforeSnap, afterSnap);
+                AddLog(minLine ?? $"{aiFaction}: Activated Ministry ability");
                 break;
             }
             case "SpendTreatyPointForAp":
