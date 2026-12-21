@@ -131,6 +131,14 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     private string _warCasualtyPrompt = string.Empty;
     private bool _canAdvanceWarTheater;
     private string _advanceWarTheaterButtonText = "Continue to Next Theater";
+    private bool _isScoringModalOpen;
+    private string _scoringModalTitle = string.Empty;
+    private string _scoringModalVpSummary = string.Empty;
+    private string _scoringModalTrackSummary = string.Empty;
+    private string _scoringPrestigeHeader = string.Empty;
+    private string _scoringPrestigeOutcome = string.Empty;
+    private string? _scoringPrestigeWinner;
+    private string _scoringContinueButtonText = "Continue";
     private bool _isEventTargetModalOpen;
     private string _eventTargetModalTitle = string.Empty;
     private string _eventTargetModalSubtitle = string.Empty;
@@ -189,6 +197,9 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             () => ExecuteHumanActionAsync(new ActionDto { Type = "FinishWarConquest" }),
             () => IsWarConquestActive && !_isAiThinking);
         ToggleWarModalMinimizedCommand = new RelayCommand(() => IsWarModalMinimized = !IsWarModalMinimized);
+        ConfirmScoringCommand = new AsyncRelayCommand(
+            () => ExecuteHumanActionAsync(new ActionDto { Type = "ResolveScoring" }),
+            () => IsScoringModalOpen && !_isAiThinking);
         CloseEventTargetModalCommand = new RelayCommand(() => IsEventTargetModalOpen = false);
         ToggleHandDrawerCommand = new RelayCommand(() => IsHandDrawerOpen = !IsHandDrawerOpen);
         ToggleHandPopoutCommand = new RelayCommand(() => IsHandPoppedOut = !IsHandPoppedOut);
@@ -1114,6 +1125,53 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         private set => SetProperty(ref _advanceWarTheaterButtonText, value);
     }
 
+    public bool IsScoringModalOpen
+    {
+        get => _isScoringModalOpen;
+        private set => SetProperty(ref _isScoringModalOpen, value);
+    }
+
+    public string ScoringModalTitle
+    {
+        get => _scoringModalTitle;
+        private set => SetProperty(ref _scoringModalTitle, value);
+    }
+
+    public string ScoringModalVpSummary
+    {
+        get => _scoringModalVpSummary;
+        private set => SetProperty(ref _scoringModalVpSummary, value);
+    }
+
+    public string ScoringModalTrackSummary
+    {
+        get => _scoringModalTrackSummary;
+        private set => SetProperty(ref _scoringModalTrackSummary, value);
+    }
+
+    public string ScoringPrestigeHeader
+    {
+        get => _scoringPrestigeHeader;
+        private set => SetProperty(ref _scoringPrestigeHeader, value);
+    }
+
+    public string ScoringPrestigeOutcome
+    {
+        get => _scoringPrestigeOutcome;
+        private set => SetProperty(ref _scoringPrestigeOutcome, value);
+    }
+
+    public bool IsScoringPrestigeBritainWinner => string.Equals(_scoringPrestigeWinner, "Britain", StringComparison.OrdinalIgnoreCase);
+    public bool IsScoringPrestigeFranceWinner => string.Equals(_scoringPrestigeWinner, "France", StringComparison.OrdinalIgnoreCase);
+
+    public string ScoringContinueButtonText
+    {
+        get => _scoringContinueButtonText;
+        private set => SetProperty(ref _scoringContinueButtonText, value);
+    }
+
+    public bool HasScoringPostNotes => ScoringPostNotes.Count > 0;
+
     public bool IsEventTargetModalOpen { get => _isEventTargetModalOpen; set => SetProperty(ref _isEventTargetModalOpen, value); }
     public string EventTargetModalTitle { get => _eventTargetModalTitle; private set => SetProperty(ref _eventTargetModalTitle, value); }
     public string EventTargetModalSubtitle { get => _eventTargetModalSubtitle; private set => SetProperty(ref _eventTargetModalSubtitle, value); }
@@ -1222,6 +1280,9 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     public ObservableCollection<WarTheaterResolutionItemViewModel> WarResolutionTheaters { get; } = new();
     public ObservableCollection<WarConquestTargetItemViewModel> WarConquestTargets { get; } = new();
     public ObservableCollection<WarTileCasualtyOptionItemViewModel> WarCasualtyOptions { get; } = new();
+    public ObservableCollection<RegionalAwardScoreItemViewModel> ScoringRegionalAwards { get; } = new();
+    public ObservableCollection<GlobalDemandScoreItemViewModel> ScoringGlobalDemands { get; } = new();
+    public ObservableCollection<string> ScoringPostNotes { get; } = new();
     public ObservableCollection<EventTargetChoiceViewModel> EventTargetChoices { get; } = new();
     public ObservableCollection<AiApAuditRoundViewModel> AiApAuditRounds { get; } = new();
     public ObservableCollection<string> ActionLog { get; } = new();
@@ -1252,6 +1313,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     public AsyncRelayCommand AdvanceWarTheaterCommand { get; }
     public AsyncRelayCommand FinishWarConquestCommand { get; }
     public RelayCommand ToggleWarModalMinimizedCommand { get; }
+    public AsyncRelayCommand ConfirmScoringCommand { get; }
     public RelayCommand CloseEventTargetModalCommand { get; }
     public RelayCommand ToggleHandDrawerCommand { get; }
     public RelayCommand ToggleHandPopoutCommand { get; }
@@ -2120,15 +2182,22 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             while (_snapshot.State.Phase != "GameOver" && myGeneration == _sessionGeneration && ReferenceEquals(_bridge, activeBridge))
             {
                 var phase = _snapshot.State.Phase;
-                if (phase is "TurnSetup" or "Scoring")
+                if (phase == "TurnSetup")
                 {
-                    string stepType = phase == "TurnSetup" ? "SetupTurn" : "ResolveScoring";
                     var beforeSnap = _snapshot;
-                    string nextJson = activeBridge.ApplyActionJson(JsonSerializer.Serialize(new ActionDto { Type = stepType }, JsonOpts));
+                    string nextJson = activeBridge.ApplyActionJson(JsonSerializer.Serialize(new ActionDto { Type = "SetupTurn" }, JsonOpts));
                     ApplySnapshot(nextJson);
-                    LogEngineTransition(stepType, beforeSnap, _snapshot);
+                    LogEngineTransition("SetupTurn", beforeSnap, _snapshot);
                     LogNewlyRevealedMinistries(beforeSnap, _snapshot);
                     continue;
+                }
+
+                if (phase == "Scoring")
+                {
+                    // Rule 4.1.12: Pause on Peace Turn Scoring so the player can review Regional Awards,
+                    // Prestige Scoring, Global Demand Slots 1-3, and Debt Limit adjustments before continuing!
+                    StatusBanner = BuildHumanPromptBanner();
+                    break;
                 }
 
                 if (phase == "WarResolution")
@@ -2540,6 +2609,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         RebuildPendingWarTheaters(st);
         RebuildPendingBonusWarTileModal(snap, isHumanTurn);
         RebuildWarResolutionModal(snap);
+        RebuildScoringModal(snap);
         RebuildAiApAuditRounds();
 
         // Rebuild Investment Tiles lists (unified fixed-order 5 + 4 grid + legacy Available/Used collections)
@@ -3660,6 +3730,9 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
     private string BuildHumanPromptBanner()
     {
+        if (IsScoringModalOpen)
+            return $"{ScoringModalTitle} — Review Steps 1–3 and click '{ScoringContinueButtonText}'.";
+
         if (HasActiveWarResolution)
             return WarResPhaseStatus;
 
@@ -3678,7 +3751,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
     private void LogHumanAction(ActionDto act, UiStateSnapshotDto beforeSnap, UiStateSnapshotDto afterSnap)
     {
-        if (act.Type is "ResolveNextWarTheater" or "SpendWarConquestPoint" or "FinishWarConquest" or "SelectWarTileCasualty" or "AdvanceWarTheater" or "ResolveWar")
+        if (act.Type is "ResolveScoring" or "ResolveNextWarTheater" or "SpendWarConquestPoint" or "FinishWarConquest" or "SelectWarTileCasualty" or "AdvanceWarTheater" or "ResolveWar")
         {
             AppendEnginePublicLogDelta(beforeSnap, afterSnap);
             return;
@@ -4233,7 +4306,80 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         ConfirmBumpPlacementCommand.RaiseCanExecuteChanged();
         AdvanceWarTheaterCommand.RaiseCanExecuteChanged();
         FinishWarConquestCommand.RaiseCanExecuteChanged();
+        ConfirmScoringCommand.RaiseCanExecuteChanged();
         RaiseMinistrySelectionState();
+    }
+
+    private void RebuildScoringModal(UiStateSnapshotDto snap)
+    {
+        var sc = snap.ScoringSummary;
+        if (sc is null || snap.State.Phase != "Scoring")
+        {
+            IsScoringModalOpen = false;
+            ScoringRegionalAwards.Clear();
+            ScoringGlobalDemands.Clear();
+            ScoringPostNotes.Clear();
+            OnPropertyChanged(nameof(HasScoringPostNotes));
+            return;
+        }
+
+        ScoringModalTitle = $"Peace Turn {sc.Turn} ({sc.Era} Era) Scoring — Rule 4.1.12";
+        string deltaStr = sc.NetVpDelta > 0 ? $"+{sc.NetVpDelta}" : sc.NetVpDelta.ToString();
+        ScoringModalVpSummary = $"VP: {sc.VpBefore} → {sc.VpAfter} ({deltaStr})";
+        ScoringModalTrackSummary =
+            $"Britain TRP {sc.BritainTpBefore}→{sc.BritainTpAfter} • Debt {sc.BritainDebtBefore}→{sc.BritainDebtAfter}   |   " +
+            $"France TRP {sc.FranceTpBefore}→{sc.FranceTpAfter} • Debt {sc.FranceDebtBefore}→{sc.FranceDebtAfter}";
+
+        ScoringPrestigeHeader = sc.Prestige.UsaIncluded
+            ? "STEP 2 — PRESTIGE SCORING (EUROPE + POST-AWI USA, UN-CONFLICTED)"
+            : "STEP 2 — PRESTIGE SCORING (EUROPE, UN-CONFLICTED)";
+        ScoringPrestigeOutcome = sc.Prestige.OutcomeText;
+        _scoringPrestigeWinner = sc.Prestige.Winner;
+        OnPropertyChanged(nameof(IsScoringPrestigeBritainWinner));
+        OnPropertyChanged(nameof(IsScoringPrestigeFranceWinner));
+
+        ScoringContinueButtonText = sc.ContinueButtonLabel;
+
+        ScoringRegionalAwards.Clear();
+        foreach (var ra in sc.RegionalAwards)
+        {
+            ScoringRegionalAwards.Add(new RegionalAwardScoreItemViewModel
+            {
+                RegionName = ra.RegionName,
+                AwardName = ra.AwardName,
+                AwardImage = AssetImageLoader.TryLoad(ra.AwardImagePath),
+                MinMargin = ra.MinMargin,
+                BritainCount = ra.BritainCount,
+                FranceCount = ra.FranceCount,
+                Winner = ra.Winner,
+                OutcomeText = ra.OutcomeText,
+                NotesText = string.Join("  •  ", ra.Notes)
+            });
+        }
+
+        ScoringGlobalDemands.Clear();
+        foreach (var gd in sc.GlobalDemand)
+        {
+            ScoringGlobalDemands.Add(new GlobalDemandScoreItemViewModel
+            {
+                SlotNumber = gd.SlotNumber,
+                CommodityName = gd.CommodityName,
+                TileImage = AssetImageLoader.TryLoad(gd.ImagePath),
+                RewardText = gd.RewardText,
+                BritainMarkets = gd.BritainMarkets,
+                FranceMarkets = gd.FranceMarkets,
+                Winner = gd.Winner,
+                OutcomeText = gd.OutcomeText,
+                NotesText = string.Join("  •  ", gd.Notes)
+            });
+        }
+
+        ScoringPostNotes.Clear();
+        foreach (var note in sc.PostScoringNotes)
+            ScoringPostNotes.Add(note);
+        OnPropertyChanged(nameof(HasScoringPostNotes));
+
+        IsScoringModalOpen = true;
     }
 
     private void RebuildWarResolutionModal(UiStateSnapshotDto snap)

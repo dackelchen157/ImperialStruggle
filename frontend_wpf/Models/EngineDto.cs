@@ -37,6 +37,9 @@ public sealed class UiStateSnapshotDto
 
     [JsonPropertyName("war_resolution")]
     public WarResolutionViewDto? WarResolution { get; set; }
+
+    [JsonPropertyName("scoring_summary")]
+    public PeaceScoringSummaryDto? ScoringSummary { get; set; }
 }
 
 public sealed class PendingWarTileViewDto
@@ -286,6 +289,174 @@ public sealed class WarResolutionViewDto
 
     [JsonPropertyName("pending_casualty")]
     public WarTileCasualtyViewDto? PendingCasualty { get; set; }
+}
+
+public sealed class RegionalAwardScoreLineDto
+{
+    [JsonPropertyName("region_name")]
+    public string RegionName { get; set; } = string.Empty;
+
+    [JsonPropertyName("award_name")]
+    public string AwardName { get; set; } = string.Empty;
+
+    [JsonPropertyName("award_image_path")]
+    public string AwardImagePath { get; set; } = string.Empty;
+
+    [JsonPropertyName("min_margin")]
+    public int MinMargin { get; set; } = 1;
+
+    [JsonPropertyName("britain_count")]
+    public int BritainCount { get; set; }
+
+    [JsonPropertyName("france_count")]
+    public int FranceCount { get; set; }
+
+    [JsonPropertyName("margin")]
+    public int Margin { get; set; }
+
+    [JsonPropertyName("winner")]
+    public string? Winner { get; set; }
+
+    [JsonPropertyName("vp_awarded")]
+    public int VpAwarded { get; set; }
+
+    [JsonPropertyName("trp_awarded")]
+    public int TrpAwarded { get; set; }
+
+    [JsonPropertyName("outcome_text")]
+    public string OutcomeText { get; set; } = string.Empty;
+
+    [JsonPropertyName("notes")]
+    public List<string> Notes { get; set; } = new();
+}
+
+public sealed class PrestigeScoreSummaryDto
+{
+    [JsonPropertyName("britain_count")]
+    public int BritainCount { get; set; }
+
+    [JsonPropertyName("france_count")]
+    public int FranceCount { get; set; }
+
+    [JsonPropertyName("usa_included")]
+    public bool UsaIncluded { get; set; }
+
+    [JsonPropertyName("winner")]
+    public string? Winner { get; set; }
+
+    [JsonPropertyName("vp_awarded")]
+    public int VpAwarded { get; set; }
+
+    [JsonPropertyName("outcome_text")]
+    public string OutcomeText { get; set; } = string.Empty;
+}
+
+public sealed class GlobalDemandScoreLineDto
+{
+    [JsonPropertyName("slot_number")]
+    public int SlotNumber { get; set; }
+
+    [JsonPropertyName("commodity_name")]
+    public string CommodityName { get; set; } = string.Empty;
+
+    [JsonPropertyName("image_path")]
+    public string ImagePath { get; set; } = string.Empty;
+
+    [JsonPropertyName("reward_text")]
+    public string RewardText { get; set; } = string.Empty;
+
+    [JsonPropertyName("britain_markets")]
+    public int BritainMarkets { get; set; }
+
+    [JsonPropertyName("france_markets")]
+    public int FranceMarkets { get; set; }
+
+    [JsonPropertyName("winner")]
+    public string? Winner { get; set; }
+
+    [JsonPropertyName("vp_awarded")]
+    public int VpAwarded { get; set; }
+
+    [JsonPropertyName("trp_awarded")]
+    public int TrpAwarded { get; set; }
+
+    [JsonPropertyName("debt_delta")]
+    public int DebtDelta { get; set; }
+
+    [JsonPropertyName("outcome_text")]
+    public string OutcomeText { get; set; } = string.Empty;
+
+    [JsonPropertyName("notes")]
+    public List<string> Notes { get; set; } = new();
+}
+
+public sealed class PeaceScoringSummaryDto
+{
+    [JsonPropertyName("turn")]
+    public int Turn { get; set; }
+
+    [JsonPropertyName("era")]
+    public string Era { get; set; } = string.Empty;
+
+    [JsonPropertyName("vp_before")]
+    public int VpBefore { get; set; }
+
+    [JsonPropertyName("vp_after")]
+    public int VpAfter { get; set; }
+
+    [JsonPropertyName("net_vp_delta")]
+    public int NetVpDelta { get; set; }
+
+    [JsonPropertyName("britain_tp_before")]
+    public int BritainTpBefore { get; set; }
+
+    [JsonPropertyName("britain_tp_after")]
+    public int BritainTpAfter { get; set; }
+
+    [JsonPropertyName("france_tp_before")]
+    public int FranceTpBefore { get; set; }
+
+    [JsonPropertyName("france_tp_after")]
+    public int FranceTpAfter { get; set; }
+
+    [JsonPropertyName("britain_debt_before")]
+    public int BritainDebtBefore { get; set; }
+
+    [JsonPropertyName("britain_debt_after")]
+    public int BritainDebtAfter { get; set; }
+
+    [JsonPropertyName("france_debt_before")]
+    public int FranceDebtBefore { get; set; }
+
+    [JsonPropertyName("france_debt_after")]
+    public int FranceDebtAfter { get; set; }
+
+    [JsonPropertyName("next_war_abbr")]
+    public string? NextWarAbbr { get; set; }
+
+    [JsonPropertyName("next_war_full_name")]
+    public string? NextWarFullName { get; set; }
+
+    [JsonPropertyName("triggers_game_over")]
+    public bool TriggersGameOver { get; set; }
+
+    [JsonPropertyName("game_over_winner")]
+    public string? GameOverWinner { get; set; }
+
+    [JsonPropertyName("continue_button_label")]
+    public string ContinueButtonLabel { get; set; } = "Continue";
+
+    [JsonPropertyName("regional_awards")]
+    public List<RegionalAwardScoreLineDto> RegionalAwards { get; set; } = new();
+
+    [JsonPropertyName("prestige")]
+    public PrestigeScoreSummaryDto Prestige { get; set; } = new();
+
+    [JsonPropertyName("global_demand")]
+    public List<GlobalDemandScoreLineDto> GlobalDemand { get; set; } = new();
+
+    [JsonPropertyName("post_scoring_notes")]
+    public List<string> PostScoringNotes { get; set; } = new();
 }
 
 /// <summary>

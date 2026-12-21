@@ -2139,15 +2139,23 @@ fn execute_card_effect_inner(
         }
         CardEffect::ScoreCommodity { commodity } => {
             let (br, fr) = count_commodity_markets(state, *commodity, data);
-            let (vp_val, tp_val, debt_red) = commodity.demand_reward(state.era);
-            if br > fr {
-                state.score_vp_for(Faction::Britain, vp_val);
-                state.tracks_mut(Faction::Britain).treaty_points += tp_val;
-                state.reduce_debt(Faction::Britain, debt_red);
+            let (vp_val, tp_val, debt_delta) = commodity.demand_reward(state.era);
+            let winner_opt = if br > fr {
+                Some(Faction::Britain)
             } else if fr > br {
-                state.score_vp_for(Faction::France, vp_val);
-                state.tracks_mut(Faction::France).treaty_points += tp_val;
-                state.reduce_debt(Faction::France, debt_red);
+                Some(Faction::France)
+            } else {
+                None
+            };
+            if let Some(winner) = winner_opt {
+                state.score_vp_for(winner, vp_val);
+                state.tracks_mut(winner).treaty_points =
+                    state.tracks(winner).treaty_points.saturating_add(tp_val);
+                if debt_delta < 0 {
+                    state.reduce_debt(winner, (-debt_delta) as u8);
+                } else if debt_delta > 0 {
+                    state.add_debt(winner, debt_delta as u8, data);
+                }
             }
         }
         CardEffect::PlaceByngMarker => {
@@ -2322,10 +2330,61 @@ pub fn count_country_flags(state: &GameState, prefix: &str, faction: Faction, da
         .count() as u8
 }
 
+/// Section 4.1.12 Step 1 & Section 3.8: Counts un-conflicted spaces controlled by `faction`
+/// in `region`: Markets, Forts, Political spaces, Territories (`alignment == faction`), AND
+/// Naval spaces occupied by a friendly Squadron (`squadron == Some(faction)`).
+/// Per Section 3.8, any space containing a Conflict marker (`conflict_markers > 0`) is EXCLUDED.
 pub fn count_region_flags(state: &GameState, region: Region, faction: Faction, data: &GameData) -> u8 {
     let align = Alignment::from_faction(faction);
     data.map_space_indices
         .iter()
-        .filter(|&&i| data.spaces[i].region == region && state.spaces[i].alignment == align)
+        .filter(|&&i| {
+            let sd = &data.spaces[i];
+            let st = &state.spaces[i];
+            if sd.region != region || st.conflict_markers > 0 {
+                return false;
+            }
+            if sd.category == SpaceCategory::Naval {
+                st.squadron == Some(faction)
+            } else {
+                st.alignment == align
+            }
+        })
         .count() as u8
+}
+
+/// Section 4.1.12 Step 2 & Section 3.8: Counts un-conflicted Prestige spaces (`sd.is_prestige`)
+/// controlled by `faction` in Europe — plus un-conflicted USA Prestige spaces (`Space_025`, `Space_026`)
+/// on Turn 6 (after AWI) when `include_usa` is `true`.
+pub fn count_prestige_spaces(
+    state: &GameState,
+    faction: Faction,
+    include_usa: bool,
+    data: &GameData,
+) -> u8 {
+    let align = Alignment::from_faction(faction);
+    data.map_space_indices
+        .iter()
+        .filter(|&&i| {
+            let sd = &data.spaces[i];
+            let st = &state.spaces[i];
+            if !sd.is_prestige || st.conflict_markers > 0 || st.alignment != align {
+                return false;
+            }
+            if sd.region == Region::Europe {
+                true
+            } else {
+                include_usa && sd.name.starts_with("USA")
+            }
+        })
+        .count() as u8
+}
+
+/// Returns `true` if at least one USA space on the map is flagged by Britain or France (post-AWI Turn 6 check).
+pub fn has_any_usa_flag_on_map(state: &GameState, data: &GameData) -> bool {
+    data.map_space_indices.iter().any(|&i| {
+        let sd = &data.spaces[i];
+        sd.name.starts_with("USA")
+            && matches!(state.spaces[i].alignment, Alignment::Britain | Alignment::France)
+    })
 }

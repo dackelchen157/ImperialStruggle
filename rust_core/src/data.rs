@@ -230,33 +230,68 @@ impl Commodity {
         }
     }
 
-    /// Global Demand scoring reward (vp_swing, tp_gain, debt_reduction) by Era,
-    /// matching the printed Global Demand table on board_map.png.
-    pub fn demand_reward(self, era: Era) -> (i8, u8, u8) {
+    /// Global Demand scoring reward `(vp_swing, tp_gain, debt_delta)` by Era,
+    /// matching the exact printed Global Demand Display Table on `board_map.png`.
+    /// `debt_delta < 0` reduces Debt (`-1 Debt`); `debt_delta > 0` increases Debt (`+1 Debt`).
+    pub fn demand_reward(self, era: Era) -> (i8, u8, i8) {
         match (self, era) {
+            // Furs: Succession 2 VP / +1 TRP | Empire 2 VP / +1 TRP | Revolution 1 VP
             (Commodity::Furs, Era::Succession) => (2, 1, 0),
             (Commodity::Furs, Era::Empire) => (2, 1, 0),
             (Commodity::Furs, Era::Revolution) => (1, 0, 0),
 
-            (Commodity::Spice, Era::Succession) => (1, 0, 1),
-            (Commodity::Spice, Era::Empire) => (2, 0, 1),
-            (Commodity::Spice, Era::Revolution) => (3, 0, 1),
+            // Spice: Succession 1 VP / -1 Debt | Empire 2 VP / -1 Debt | Revolution 3 VP / -1 Debt
+            (Commodity::Spice, Era::Succession) => (1, 0, -1),
+            (Commodity::Spice, Era::Empire) => (2, 0, -1),
+            (Commodity::Spice, Era::Revolution) => (3, 0, -1),
 
+            // Fish: Succession 2 VP / +1 Debt | Empire 2 VP | Revolution 2 VP
             (Commodity::Fish, Era::Succession) => (2, 0, 1),
             (Commodity::Fish, Era::Empire) => (2, 0, 0),
             (Commodity::Fish, Era::Revolution) => (2, 0, 0),
 
+            // Tobacco: Succession 3 VP / +1 Debt | Empire 2 VP / +1 Debt | Revolution 1 VP / +1 Debt
             (Commodity::Tobacco, Era::Succession) => (3, 0, 1),
-            (Commodity::Tobacco, Era::Empire) => (2, 1, 0),
-            (Commodity::Tobacco, Era::Revolution) => (1, 1, 0),
+            (Commodity::Tobacco, Era::Empire) => (2, 0, 1),
+            (Commodity::Tobacco, Era::Revolution) => (1, 0, 1),
 
+            // Sugar: Succession 2 VP | Empire 3 VP / +1 TRP | Revolution 3 VP
             (Commodity::Sugar, Era::Succession) => (2, 0, 0),
             (Commodity::Sugar, Era::Empire) => (3, 1, 0),
             (Commodity::Sugar, Era::Revolution) => (3, 0, 0),
 
+            // Cotton: Succession 2 VP / +1 TRP | Empire 2 VP / +1 TRP | Revolution 3 VP
             (Commodity::Cotton, Era::Succession) => (2, 1, 0),
             (Commodity::Cotton, Era::Empire) => (2, 1, 0),
             (Commodity::Cotton, Era::Revolution) => (3, 0, 0),
+        }
+    }
+
+    pub fn format_demand_reward(self, era: Era) -> String {
+        let (vp, trp, debt_delta) = self.demand_reward(era);
+        let mut parts = Vec::new();
+        if vp != 0 {
+            parts.push(format!("{} VP", vp));
+        }
+        if trp > 0 {
+            parts.push(format!("+{} TRP", trp));
+        }
+        if debt_delta < 0 {
+            parts.push(format!("{} Debt", debt_delta));
+        } else if debt_delta > 0 {
+            parts.push(format!("+{} Debt", debt_delta));
+        }
+        parts.join(" / ")
+    }
+
+    pub fn image_file(self) -> &'static str {
+        match self {
+            Commodity::Furs => "Assets/Tiles/GD_Furs.png",
+            Commodity::Spice => "Assets/Tiles/GD_Spice.png",
+            Commodity::Fish => "Assets/Tiles/GD_Fish.png",
+            Commodity::Tobacco => "Assets/Tiles/GD_Tobacco.png",
+            Commodity::Sugar => "Assets/Tiles/GD_Sugar.png",
+            Commodity::Cotton => "Assets/Tiles/GD_Cotton.png",
         }
     }
 }
@@ -512,6 +547,26 @@ impl AwardTileKind {
         match self {
             Self::Award1Trp | Self::Award0Trp => 1,
             _ => 0,
+        }
+    }
+
+    pub fn display_name(self) -> &'static str {
+        match self {
+            Self::Award3 => "3 VP (Req. +2 margin)",
+            Self::Award2 => "2 VP (Req. +2 margin)",
+            Self::Award1 => "1 VP (Simple majority)",
+            Self::Award1Trp => "1 VP + 1 TRP (Simple majority)",
+            Self::Award0Trp => "0 VP + 1 TRP (Simple majority)",
+        }
+    }
+
+    pub fn image_file(self) -> &'static str {
+        match self {
+            Self::Award3 => "Assets/Counters/Award_3.png",
+            Self::Award2 => "Assets/Counters/Award_2.png",
+            Self::Award1 => "Assets/Counters/Award_1(x2).png",
+            Self::Award1Trp => "Assets/Counters/Award_1 TRP(x2).png",
+            Self::Award0Trp => "Assets/Counters/Award_0 TRP(x2).png",
         }
     }
 

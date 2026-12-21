@@ -13,7 +13,8 @@ use effects::get_event_card_valid_targets;
 use rules::{
     apply_action, collect_public_action_logs, eligible_conquest_targets, eligible_debt_ap_types,
     eligible_tp_ap_types, eligible_war_tile_casualty_targets, format_theater_outcome,
-    get_legal_actions, record_ap_audit_action, Action, ApAuditRound,
+    get_legal_actions, preview_end_of_turn_scoring, record_ap_audit_action, Action, ApAuditRound,
+    PeaceScoringSummary,
 };
 use serde::{Deserialize, Serialize};
 use state::GameState;
@@ -214,8 +215,8 @@ struct WarResolutionView {
     war_code: data::WarCode,
     abbreviation: String,
     full_name: String,
-    war_start_vp: u8,
-    current_vp: u8,
+    war_start_vp: i16,
+    current_vp: i16,
     net_vp_swing: i16,
     current_theater_idx: usize,
     phase_step: state::WarResolutionStep,
@@ -244,6 +245,8 @@ struct UiStateSnapshot<'a> {
     pending_bonus_war_tile: Option<PendingWarTileView>,
     /// Interactive theater-by-theater War Resolution view (populated during `Phase::WarResolution`).
     war_resolution: Option<WarResolutionView>,
+    /// Interactive Peace Turn Scoring (Rule 4.1.12) breakdown (populated while `Phase::Scoring`).
+    scoring_summary: Option<PeaceScoringSummary>,
 }
 
 /// Initializes a new Imperial Struggle game engine from the JSON `data/` directory.
@@ -485,6 +488,12 @@ fn build_ui_state_json_inner(engine: &EngineHandle) -> *mut c_char {
         }
     });
 
+    let scoring_summary = if engine.state.phase == state::Phase::Scoring {
+        Some(preview_end_of_turn_scoring(&engine.state, &engine.data))
+    } else {
+        None
+    };
+
     let snapshot = UiStateSnapshot {
         state: &engine.state,
         legal_actions,
@@ -495,6 +504,7 @@ fn build_ui_state_json_inner(engine: &EngineHandle) -> *mut c_char {
         eligible_tp_ap_types,
         pending_bonus_war_tile,
         war_resolution,
+        scoring_summary,
     };
     match serde_json::to_string(&snapshot) {
         Ok(json) => CString::new(json).map_or_else(

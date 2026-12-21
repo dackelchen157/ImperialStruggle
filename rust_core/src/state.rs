@@ -238,8 +238,8 @@ pub struct ResolvedTheaterSummary {
     pub winner: Option<Faction>,
     pub margin: u8,
     pub vp_awarded: i8,
-    pub vp_before: u8,
-    pub vp_after: u8,
+    pub vp_before: i16,
+    pub vp_after: i16,
     pub cp_awarded: u8,
     pub loser_trp_awarded: u8,
     #[serde(default)]
@@ -257,7 +257,7 @@ pub struct ActiveWarResolutionState {
     pub abbreviation: String,
     pub full_name: String,
     /// Exact VP track reading at the moment this War began (for accurate signed net VP swing).
-    pub war_start_vp: u8,
+    pub war_start_vp: i16,
     pub current_theater_idx: usize,
     pub phase_step: WarResolutionStep,
     pub theaters: Vec<ResolvedTheaterSummary>,
@@ -342,9 +342,9 @@ impl FastRng {
 /// Complete, lightweight, Clone-able Imperial Struggle game state.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GameState {
-    /// Victory Points on the General Records Track (0..=30, start 15).
-    /// 0 = French sudden death win, 30 = British sudden death win.
-    pub vp: u8,
+    /// Victory Points on the General Records Track (start 15; may overflow past 30 or below 0).
+    /// <= 0 = French sudden death win, >= 30 = British sudden death win.
+    pub vp: i16,
     /// Current Peace Turn (1..=6).
     pub turn: u8,
     pub era: Era,
@@ -1042,15 +1042,30 @@ impl GameState {
 
     /// Adjusts VP (positive favors Britain toward 30; negative favors France toward 0)
     /// and checks for immediate Sudden Death victory at 0 or 30.
+    /// Adjusts VP without clamping to 0..=30 (allowing overflow past 30 or below 0 per track-end flag rules).
+    /// Immediately checks sudden-death victory thresholds (`<= 0` France, `>= 30` Britain).
     pub fn adjust_vp(&mut self, delta_for_britain: i8) {
-        let next = (self.vp as i16 + delta_for_britain as i16).clamp(0, 30) as u8;
-        self.vp = next;
-        if self.vp == 0 {
+        self.vp = self.vp.saturating_add(delta_for_britain as i16);
+        if self.vp <= 0 {
             self.phase = Phase::GameOver;
             self.winner = Some(Faction::France);
-        } else if self.vp == 30 {
+        } else if self.vp >= 30 {
             self.phase = Phase::GameOver;
             self.winner = Some(Faction::Britain);
+        }
+    }
+
+    /// Adjusts VP without triggering immediate mid-phase `GameOver` (used during Peace Turn Scoring
+    /// so all 3 Scoring Steps, Minister triggers, and Debt Limit penalties complete before Step 13 Victory Check).
+    pub fn adjust_vp_deferred(&mut self, delta_for_britain: i8) {
+        self.vp = self.vp.saturating_add(delta_for_britain as i16);
+    }
+
+    /// Adjusts VP relative to `faction` (positive = good for `faction`) without mid-phase `GameOver`.
+    pub fn score_vp_for_deferred(&mut self, faction: Faction, amount: i8) {
+        match faction {
+            Faction::Britain => self.adjust_vp_deferred(amount),
+            Faction::France => self.adjust_vp_deferred(-amount),
         }
     }
 

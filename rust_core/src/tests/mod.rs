@@ -13,7 +13,8 @@ fn load_repo_data() -> GameData {
 }
 
 fn assert_state_invariants(state: &GameState, data: &GameData) {
-    assert!(state.vp <= 30, "VP out of range: {}", state.vp);
+    // VP may legally overflow past 30 or below 0 (stacked flags at track ends)
+    assert!(state.vp >= -30 && state.vp <= 60, "VP out of reasonable range: {}", state.vp);
     assert!(state.turn >= 1 && state.turn <= 6, "Turn out of range: {}", state.turn);
     assert_eq!(state.spaces.len(), data.spaces.len());
     assert_eq!(state.advantages.len(), data.advantages.len());
@@ -168,17 +169,17 @@ fn test_era_restrictions_and_vp_sudden_death() {
     state.era = Era::Revolution;
     assert!(is_space_unlocked(&state, sol, &data));
 
-    // Sudden death at 30 -> Britain wins
+    // Sudden death at >= 30 -> Britain wins (VP overflows past 30 without clamping!)
     let mut br_win = state.clone();
     br_win.adjust_vp(20);
-    assert_eq!(br_win.vp, 30);
+    assert_eq!(br_win.vp, 35);
     assert_eq!(br_win.phase, Phase::GameOver);
     assert_eq!(br_win.winner, Some(Faction::Britain));
 
-    // Sudden death at 0 -> France wins
+    // Sudden death at <= 0 -> France wins (VP overflows below 0 without clamping!)
     let mut fr_win = state.clone();
     fr_win.adjust_vp(-20);
-    assert_eq!(fr_win.vp, 0);
+    assert_eq!(fr_win.vp, -5);
     assert_eq!(fr_win.phase, Phase::GameOver);
     assert_eq!(fr_win.winner, Some(Faction::France));
 }
@@ -1159,9 +1160,9 @@ fn test_2nd_printing_sequence_of_play_rules() {
         }
     }
     apply_action(&mut war_win, &data, &Action::ResolveWar).unwrap();
-    assert_eq!(war_win.phase, Phase::GameOver, "War Step 2 must trigger instant victory at 30 VP");
+    assert_eq!(war_win.phase, Phase::GameOver, "War Step 2 must trigger instant victory at >= 30 VP");
     assert_eq!(war_win.winner, Some(Faction::Britain));
-    assert_eq!(war_win.vp, 30);
+    assert!(war_win.vp >= 30, "Expected VP >= 30, got {}", war_win.vp);
 }
 
 #[test]
@@ -4674,4 +4675,196 @@ fn test_rule_7_2_1_2_conquest_lines_and_rule_7_1_3_bonus_strength_all_five_mecha
     assert_eq!(bd_wss3.britain_forts, 1, "Undamaged Louisbourg (+1) only; damaged Halifax must count 0");
     assert_eq!(bd_wss3.britain_squadrons, 1, "NA Squadron at Cabot Strait counts +1 in WSS3");
     assert!(bd_wss3.britain_lines.iter().any(|l| l.contains("Undamaged Forts +1")));
+}
+
+#[test]
+fn test_section_4_1_12_scoring_sequence_section_3_8_conflict_exclusion_global_demand_table_and_vp_overflow() {
+    use crate::data::{AwardTileKind, Commodity, Era, Region};
+    use crate::effects::{count_commodity_markets, count_prestige_spaces, count_region_flags};
+    use crate::rules::preview_end_of_turn_scoring;
+    use crate::state::RegionAwardSlot;
+
+    let data = load_repo_data();
+
+    // 1. Verify ALL 18 Era/Commodity cells of the official Global Demand Display Table
+    assert_eq!(Commodity::Furs.demand_reward(Era::Succession), (2, 1, 0));
+    assert_eq!(Commodity::Furs.demand_reward(Era::Empire), (2, 1, 0));
+    assert_eq!(Commodity::Furs.demand_reward(Era::Revolution), (1, 0, 0));
+
+    assert_eq!(Commodity::Spice.demand_reward(Era::Succession), (1, 0, -1));
+    assert_eq!(Commodity::Spice.demand_reward(Era::Empire), (2, 0, -1));
+    assert_eq!(Commodity::Spice.demand_reward(Era::Revolution), (3, 0, -1));
+
+    assert_eq!(Commodity::Fish.demand_reward(Era::Succession), (2, 0, 1));
+    assert_eq!(Commodity::Fish.demand_reward(Era::Empire), (2, 0, 0));
+    assert_eq!(Commodity::Fish.demand_reward(Era::Revolution), (2, 0, 0));
+
+    assert_eq!(Commodity::Tobacco.demand_reward(Era::Succession), (3, 0, 1));
+    assert_eq!(Commodity::Tobacco.demand_reward(Era::Empire), (2, 0, 1));
+    assert_eq!(Commodity::Tobacco.demand_reward(Era::Revolution), (1, 0, 1));
+
+    assert_eq!(Commodity::Sugar.demand_reward(Era::Succession), (2, 0, 0));
+    assert_eq!(Commodity::Sugar.demand_reward(Era::Empire), (3, 1, 0));
+    assert_eq!(Commodity::Sugar.demand_reward(Era::Revolution), (3, 0, 0));
+
+    assert_eq!(Commodity::Cotton.demand_reward(Era::Succession), (2, 1, 0));
+    assert_eq!(Commodity::Cotton.demand_reward(Era::Empire), (2, 1, 0));
+    assert_eq!(Commodity::Cotton.demand_reward(Era::Revolution), (3, 0, 0));
+
+    // 2. Verify Turn 1 AR 8 -> Phase::Scoring -> Phase::WarResolution (WSS) sequence
+    let mut state = GameState::new(&data, 9696);
+    apply_action(&mut state, &data, &Action::SetupTurn).unwrap();
+    for sp in &mut state.spaces {
+        sp.alignment = Alignment::Neutral;
+        sp.squadron = None;
+        sp.conflict_markers = 0;
+        sp.conflict_source = None;
+    }
+    state.turn = 1;
+    state.era = Era::Succession;
+    state.vp = 15;
+    state.action_round = 8;
+    state.phase = Phase::ActionRoundSpendAp;
+    state.active_player = Faction::Britain;
+
+    // Ending AR 8 MUST transition into Phase::Scoring FIRST (NOT directly to WarResolution!)
+    apply_action(&mut state, &data, &Action::EndActionRound).unwrap();
+    assert_eq!(state.phase, Phase::Scoring, "Turn 1 AR 8 must transition to Phase::Scoring first");
+    assert_eq!(get_legal_actions(&state, &data), vec![Action::ResolveScoring]);
+
+    // 3. Verify Section 3.8 Conflict exclusion across all 3 scoring steps + Naval Squadron regional counting + Red margin (+2)
+    // Set Europe Award = Award3 (requires +2 margin), NA = Award1, Carib = Award1, India = Award1
+    state.region_awards[Region::Europe.idx().unwrap()].top = Some(RegionAwardSlot {
+        tile: AwardTileKind::Award3,
+        is_revealed: true,
+    });
+    state.region_awards[Region::NorthAmerica.idx().unwrap()].top = Some(RegionAwardSlot {
+        tile: AwardTileKind::Award1,
+        is_revealed: true,
+    });
+    state.region_awards[Region::Caribbean.idx().unwrap()].top = Some(RegionAwardSlot {
+        tile: AwardTileKind::Award1,
+        is_revealed: true,
+    });
+    state.region_awards[Region::India.idx().unwrap()].top = Some(RegionAwardSlot {
+        tile: AwardTileKind::Award1,
+        is_revealed: true,
+    });
+
+    // Europe: Britain holds 2 flags (Austria Alliance + Austria Prestige) + 1 Biscay Squadron = 3,
+    // BUT Austria Alliance has a Conflict marker -> Section 3.8 excludes it -> BR has 2 vs FR 1 (Savoy)!
+    // Margin = +1 on Award3 (requires +2!) -> NO Europe Award given!
+    // Prestige in Europe: BR has 1 un-conflicted Prestige (Austria Prestige) vs FR 0 -> BR wins Prestige (+2 VP)!
+    let austria_ally = data.space_idx("Space_049").unwrap();
+    let austria_prest = data.space_idx("Space_050").unwrap();
+    let scotland_prest = data.space_idx("Space_033").unwrap();
+    let savoy = data.space_idx("Space_055").unwrap();
+    let biscay = data.space_idx("Space_044").unwrap();
+
+    state.spaces[austria_ally].alignment = Alignment::Britain;
+    state.spaces[austria_ally].conflict_markers = 1; // EXCLUDED by Section 3.8!
+    state.spaces[austria_prest].alignment = Alignment::Britain; // Un-conflicted Prestige (+1 EU flag, +1 Prestige)
+    state.spaces[biscay].squadron = Some(Faction::Britain); // Un-conflicted Naval Squadron (+1 EU count!)
+    state.spaces[savoy].alignment = Alignment::France; // Un-conflicted (+1 EU)
+    state.spaces[scotland_prest].alignment = Alignment::France;
+    state.spaces[scotland_prest].conflict_markers = 1; // EXCLUDED from BOTH Regional & Prestige by Section 3.8!
+
+    assert_eq!(count_region_flags(&state, Region::Europe, Faction::Britain, &data), 2);
+    assert_eq!(count_region_flags(&state, Region::Europe, Faction::France, &data), 1);
+    assert_eq!(count_prestige_spaces(&state, Faction::Britain, false, &data), 1);
+    assert_eq!(count_prestige_spaces(&state, Faction::France, false, &data), 0);
+
+    // Step 3 Global Demand (Slot 1: Tobacco +3 VP/+1 Debt, Slot 2: Fish +2 VP/+1 Debt, Slot 3: Spice +1 VP/-1 Debt)
+    state.global_demand = vec![Commodity::Tobacco, Commodity::Fish, Commodity::Spice];
+    let tob_mkt = data
+        .map_space_indices
+        .iter()
+        .copied()
+        .find(|&i| data.spaces[i].commodity == Some(Commodity::Tobacco))
+        .unwrap();
+    let fish_mkts: Vec<usize> = data
+        .map_space_indices
+        .iter()
+        .copied()
+        .filter(|&i| data.spaces[i].commodity == Some(Commodity::Fish))
+        .collect();
+    let spice_mkt = data
+        .map_space_indices
+        .iter()
+        .copied()
+        .find(|&i| data.spaces[i].commodity == Some(Commodity::Spice))
+        .unwrap();
+
+    // Britain holds 1 Tobacco Market (un-conflicted) -> wins Tobacco (+3 VP, +1 Debt)
+    state.spaces[tob_mkt].alignment = Alignment::Britain;
+    // France holds 1 Fish Market (un-conflicted) and Britain's Fish Market is CONFLICTED -> Section 3.8 excludes BR's -> France wins Fish (-2 VP, +1 Debt)!
+    state.spaces[fish_mkts[0]].alignment = Alignment::France;
+    state.spaces[fish_mkts[1]].alignment = Alignment::Britain;
+    state.spaces[fish_mkts[1]].conflict_markers = 1; // Excluded!
+    assert_eq!(count_commodity_markets(&state, Commodity::Fish, &data), (0, 1));
+    // France holds 1 Spice Market -> wins Spice (-1 VP, -1 Debt)!
+    state.spaces[spice_mkt].alignment = Alignment::France;
+
+    // Put Britain AT its Debt Limit (6/6) before Scoring so Tobacco (+1 Debt -> 7 > 6) triggers Post-Scoring Debt Limit penalty (-1 VP, reset Debt to 6)!
+    state.tracks_mut(Faction::Britain).debt = 6;
+    state.tracks_mut(Faction::Britain).debt_limit = 6;
+    state.tracks_mut(Faction::France).debt = 2;
+    state.tracks_mut(Faction::France).debt_limit = 6;
+
+    let preview = preview_end_of_turn_scoring(&state, &data);
+    assert_eq!(preview.regional_awards[0].winner, None, "Europe Award3 margin +1 (< +2) must award nothing");
+    assert_eq!(preview.prestige.winner, Some(Faction::Britain), "Britain must win Europe Prestige (+2 VP)");
+    assert_eq!(preview.global_demand[0].slot_number, 1);
+    assert_eq!(preview.global_demand[0].winner, Some(Faction::Britain)); // Tobacco: +3 VP, +1 Debt
+    assert_eq!(preview.global_demand[1].slot_number, 2);
+    assert_eq!(preview.global_demand[1].winner, Some(Faction::France)); // Fish: -2 VP, +1 Debt
+    assert_eq!(preview.global_demand[2].slot_number, 3);
+    assert_eq!(preview.global_demand[2].winner, Some(Faction::France)); // Spice: -1 VP, -1 Debt
+    assert_eq!(preview.britain_debt_after, 6, "Britain excess Debt 7 > 6 must reset to Debt Limit 6");
+    assert_eq!(preview.france_debt_after, 2, "France Debt 2 + 1 (Fish) - 1 (Spice) = 2");
+    assert!(preview.post_scoring_notes.iter().any(|n| n.contains("Debt Limit: Britain Debt 7 > Limit 6")));
+
+    // Commit ResolveScoring -> MUST match preview 100% AND transition cleanly into Phase::WarResolution (WSS)!
+    apply_action(&mut state, &data, &Action::ResolveScoring).unwrap();
+    assert_eq!(state.vp, preview.vp_after);
+    assert_eq!(state.tracks(Faction::Britain).debt, 6);
+    assert_eq!(state.tracks(Faction::France).debt, 2);
+    assert_eq!(state.phase, Phase::WarResolution, "Turn 1 Scoring must transition into WarResolution (WSS)");
+    assert_eq!(state.pending_war, Some(WarCode::Wss));
+
+    // 4. Verify Turn 6 Post-AWI USA Prestige Inclusion + VP Overflow > 30 and < 0
+    let mut t6 = GameState::new(&data, 9697);
+    for sp in &mut t6.spaces {
+        sp.alignment = Alignment::Neutral;
+        sp.squadron = None;
+        sp.conflict_markers = 0;
+    }
+    t6.turn = 6;
+    t6.era = Era::Revolution;
+    t6.vp = 29;
+    t6.phase = Phase::Scoring;
+    t6.global_demand = vec![];
+    let usa_p1 = data.space_idx("Space_025").unwrap(); // USA (Prestige 2)
+    t6.spaces[usa_p1].alignment = Alignment::Britain; // 1 USA Prestige space -> Britain wins Prestige (+2 VP -> 29 + 2 = 31 > 30!)
+    apply_action(&mut t6, &data, &Action::ResolveScoring).unwrap();
+    assert!(t6.vp >= 31, "VP must overflow past 30 (expected >= 31, got {})", t6.vp);
+    assert_eq!(t6.phase, Phase::GameOver);
+    assert_eq!(t6.winner, Some(Faction::Britain));
+
+    let mut t6_fr = GameState::new(&data, 9698);
+    for sp in &mut t6_fr.spaces {
+        sp.alignment = Alignment::Neutral;
+        sp.squadron = None;
+        sp.conflict_markers = 0;
+    }
+    t6_fr.turn = 6;
+    t6_fr.era = Era::Revolution;
+    t6_fr.vp = 1;
+    t6_fr.phase = Phase::Scoring;
+    t6_fr.global_demand = vec![];
+    t6_fr.spaces[usa_p1].alignment = Alignment::France; // France wins Prestige (-2 VP -> 1 - 2 = -1 < 0!)
+    apply_action(&mut t6_fr, &data, &Action::ResolveScoring).unwrap();
+    assert!(t6_fr.vp <= -1, "VP must overflow below 0 (expected <= -1, got {})", t6_fr.vp);
+    assert_eq!(t6_fr.phase, Phase::GameOver);
+    assert_eq!(t6_fr.winner, Some(Faction::France));
 }

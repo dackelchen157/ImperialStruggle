@@ -92,8 +92,8 @@ pub fn raw_strategic_score(state: &GameState, faction: Faction, data: &GameData)
     for &comm in &state.global_demand {
         let (br_m, fr_m) = count_commodity_markets(state, comm, data);
         let diff = (br_m as i32 - fr_m as i32) * (sign as i32);
-        let (vp_val, tp_val, debt_red) = comm.demand_reward(state.era);
-        let total_reward = vp_val as f64 * 1.0 + tp_val as f64 * 0.45 + debt_red as f64 * 0.45;
+        let (vp_val, tp_val, debt_delta) = comm.demand_reward(state.era);
+        let total_reward = vp_val as f64 * 1.0 + tp_val as f64 * 0.45 - debt_delta as f64 * 0.45;
         if diff > 0 {
             score += total_reward * gd_weight;
         } else if diff < 0 {

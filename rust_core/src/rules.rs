@@ -3,7 +3,8 @@ use crate::data::{
     SpaceSubCategory, WarCode, WarTileBonusEffect,
 };
 use crate::effects::{
-    count_commodity_markets, count_region_flags, event_card_effect, execute_card_effect_with_target,
+    count_commodity_markets, count_prestige_spaces, count_region_flags, event_card_effect,
+    execute_card_effect_with_target, has_any_usa_flag_on_map,
 };
 use crate::state::{
     ActiveMinistrySlot, ActiveWarResolutionState, CardZone, ConflictSource, GameState,
@@ -2911,14 +2912,14 @@ fn trim_hand_to_limit(state: &mut GameState, faction: Faction, max_hand: usize, 
     }
 }
 
-/// Checks Peace Step 13 / War Step 2 sudden-death VP victory thresholds (0 = France, 30 = Britain).
+/// Checks Peace Step 13 / War Step 2 sudden-death VP victory thresholds (`<= 0` = France, `>= 30` = Britain).
 /// Returns `true` if the game ended immediately.
 fn check_vp_instant_victory(state: &mut GameState) -> bool {
     if state.phase == Phase::GameOver {
         state.pending_bonus_war_tile = None;
         return true;
     }
-    if state.vp == 0 {
+    if state.vp <= 0 {
         state.phase = Phase::GameOver;
         state.winner = Some(Faction::France);
         state.pending_bonus_war_tile = None;
@@ -2933,22 +2934,134 @@ fn check_vp_instant_victory(state: &mut GameState) -> bool {
     false
 }
 
+/// Itemized Step 1 Regional Award scoring result for one of the 4 Map Regions.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RegionalAwardScoreLine {
+    pub region_name: String,
+    pub award_name: String,
+    pub award_image_path: String,
+    pub min_margin: u8,
+    pub britain_count: u8,
+    pub france_count: u8,
+    pub margin: u8,
+    pub winner: Option<Faction>,
+    pub vp_awarded: i8,
+    pub trp_awarded: u8,
+    pub outcome_text: String,
+    pub notes: Vec<String>,
+}
+
+/// Itemized Step 2 Prestige scoring result (Europe + post-AWI Turn 6 USA check).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PrestigeScoreSummary {
+    pub britain_count: u8,
+    pub france_count: u8,
+    pub usa_included: bool,
+    pub winner: Option<Faction>,
+    pub vp_awarded: i8,
+    pub outcome_text: String,
+}
+
+/// Itemized Step 3 Global Demand scoring result for Slots 1..=3 (top-to-bottom).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GlobalDemandScoreLine {
+    pub slot_number: u8,
+    pub commodity_name: String,
+    pub image_path: String,
+    pub reward_text: String,
+    pub britain_markets: u8,
+    pub france_markets: u8,
+    pub winner: Option<Faction>,
+    pub vp_awarded: i8,
+    pub trp_awarded: u8,
+    pub debt_delta: i8,
+    pub outcome_text: String,
+    pub notes: Vec<String>,
+}
+
+/// Complete structured Section 4.1.12 Peace Turn Scoring breakdown exposed to the WPF
+/// Scoring Summary Modal and Action Log.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PeaceScoringSummary {
+    pub turn: u8,
+    pub era: Era,
+    pub vp_before: i16,
+    pub vp_after: i16,
+    pub net_vp_delta: i16,
+    pub britain_tp_before: u8,
+    pub britain_tp_after: u8,
+    pub france_tp_before: u8,
+    pub france_tp_after: u8,
+    pub britain_debt_before: u8,
+    pub britain_debt_after: u8,
+    pub france_debt_before: u8,
+    pub france_debt_after: u8,
+    pub next_war_abbr: Option<String>,
+    pub next_war_full_name: Option<String>,
+    pub triggers_game_over: bool,
+    pub game_over_winner: Option<Faction>,
+    pub continue_button_label: String,
+    pub regional_awards: Vec<RegionalAwardScoreLine>,
+    pub prestige: PrestigeScoreSummary,
+    pub global_demand: Vec<GlobalDemandScoreLine>,
+    pub post_scoring_notes: Vec<String>,
+}
+
+/// Computes a non-mutating, 100% authoritative preview of End-of-Turn Scoring for UI display
+/// (and logging) by executing `apply_end_of_turn_scoring_with_summary` on a clone of `state`.
+pub fn preview_end_of_turn_scoring(state: &GameState, data: &GameData) -> PeaceScoringSummary {
+    let mut sim = state.clone();
+    apply_end_of_turn_scoring_with_summary(&mut sim, data)
+}
+
 fn apply_end_of_turn_scoring(state: &mut GameState, data: &GameData) {
+    let _ = apply_end_of_turn_scoring_with_summary(state, data);
+}
+
+fn apply_end_of_turn_scoring_with_summary(
+    state: &mut GameState,
+    data: &GameData,
+) -> PeaceScoringSummary {
+    let turn = state.turn;
+    let era = state.era;
+    let vp_before = state.vp;
+    let britain_tp_before = state.tracks(Faction::Britain).treaty_points;
+    let france_tp_before = state.tracks(Faction::France).treaty_points;
+    let britain_debt_before = state.tracks(Faction::Britain).debt;
+    let france_debt_before = state.tracks(Faction::France).debt;
+    let mut post_scoring_notes: Vec<String> = Vec::new();
+
     // Peace Step 10 (2nd Printing 4.1.10): Reduce Treaty Points —
     // Each player forfeits all Treaty Points in excess of 4 BEFORE Scoring.
     for f in [Faction::Britain, Faction::France] {
         let t = state.tracks_mut(f);
         if t.treaty_points > 4 {
+            let forfeited = t.treaty_points - 4;
             t.treaty_points = 4;
+            post_scoring_notes.push(format!(
+                "Step 10 (TP Cap): {:?} forfeits {} excess TRP ({} → 4)",
+                f,
+                forfeited,
+                4 + forfeited
+            ));
         }
     }
 
-    // Peace Step 12 — 1. Score all 4 Regional Award Tiles (Top tile on Turns 1/3/5, Bottom tile on Turns 2/4/6)
+    // Peace Step 12 — STEP 1: Regional Scoring (Europe, North America, Caribbean, India)
+    // Counts un-conflicted (Section 3.8) Markets, Forts, Political spaces, Territories, and Naval spaces with Squadrons.
     let mut br_awards_won: u8 = 0;
     let mut fr_awards_won: u8 = 0;
-    for region in Region::MAP_REGIONS {
+    let mut regional_awards: Vec<RegionalAwardScoreLine> = Vec::with_capacity(4);
+    let ordered_regions = [
+        (Region::Europe, "Europe"),
+        (Region::NorthAmerica, "North America"),
+        (Region::Caribbean, "Caribbean"),
+        (Region::India, "India"),
+    ];
+
+    for (region, reg_label) in ordered_regions {
         let r_idx = region.idx().unwrap_or(0);
-        // Take and remove the active tile (Top first on odd turns, Bottom on even turns)
+        // Take and remove the active tile (Top on Turns 1/3/5, Bottom on Turns 2/4/6) — set aside even on tie/unmet margin
         let scored_tile = if let Some(top) = state.region_awards[r_idx].top.take() {
             top.tile
         } else if let Some(bot) = state.region_awards[r_idx].bottom.take() {
@@ -2964,46 +3077,64 @@ fn apply_end_of_turn_scoring(state: &mut GameState, data: &GameData) {
 
         let mut base_vp: i8 = scored_tile.vp();
         let base_tp: u8 = scored_tile.tp();
+        let mut winner_opt: Option<Faction> = None;
+        let mut awarded_vp: i8 = 0;
+        let mut awarded_tp: u8 = 0;
+        let mut notes: Vec<String> = Vec::new();
 
         if br > fr && margin >= min_margin {
             br_awards_won += 1;
+            winner_opt = Some(Faction::Britain);
             if region == Region::Europe && state.has_active_ministry(Faction::Britain, "M-18", data) {
                 base_vp += 1;
                 state.reveal_ministry(Faction::Britain, "M-18", data);
+                notes.push("M-18 William Pitt (+1 VP Europe Award)".into());
             }
             if base_vp > 0 {
-                state.score_vp_for(Faction::Britain, base_vp);
+                state.score_vp_for_deferred(Faction::Britain, base_vp);
+                awarded_vp = base_vp;
             }
             if base_tp > 0 {
-                state.tracks_mut(Faction::Britain).treaty_points += base_tp;
+                state.tracks_mut(Faction::Britain).treaty_points =
+                    state.tracks(Faction::Britain).treaty_points.saturating_add(base_tp);
+                awarded_tp = base_tp;
             }
         } else if fr > br && margin >= min_margin {
             fr_awards_won += 1;
+            winner_opt = Some(Faction::France);
             if region == Region::Europe {
                 if state.has_active_ministry(Faction::France, "M-3", data) {
                     base_vp += 1;
                     state.reveal_ministry(Faction::France, "M-3", data);
+                    notes.push("M-3 Cardinal Fleury (+1 VP Europe Award)".into());
                 }
                 if state.has_active_ministry(Faction::Britain, "M-18", data) {
                     base_vp = (base_vp - 1).max(0);
                     state.reveal_ministry(Faction::Britain, "M-18", data);
+                    notes.push("M-18 William Pitt (-1 VP to France Europe Award)".into());
                 }
             }
             if base_vp > 0 {
-                state.score_vp_for(Faction::France, base_vp);
+                state.score_vp_for_deferred(Faction::France, base_vp);
+                awarded_vp = base_vp;
             }
             if base_tp > 0 {
-                state.tracks_mut(Faction::France).treaty_points += base_tp;
+                state.tracks_mut(Faction::France).treaty_points =
+                    state.tracks(Faction::France).treaty_points.saturating_add(base_tp);
+                awarded_tp = base_tp;
             }
             if region == Region::India && state.has_active_ministry(Faction::France, "M-12", data) {
-                state.tracks_mut(Faction::France).treaty_points += 1;
+                state.tracks_mut(Faction::France).treaty_points =
+                    state.tracks(Faction::France).treaty_points.saturating_add(1);
                 state.reveal_ministry(Faction::France, "M-12", data);
+                awarded_tp = awarded_tp.saturating_add(1);
+                notes.push("M-12 Compagnie des Indes (+1 TRP)".into());
             }
         }
-        // M-14 Voltaire: When the Europe Award is given, France gains +1 TP per multi-space country with a FR Prestige space (max 3)
+
+        // M-14 Voltaire: When the Europe Award is given, France gains +1 TP per multi-space country with an un-conflicted FR Prestige space (max 3)
         if region == Region::Europe
-            && (br > fr || fr > br)
-            && margin >= min_margin
+            && winner_opt.is_some()
             && state.has_active_ministry(Faction::France, "M-14", data)
         {
             let prefixes = ["Spain", "Austria", "Prussia", "German States", "Scotland", "Ireland", "Russia"];
@@ -3014,6 +3145,7 @@ fn apply_end_of_turn_scoring(state: &mut GameState, data: &GameData) {
                     sd.region == Region::Europe
                         && sd.is_prestige
                         && sd.name.starts_with(pref)
+                        && state.spaces[idx].conflict_markers == 0
                         && state.spaces[idx].alignment == Alignment::France
                 });
                 if has_fr_prestige {
@@ -3021,52 +3153,185 @@ fn apply_end_of_turn_scoring(state: &mut GameState, data: &GameData) {
                 }
             }
             if m14_tp > 0 {
+                let gain = m14_tp.min(3);
                 state.tracks_mut(Faction::France).treaty_points =
-                    state.tracks(Faction::France).treaty_points.saturating_add(m14_tp.min(3));
+                    state.tracks(Faction::France).treaty_points.saturating_add(gain);
                 state.reveal_ministry(Faction::France, "M-14", data);
+                notes.push(format!("M-14 Voltaire (France +{} TRP)", gain));
             }
         }
-        if state.phase == Phase::GameOver {
-            return;
-        }
+
+        let outcome_text = if let Some(w) = winner_opt {
+            let mut rw = Vec::new();
+            if awarded_vp > 0 {
+                rw.push(format!("+{} VP", awarded_vp));
+            }
+            if awarded_tp > 0 {
+                rw.push(format!("+{} TRP", awarded_tp));
+            }
+            if rw.is_empty() {
+                format!("{:?} wins (+{} margin)", w, margin)
+            } else {
+                format!("{:?} wins by +{} ({})", w, margin, rw.join(", "))
+            }
+        } else if br == fr {
+            "Tie — Award set aside (no reward)".to_string()
+        } else {
+            format!(
+                "Margin +{} (< +{} required) — Award set aside",
+                margin, min_margin
+            )
+        };
+
+        regional_awards.push(RegionalAwardScoreLine {
+            region_name: reg_label.to_string(),
+            award_name: scored_tile.display_name().to_string(),
+            award_image_path: scored_tile.image_file().to_string(),
+            min_margin,
+            britain_count: br,
+            france_count: fr,
+            margin,
+            winner: winner_opt,
+            vp_awarded: awarded_vp,
+            trp_awarded: awarded_tp,
+            outcome_text,
+            notes,
+        });
     }
 
-    // Peace Step 12 — 2. Score all 3 Global Demand commodities
+    // Peace Step 12 — STEP 2: Prestige Scoring (Europe + Turn 6 post-AWI USA check; Section 3.8 excludes Conflicted spaces)
+    let usa_included = state.turn == 6 && has_any_usa_flag_on_map(state, data);
+    let br_prestige = count_prestige_spaces(state, Faction::Britain, usa_included, data);
+    let fr_prestige = count_prestige_spaces(state, Faction::France, usa_included, data);
+    let (prestige_winner, prestige_vp, prestige_outcome) = if br_prestige > fr_prestige {
+        state.score_vp_for_deferred(Faction::Britain, 2);
+        (
+            Some(Faction::Britain),
+            2i8,
+            format!("Britain wins Prestige ({} vs {}) → +2 VP", br_prestige, fr_prestige),
+        )
+    } else if fr_prestige > br_prestige {
+        state.score_vp_for_deferred(Faction::France, 2);
+        (
+            Some(Faction::France),
+            2i8,
+            format!("France wins Prestige ({} vs {}) → +2 VP", fr_prestige, br_prestige),
+        )
+    } else {
+        (
+            None,
+            0i8,
+            format!("Tie ({} vs {}) — No VP awarded", br_prestige, fr_prestige),
+        )
+    };
+    let prestige = PrestigeScoreSummary {
+        britain_count: br_prestige,
+        france_count: fr_prestige,
+        usa_included,
+        winner: prestige_winner,
+        vp_awarded: prestige_vp,
+        outcome_text: prestige_outcome,
+    };
+
+    // Peace Step 12 — STEP 3: Global Demand Scoring (Top-to-Bottom Slot 1 → Slot 2 → Slot 3)
+    // Section 3.8 excludes Conflicted Markets; exact Era payout table from board_map.png.
     let mut br_gd_won: u8 = 0;
     let mut fr_gd_won: u8 = 0;
     let demands = state.global_demand.clone();
     let total_gd = demands.len() as u8;
-    for comm in demands {
+    let mut global_demand_lines: Vec<GlobalDemandScoreLine> = Vec::with_capacity(demands.len());
+
+    for (idx, comm) in demands.into_iter().enumerate() {
         let (br, fr) = count_commodity_markets(state, comm, data);
-        let (vp_val, tp_val, debt_red) = comm.demand_reward(state.era);
+        let (vp_val, tp_val, debt_delta) = comm.demand_reward(state.era);
+        let reward_text = comm.format_demand_reward(state.era);
+        let mut winner_opt = None;
+        let mut awarded_vp = 0i8;
+        let mut awarded_tp = 0u8;
+        let mut applied_debt = 0i8;
+        let mut notes = Vec::new();
+
         if br > fr {
             br_gd_won += 1;
-            state.score_vp_for(Faction::Britain, vp_val);
-            state.tracks_mut(Faction::Britain).treaty_points += tp_val;
-            state.reduce_debt(Faction::Britain, debt_red);
+            winner_opt = Some(Faction::Britain);
+            awarded_vp = vp_val;
+            awarded_tp = tp_val;
+            applied_debt = debt_delta;
+            state.score_vp_for_deferred(Faction::Britain, vp_val);
+            state.tracks_mut(Faction::Britain).treaty_points =
+                state.tracks(Faction::Britain).treaty_points.saturating_add(tp_val);
+            if debt_delta < 0 {
+                state.reduce_debt(Faction::Britain, (-debt_delta) as u8);
+            } else if debt_delta > 0 {
+                state.tracks_mut(Faction::Britain).debt =
+                    state.tracks(Faction::Britain).debt.saturating_add(debt_delta as u8);
+            }
         } else if fr > br {
             fr_gd_won += 1;
-            state.score_vp_for(Faction::France, vp_val);
-            state.tracks_mut(Faction::France).treaty_points += tp_val;
-            state.reduce_debt(Faction::France, debt_red);
+            winner_opt = Some(Faction::France);
+            awarded_vp = vp_val;
+            awarded_tp = tp_val;
+            applied_debt = debt_delta;
+            state.score_vp_for_deferred(Faction::France, vp_val);
+            state.tracks_mut(Faction::France).treaty_points =
+                state.tracks(Faction::France).treaty_points.saturating_add(tp_val);
+            if debt_delta < 0 {
+                state.reduce_debt(Faction::France, (-debt_delta) as u8);
+            } else if debt_delta > 0 {
+                state.tracks_mut(Faction::France).debt =
+                    state.tracks(Faction::France).debt.saturating_add(debt_delta as u8);
+            }
             if matches!(comm, Commodity::Cotton | Commodity::Spice)
                 && state.has_active_ministry(Faction::France, "M-12", data)
             {
-                state.tracks_mut(Faction::France).treaty_points += 1;
+                state.tracks_mut(Faction::France).treaty_points =
+                    state.tracks(Faction::France).treaty_points.saturating_add(1);
                 state.reveal_ministry(Faction::France, "M-12", data);
+                awarded_tp = awarded_tp.saturating_add(1);
+                notes.push("M-12 Compagnie des Indes (+1 TRP)".into());
             }
         }
-        if state.phase == Phase::GameOver {
-            return;
-        }
+
+        let outcome_text = if let Some(w) = winner_opt {
+            format!("{:?} wins ({} vs {}) → {}", w, if w == Faction::Britain { br } else { fr }, if w == Faction::Britain { fr } else { br }, reward_text)
+        } else {
+            format!("Tie ({} vs {}) — No reward", br, fr)
+        };
+
+        let img_path = comm.image_file().to_string();
+
+        global_demand_lines.push(GlobalDemandScoreLine {
+            slot_number: (idx + 1) as u8,
+            commodity_name: format!("{:?}", comm),
+            image_path: img_path,
+            reward_text,
+            britain_markets: br,
+            france_markets: fr,
+            winner: winner_opt,
+            vp_awarded: awarded_vp,
+            trp_awarded: awarded_tp,
+            debt_delta: applied_debt,
+            outcome_text,
+            notes,
+        });
     }
 
-    // Peace Step 12 — 3. Ministry end-of-turn scoring passives
-    // M-2 John Law: France reduces Debt by 1 (or 2 if controlling Scotland)
+    // Post-Scoring 1: End-of-Peace-Turn Ministry Triggers
+    // M-2 John Law: France reduces Debt by 1 (or 2 if controlling un-conflicted Scotland)
     if state.has_active_ministry(Faction::France, "M-2", data) {
-        let scot = crate::effects::count_country_flags(state, "Scotland", Faction::France, data);
-        state.reduce_debt(Faction::France, if scot > 0 { 2 } else { 1 });
+        let scot = data.map_space_indices.iter().any(|&i| {
+            data.spaces[i].name.starts_with("Scotland")
+                && state.spaces[i].conflict_markers == 0
+                && state.spaces[i].alignment == Alignment::France
+        });
+        let req = if scot { 2 } else { 1 };
+        let reduced = state.reduce_debt(Faction::France, req);
         state.reveal_ministry(Faction::France, "M-2", data);
+        post_scoring_notes.push(format!(
+            "Ministry [John Law]: France reduces Debt by {} (now {})",
+            reduced,
+            state.tracks(Faction::France).debt
+        ));
     }
     // M-7 East India Company: Britain scores +1 VP per unexhausted trade Advantage (max 3)
     if state.has_active_ministry(Faction::Britain, "M-7", data) {
@@ -3080,65 +3345,155 @@ fn apply_end_of_turn_scoring(state: &mut GameState, data: &GameData) {
             }
         }
         if trade_advs > 0 {
+            let gain = trade_advs.min(3);
             state.reveal_ministry(Faction::Britain, "M-7", data);
-            state.score_vp_for(Faction::Britain, trade_advs.min(3));
-            if state.phase == Phase::GameOver {
-                return;
+            state.score_vp_for_deferred(Faction::Britain, gain);
+            post_scoring_notes.push(format!(
+                "Ministry [East India Company]: Britain scores +{} VP",
+                gain
+            ));
+        }
+    }
+
+    // Post-Scoring 2: Debt Limit Adjustment — 1 VP lost per Debt over Debt Limit, resetting Debt to Debt Limit
+    for f in [Faction::Britain, Faction::France] {
+        let debt = state.tracks(f).debt;
+        let limit = state.tracks(f).debt_limit;
+        if debt > limit {
+            let excess = debt - limit;
+            if state.has_active_ministry(f, "M-19", data) {
+                state.reveal_ministry(f, "M-19", data);
+                state.tracks_mut(f).debt = limit;
+                post_scoring_notes.push(format!(
+                    "Debt Limit: {:?} Debt {} > Limit {} — M-19 James Watt prevents VP loss (Debt reset to {})",
+                    f, debt, limit, limit
+                ));
+            } else {
+                state.score_vp_for_deferred(f.opponent(), excess as i8);
+                state.tracks_mut(f).debt = limit;
+                post_scoring_notes.push(format!(
+                    "Debt Limit: {:?} Debt {} > Limit {} → {:?} gains +{} VP (Debt reset to {})",
+                    f,
+                    debt,
+                    limit,
+                    f.opponent(),
+                    excess,
+                    limit
+                ));
             }
         }
     }
 
     // Peace Step 13 (2nd Printing 4.1.13): Victory Check Phase —
-    // Instant victory on VP threshold (0/30) OR sweeping all 4 Regional Awards AND all 3 Global Demand.
+    // Sudden-Death VP threshold (`<= 0` France, `>= 30` Britain) OR sweeping all 4 Regional Awards AND all 3 Global Demand.
+    let mut triggers_game_over = false;
+    let mut game_over_winner: Option<Faction> = None;
+
     if check_vp_instant_victory(state) {
-        return;
-    }
-    if total_gd == 3 && br_awards_won == 4 && br_gd_won == 3 {
+        triggers_game_over = true;
+        game_over_winner = state.winner;
+        post_scoring_notes.push(format!(
+            "Sudden-Death Victory! {:?} wins at VP {}",
+            game_over_winner.unwrap_or(Faction::Britain),
+            state.vp
+        ));
+    } else if total_gd == 3 && br_awards_won == 4 && br_gd_won == 3 {
         state.phase = Phase::GameOver;
         state.winner = Some(Faction::Britain);
-        return;
-    }
-    if total_gd == 3 && fr_awards_won == 4 && fr_gd_won == 3 {
+        triggers_game_over = true;
+        game_over_winner = Some(Faction::Britain);
+        post_scoring_notes.push("Instant Victory! Britain swept all 4 Regional Awards and all 3 Global Demands!".into());
+    } else if total_gd == 3 && fr_awards_won == 4 && fr_gd_won == 3 {
         state.phase = Phase::GameOver;
         state.winner = Some(Faction::France);
-        return;
+        triggers_game_over = true;
+        game_over_winner = Some(Faction::France);
+        post_scoring_notes.push("Instant Victory! France swept all 4 Regional Awards and all 3 Global Demands!".into());
     }
 
-    // Peace Step 14 (Reset Phase): refresh all Advantages, Ministry per-turn abilities, and Turn Track Squadrons
-    for adv in &mut state.advantages {
-        adv.is_exhausted = false;
-        adv.acquired_this_turn = false;
-    }
-    state.ar_ch_williams_discount = false;
-    state.turn_townshend_commodity = None;
-    state.turn_m17_ignored_debt = 0;
-    state.turn_m8_econ_event_used = false;
-    state.turn_m25_event_used = false;
-    for f in [Faction::Britain, Faction::France] {
-        state.tracks_mut(f).ministry_used_this_turn = [false, false];
-        let returning = state.turn_track_squadrons[f.idx()];
-        if returning > 0 {
-            state.tracks_mut(f).navy_box_squadrons =
-                state.tracks(f).navy_box_squadrons.saturating_add(returning);
-            state.turn_track_squadrons[f.idx()] = 0;
-        }
-    }
-    state.ministries_exhausted_prev_turn.fill(false);
-    for f in [Faction::Britain, Faction::France] {
-        for slot in state.tracks(f).active_ministries.into_iter().flatten() {
-            state.ministries_exhausted_prev_turn[slot.ministry_idx] = true;
-        }
-    }
-
-    // Transition to War Turn if scheduled, otherwise next Peace Turn or Final Victory Check
-    if let Some(war) = WarCode::after_turn(state.turn) {
-        state.pending_war = Some(war);
-        state.phase = Phase::WarResolution;
-    } else if state.turn >= 6 {
-        finalize_game_winner(state);
+    let next_war = if triggers_game_over {
+        None
     } else {
-        state.turn += 1;
-        state.phase = Phase::TurnSetup;
+        WarCode::after_turn(state.turn)
+    };
+
+    if !triggers_game_over {
+        // Peace Step 14 (Reset Phase): refresh all Advantages, Ministry per-turn abilities, and Turn Track Squadrons
+        for adv in &mut state.advantages {
+            adv.is_exhausted = false;
+            adv.acquired_this_turn = false;
+        }
+        state.ar_ch_williams_discount = false;
+        state.turn_townshend_commodity = None;
+        state.turn_m17_ignored_debt = 0;
+        state.turn_m8_econ_event_used = false;
+        state.turn_m25_event_used = false;
+        for f in [Faction::Britain, Faction::France] {
+            state.tracks_mut(f).ministry_used_this_turn = [false, false];
+            let returning = state.turn_track_squadrons[f.idx()];
+            if returning > 0 {
+                state.tracks_mut(f).navy_box_squadrons =
+                    state.tracks(f).navy_box_squadrons.saturating_add(returning);
+                state.turn_track_squadrons[f.idx()] = 0;
+            }
+        }
+        state.ministries_exhausted_prev_turn.fill(false);
+        for f in [Faction::Britain, Faction::France] {
+            for slot in state.tracks(f).active_ministries.into_iter().flatten() {
+                state.ministries_exhausted_prev_turn[slot.ministry_idx] = true;
+            }
+        }
+
+        // Transition to War Turn if scheduled (Turns 1/3/4/5), otherwise next Peace Turn (Turn 2) or Final Victory Check (Turn 6)
+        if let Some(war) = next_war {
+            state.pending_war = Some(war);
+            state.phase = Phase::WarResolution;
+        } else if state.turn >= 6 {
+            finalize_game_winner(state);
+            triggers_game_over = true;
+            game_over_winner = state.winner;
+            post_scoring_notes.push(format!(
+                "End of Game (Turn 6 Final Scoring): {:?} wins (Final VP: {})",
+                game_over_winner.unwrap_or(Faction::Britain),
+                state.vp
+            ));
+        } else {
+            state.turn += 1;
+            state.phase = Phase::TurnSetup;
+        }
+    }
+
+    let continue_button_label = if triggers_game_over {
+        "Finish Game ✓".to_string()
+    } else if let Some(w) = next_war {
+        format!("Continue to War Phase ({}) ▶", w.display_abbr())
+    } else {
+        format!("Continue to Turn {} ▶", turn + 1)
+    };
+
+    PeaceScoringSummary {
+        turn,
+        era,
+        vp_before,
+        vp_after: state.vp,
+        net_vp_delta: state.vp - vp_before,
+        britain_tp_before,
+        britain_tp_after: state.tracks(Faction::Britain).treaty_points,
+        france_tp_before,
+        france_tp_after: state.tracks(Faction::France).treaty_points,
+        britain_debt_before,
+        britain_debt_after: state.tracks(Faction::Britain).debt,
+        france_debt_before,
+        france_debt_after: state.tracks(Faction::France).debt,
+        next_war_abbr: next_war.map(|w| w.display_abbr().to_string()),
+        next_war_full_name: next_war.map(|w| w.full_name().to_string()),
+        triggers_game_over,
+        game_over_winner,
+        continue_button_label,
+        regional_awards,
+        prestige,
+        global_demand: global_demand_lines,
+        post_scoring_notes,
     }
 }
 
@@ -5217,9 +5572,38 @@ pub fn collect_public_action_logs(
             entries.push(format!("{} ends Action Round {}", actor_name, before.action_round));
         }
         Action::ResolveScoring => {
+            let summary = preview_end_of_turn_scoring(before, data);
             entries.push(format!(
-                "End-of-Turn {} Scoring resolved (VP: {})",
-                before.turn, after.vp
+                "Peace Turn {} ({:?}) Scoring (Rule 4.1.12):",
+                summary.turn, summary.era
+            ));
+            for ra in &summary.regional_awards {
+                entries.push(format!(
+                    "  [Region] {} ({}): BR {} vs FR {} → {}",
+                    ra.region_name, ra.award_name, ra.britain_count, ra.france_count, ra.outcome_text
+                ));
+            }
+            entries.push(format!(
+                "  [Prestige] {}: {}",
+                if summary.prestige.usa_included {
+                    "Europe + USA"
+                } else {
+                    "Europe"
+                },
+                summary.prestige.outcome_text
+            ));
+            for gd in &summary.global_demand {
+                entries.push(format!(
+                    "  [Global Demand #{}] {}: {}",
+                    gd.slot_number, gd.commodity_name, gd.outcome_text
+                ));
+            }
+            for note in &summary.post_scoring_notes {
+                entries.push(format!("  • {}", note));
+            }
+            entries.push(format!(
+                "Turn {} Scoring complete — VP: {} → {} ({:+})",
+                summary.turn, summary.vp_before, after.vp, after.vp - summary.vp_before
             ));
         }
         Action::ResolveWar => {

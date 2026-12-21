@@ -927,6 +927,300 @@
             </Border>
         </Border>
 
+        <!-- Interactive Peace Turn Scoring Summary Modal (Section 4.1.12 & Section 3.8) -->
+        <Border Grid.Row="0"
+                Grid.RowSpan="2"
+                Panel.ZIndex="107"
+                Background="#C8120516"
+                Visibility="{Binding IsScoringModalOpen, Converter={StaticResource BoolToVis}}">
+            <Border Background="#2E0D36"
+                    BorderBrush="#FFD700"
+                    BorderThickness="2"
+                    CornerRadius="10"
+                    MaxWidth="1040"
+                    MaxHeight="840"
+                    Margin="28"
+                    Padding="18"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center">
+                <Border.Effect>
+                    <DropShadowEffect Color="#000000" BlurRadius="28" ShadowDepth="6" Opacity="0.82" />
+                </Border.Effect>
+                <DockPanel LastChildFill="True">
+                    <!-- Header -->
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                        <Border DockPanel.Dock="Right"
+                                Background="#401449"
+                                BorderBrush="#FFD700"
+                                BorderThickness="1.4"
+                                CornerRadius="6"
+                                Padding="12,6"
+                                VerticalAlignment="Center">
+                            <TextBlock Text="{Binding ScoringModalVpSummary}"
+                                       FontSize="15"
+                                       FontWeight="Bold"
+                                       Foreground="#FFD700" />
+                        </Border>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="{Binding ScoringModalTitle}"
+                                       FontSize="19"
+                                       FontWeight="Bold"
+                                       Foreground="#FFD700" />
+                            <TextBlock Text="{Binding ScoringModalTrackSummary}"
+                                       FontSize="11.5"
+                                       Foreground="#E9D8F2"
+                                       Margin="0,3,0,0" />
+                        </StackPanel>
+                    </DockPanel>
+
+                    <!-- Footer Continue Button -->
+                    <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+                        <Button DockPanel.Dock="Right"
+                                Content="{Binding ScoringContinueButtonText}"
+                                Command="{Binding ConfirmScoringCommand}"
+                                Style="{StaticResource RoyalButtonStyle}"
+                                Background="#6B2778"
+                                BorderBrush="#FFD700"
+                                Foreground="#FFFFFF"
+                                FontSize="13.5"
+                                FontWeight="Bold"
+                                Padding="20,9" />
+                        <TextBlock VerticalAlignment="Center"
+                                   FontSize="11"
+                                   Foreground="#C9B0D8"
+                                   Text="Section 3.8: Spaces with Conflict markers are excluded from Regional, Prestige, and Global Demand scoring." />
+                    </DockPanel>
+
+                    <!-- Scrollable Steps 1, 2, 3 & Post-Scoring Adjustments -->
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel>
+                            <!-- STEP 1: Regional Scoring (4 Regions) -->
+                            <TextBlock Text="STEP 1 — REGIONAL SCORING (UN-CONFLICTED FLAGS &amp; SQUADRONS)"
+                                       FontSize="11.5"
+                                       FontWeight="Bold"
+                                       Foreground="#E6C97F"
+                                       Margin="0,0,0,6" />
+                            <ItemsControl ItemsSource="{Binding ScoringRegionalAwards}" Margin="0,0,0,12">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <UniformGrid Columns="2" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:RegionalAwardScoreItemViewModel}">
+                                        <Border Background="#3B1245"
+                                                BorderBrush="#6B3178"
+                                                BorderThickness="1.2"
+                                                CornerRadius="7"
+                                                Padding="10,8"
+                                                Margin="0,0,8,8">
+                                            <DockPanel>
+                                                <Image DockPanel.Dock="Left"
+                                                       Source="{Binding AwardImage}"
+                                                       Visibility="{Binding HasAwardImage, Converter={StaticResource BoolToVis}}"
+                                                       Width="54"
+                                                       Height="54"
+                                                       Stretch="Uniform"
+                                                       Margin="0,0,10,0"
+                                                       RenderOptions.BitmapScalingMode="HighQuality" />
+                                                <StackPanel VerticalAlignment="Center">
+                                                    <DockPanel>
+                                                        <Border DockPanel.Dock="Right"
+                                                                CornerRadius="8"
+                                                                Padding="6,1.5"
+                                                                VerticalAlignment="Center">
+                                                            <Border.Style>
+                                                                <Style TargetType="Border">
+                                                                    <Setter Property="Background" Value="#2D1536" />
+                                                                    <Setter Property="BorderBrush" Value="#8E5B9E" />
+                                                                    <Setter Property="BorderThickness" Value="1" />
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding RequiresRedMargin}" Value="True">
+                                                                            <Setter Property="Background" Value="#631A22" />
+                                                                            <Setter Property="BorderBrush" Value="#FF6B78" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </Border.Style>
+                                                            <TextBlock Text="{Binding MarginBadgeText}"
+                                                                       FontSize="9.5"
+                                                                       FontWeight="Bold"
+                                                                       Foreground="#FFFFFF" />
+                                                        </Border>
+                                                        <TextBlock Text="{Binding RegionName}"
+                                                                   FontSize="13.5"
+                                                                   FontWeight="Bold"
+                                                                   Foreground="#FFF3D2" />
+                                                    </DockPanel>
+                                                    <TextBlock Text="{Binding TallyText}"
+                                                               FontSize="11.5"
+                                                               Foreground="#DEC9E8"
+                                                               Margin="0,2,0,2" />
+                                                    <Border CornerRadius="4" Padding="6,2.5" HorizontalAlignment="Left">
+                                                        <Border.Style>
+                                                            <Style TargetType="Border">
+                                                                <Setter Property="Background" Value="#2A0D31" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsBritainWinner}" Value="True">
+                                                                        <Setter Property="Background" Value="#6B1B20" />
+                                                                    </DataTrigger>
+                                                                    <DataTrigger Binding="{Binding IsFranceWinner}" Value="True">
+                                                                        <Setter Property="Background" Value="#163A66" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Border.Style>
+                                                        <TextBlock Text="{Binding OutcomeText}"
+                                                                   FontSize="11"
+                                                                   FontWeight="Bold"
+                                                                   Foreground="#FFFFFF"
+                                                                   TextWrapping="Wrap" />
+                                                    </Border>
+                                                    <TextBlock Text="{Binding NotesText}"
+                                                               Visibility="{Binding HasNotes, Converter={StaticResource BoolToVis}}"
+                                                               FontSize="10"
+                                                               Foreground="#FFD98A"
+                                                               TextWrapping="Wrap"
+                                                               Margin="0,3,0,0" />
+                                                </StackPanel>
+                                            </DockPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <!-- STEP 2: Prestige Scoring -->
+                            <TextBlock Text="{Binding ScoringPrestigeHeader}"
+                                       FontSize="11.5"
+                                       FontWeight="Bold"
+                                       Foreground="#E6C97F"
+                                       Margin="0,0,0,6" />
+                            <Border CornerRadius="7"
+                                    Padding="12,8"
+                                    Margin="0,0,8,12"
+                                    BorderThickness="1.2">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="Background" Value="#3B1245" />
+                                        <Setter Property="BorderBrush" Value="#6B3178" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsScoringPrestigeBritainWinner}" Value="True">
+                                                <Setter Property="Background" Value="#4D1722" />
+                                                <Setter Property="BorderBrush" Value="#E63946" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsScoringPrestigeFranceWinner}" Value="True">
+                                                <Setter Property="Background" Value="#142B4F" />
+                                                <Setter Property="BorderBrush" Value="#3A86FF" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <TextBlock Text="{Binding ScoringPrestigeOutcome}"
+                                           FontSize="12.5"
+                                           FontWeight="Bold"
+                                           Foreground="#FFFFFF" />
+                            </Border>
+
+                            <!-- STEP 3: Global Demand Scoring (Slots 1 -> 2 -> 3 Top-to-Bottom) -->
+                            <TextBlock Text="STEP 3 — GLOBAL DEMAND SCORING (TOP-TO-BOTTOM: SLOT 1 → SLOT 2 → SLOT 3)"
+                                       FontSize="11.5"
+                                       FontWeight="Bold"
+                                       Foreground="#E6C97F"
+                                       Margin="0,0,0,6" />
+                            <ItemsControl ItemsSource="{Binding ScoringGlobalDemands}" Margin="0,0,8,10">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:GlobalDemandScoreItemViewModel}">
+                                        <Border Background="#3B1245"
+                                                BorderBrush="#6B3178"
+                                                BorderThickness="1.2"
+                                                CornerRadius="7"
+                                                Padding="10,7"
+                                                Margin="0,0,0,6">
+                                            <DockPanel>
+                                                <Image DockPanel.Dock="Left"
+                                                       Source="{Binding TileImage}"
+                                                       Visibility="{Binding HasTileImage, Converter={StaticResource BoolToVis}}"
+                                                       Width="44"
+                                                       Height="44"
+                                                       Stretch="Uniform"
+                                                       Margin="0,0,10,0"
+                                                       RenderOptions.BitmapScalingMode="HighQuality" />
+                                                <Border DockPanel.Dock="Right"
+                                                        CornerRadius="5"
+                                                        Padding="10,4"
+                                                        VerticalAlignment="Center">
+                                                    <Border.Style>
+                                                        <Style TargetType="Border">
+                                                            <Setter Property="Background" Value="#2A0D31" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsBritainWinner}" Value="True">
+                                                                    <Setter Property="Background" Value="#6B1B20" />
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding IsFranceWinner}" Value="True">
+                                                                    <Setter Property="Background" Value="#163A66" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Border.Style>
+                                                    <TextBlock Text="{Binding OutcomeText}"
+                                                               FontSize="11.5"
+                                                               FontWeight="Bold"
+                                                               Foreground="#FFFFFF" />
+                                                </Border>
+                                                <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <Border Background="#24092B" BorderBrush="#C8A96B" BorderThickness="1" CornerRadius="4" Padding="5,1" Margin="0,0,7,0">
+                                                            <TextBlock Text="{Binding SlotBadgeText}" FontSize="9.5" FontWeight="Bold" Foreground="#FFD700" />
+                                                        </Border>
+                                                        <TextBlock Text="{Binding CommodityName}" FontSize="13" FontWeight="Bold" Foreground="#FFF3D2" Margin="0,0,8,0" />
+                                                        <TextBlock Text="{Binding RewardText}" FontSize="11" Foreground="#FFD98A" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                    <TextBlock Text="{Binding TallyText}" FontSize="11" Foreground="#DEC9E8" Margin="0,2,0,0" />
+                                                    <TextBlock Text="{Binding NotesText}"
+                                                               Visibility="{Binding HasNotes, Converter={StaticResource BoolToVis}}"
+                                                               FontSize="10"
+                                                               Foreground="#FFD98A"
+                                                               Margin="0,2,0,0" />
+                                                </StackPanel>
+                                            </DockPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <!-- Post-Scoring Adjustments (TP Cap, Ministries, Debt Limit Penalties, Victory Checks) -->
+                            <Border Visibility="{Binding HasScoringPostNotes, Converter={StaticResource BoolToVis}}"
+                                    Background="#25092D"
+                                    BorderBrush="#B89352"
+                                    BorderThickness="1.2"
+                                    CornerRadius="7"
+                                    Padding="10,8"
+                                    Margin="0,2,8,0">
+                                <StackPanel>
+                                    <TextBlock Text="POST-SCORING TRIGGERS, DEBT LIMIT &amp; VICTORY CHECKS"
+                                               FontSize="10.5"
+                                               FontWeight="Bold"
+                                               Foreground="#FFD700"
+                                               Margin="0,0,0,4" />
+                                    <ItemsControl ItemsSource="{Binding ScoringPostNotes}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding}"
+                                                           FontSize="11"
+                                                           Foreground="#F2E4FA"
+                                                           TextWrapping="Wrap"
+                                                           Margin="0,1.5" />
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+        </Border>
+
         <!-- Interactive War Sheet & Theater-by-Theater War Resolution Modal -->
         <Border Grid.Row="0"
                 Grid.RowSpan="2"

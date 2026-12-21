@@ -128,7 +128,7 @@ public sealed class RelocateDestinationOptionViewModel : ViewModelBase
 
 /// <summary>
 /// Represents one regional conflict row (Positions 1..4) inside the interactive War Resolution Modal,
-/// displaying revealed War Tiles, board/tile strength totals, winner/margin, spoils, and Conquest Log.
+/// displaying revealed War Tiles, board/tile strength totals, itemized Rule 7.1.3 breakdown, winner/margin, spoils, and Conquest Log.
 /// </summary>
 public sealed class WarTheaterResolutionItemViewModel : ViewModelBase
 {
@@ -216,4 +216,49 @@ public sealed class WarTileCasualtyOptionItemViewModel : ViewModelBase
         : $"Damage your undamaged Fort at {Name}";
 
     public ICommand? SelectCommand { get; init; }
+}
+
+/// <summary>
+/// Step 1 Regional Award row inside the Peace Turn Scoring Summary Modal (Rule 4.1.12).
+/// </summary>
+public sealed class RegionalAwardScoreItemViewModel : ViewModelBase
+{
+    public string RegionName { get; init; } = string.Empty;
+    public string AwardName { get; init; } = string.Empty;
+    public BitmapImage? AwardImage { get; init; }
+    public bool HasAwardImage => AwardImage is not null;
+    public int MinMargin { get; init; } = 1;
+    public bool RequiresRedMargin => MinMargin >= 2;
+    public string MarginBadgeText => RequiresRedMargin ? $"Req. +{MinMargin} margin" : "Majority (+1)";
+    public int BritainCount { get; init; }
+    public int FranceCount { get; init; }
+    public string TallyText => $"Britain {BritainCount}  vs  France {FranceCount}";
+    public string? Winner { get; init; }
+    public bool IsBritainWinner => string.Equals(Winner, "Britain", System.StringComparison.OrdinalIgnoreCase);
+    public bool IsFranceWinner => string.Equals(Winner, "France", System.StringComparison.OrdinalIgnoreCase);
+    public string OutcomeText { get; init; } = string.Empty;
+    public string NotesText { get; init; } = string.Empty;
+    public bool HasNotes => !string.IsNullOrWhiteSpace(NotesText);
+}
+
+/// <summary>
+/// Step 3 Global Demand row (Slot 1 -> Slot 2 -> Slot 3) inside the Peace Turn Scoring Summary Modal.
+/// </summary>
+public sealed class GlobalDemandScoreItemViewModel : ViewModelBase
+{
+    public int SlotNumber { get; init; }
+    public string SlotBadgeText => $"SLOT {SlotNumber}";
+    public string CommodityName { get; init; } = string.Empty;
+    public BitmapImage? TileImage { get; init; }
+    public bool HasTileImage => TileImage is not null;
+    public string RewardText { get; init; } = string.Empty;
+    public int BritainMarkets { get; init; }
+    public int FranceMarkets { get; init; }
+    public string TallyText => $"Britain {BritainMarkets}  vs  France {FranceMarkets}";
+    public string? Winner { get; init; }
+    public bool IsBritainWinner => string.Equals(Winner, "Britain", System.StringComparison.OrdinalIgnoreCase);
+    public bool IsFranceWinner => string.Equals(Winner, "France", System.StringComparison.OrdinalIgnoreCase);
+    public string OutcomeText { get; init; } = string.Empty;
+    public string NotesText { get; init; } = string.Empty;
+    public bool HasNotes => !string.IsNullOrWhiteSpace(NotesText);
 }
