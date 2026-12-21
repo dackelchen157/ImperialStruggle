@@ -239,6 +239,8 @@ public sealed class RegionalAwardScoreItemViewModel : ViewModelBase
     public string OutcomeText { get; init; } = string.Empty;
     public string NotesText { get; init; } = string.Empty;
     public bool HasNotes => !string.IsNullOrWhiteSpace(NotesText);
+    public string BritainAuditListText { get; init; } = string.Empty;
+    public string FranceAuditListText { get; init; } = string.Empty;
 }
 
 /// <summary>
@@ -261,4 +263,6 @@ public sealed class GlobalDemandScoreItemViewModel : ViewModelBase
     public string OutcomeText { get; init; } = string.Empty;
     public string NotesText { get; init; } = string.Empty;
     public bool HasNotes => !string.IsNullOrWhiteSpace(NotesText);
+    public string BritainAuditListText { get; init; } = string.Empty;
+    public string FranceAuditListText { get; init; } = string.Empty;
 }

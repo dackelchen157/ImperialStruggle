@@ -539,6 +539,7 @@ public partial class App : Application
         string[] conflictMarkers =
         {
             "Markers_Conflict.png",
+            "Markers_Conflictb.png",
             "Markers_Conflict_Algonquin.png",
             "Markers_Conflict_Iroquois.png",
             "Markers_Conflict_Sons of Liberty.png",

@@ -24,10 +24,11 @@ public sealed class AdvantageTileViewModel : ViewModelBase
     public bool IsFaceUp { get; init; }
     public bool AcquiredThisTurn { get; init; }
     public bool IsExhausted { get; init; }
+    public bool IsSuspended { get; init; }
     public bool IsOpponentTile { get; init; }
     public bool CanActivate { get; init; }
 
-    public bool IsReady => IsOccupied && !AcquiredThisTurn && !IsExhausted;
+    public bool IsReady => IsOccupied && !AcquiredThisTurn && !IsExhausted && !IsSuspended;
     public bool ShowRedAcquiredBorder => IsOccupied && AcquiredThisTurn;
 
     /// <summary>Color face-up "b" artwork when unexhausted; frozen grayscale BitmapSource when exhausted.</summary>
@@ -45,11 +46,13 @@ public sealed class AdvantageTileViewModel : ViewModelBase
             string prettyRegion = Region.Replace('_', ' ');
             string statusLine = IsExhausted
                 ? "Status: Exhausted Until Reset Phase"
-                : AcquiredThisTurn
-                    ? "Status: Acquired this Action Round (available next AR)"
-                    : CanActivate
-                        ? "Status: Ready to Activate (Click to use)"
-                        : "Status: Ready to Activate";
+                : IsSuspended
+                    ? "Status: Suspended — Conflict Marker on linked space (retained by owner per Rule 8.1)"
+                    : AcquiredThisTurn
+                        ? "Status: Acquired this Action Round (available next AR)"
+                        : CanActivate
+                            ? "Status: Ready to Activate (Click to use)"
+                            : "Status: Ready to Activate";
 
             return string.IsNullOrWhiteSpace(RulesText)
                 ? $"{Name} ({prettyRegion})\n{statusLine}"

@@ -46,20 +46,30 @@ public static class AssetImageLoader
     }
 
     /// <summary>
-    /// Converts a Rust <c>conflict_source</c> filename (e.g. <c>Markers_Conflict_Algonquin.png</c>)
-    /// into a relative WPF asset path under <c>Assets/Counters/</c>, defaulting to
-    /// <c>Assets/Counters/Markers_Conflict.png</c>.
+    /// Returns <c>true</c> ONLY when <paramref name="conflictSource"/> is an explicit <c>+1 MP</c>
+    /// Conflict marker (Rule 5.6.2: <c>Markers_Conflictb.png</c> or Event cards such as Haitian Revolution).
+    /// Advantage Tiles (e.g., Algonquin Raids) place Standard Conflict markers (<c>false</c>).
+    /// </summary>
+    public static bool IsPlusOneConflictSource(string? conflictSource)
+    {
+        if (string.IsNullOrWhiteSpace(conflictSource))
+            return false;
+
+        return conflictSource.Contains("Conflictb", StringComparison.OrdinalIgnoreCase)
+            || conflictSource.Contains("Haitian", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Resolves a Rust <c>conflict_source</c> to the authentic physical counter artwork:
+    /// <c>Assets/Counters/Markers_Conflictb.png</c> (+1 MP markup) ONLY for explicit +1 MP Events
+    /// (such as Haitian Revolution), and <c>Assets/Counters/Markers_Conflict.png</c> for all
+    /// Standard Conflict markers (including Advantage Tiles like Algonquin Raids).
     /// </summary>
     public static string ResolveConflictCounterPath(string? conflictSource)
     {
-        if (string.IsNullOrWhiteSpace(conflictSource))
-            return "Assets/Counters/Markers_Conflict.png";
-
-        string trimmed = conflictSource.Replace('\\', '/').TrimStart('/');
-        if (trimmed.StartsWith("Assets/", StringComparison.OrdinalIgnoreCase))
-            return trimmed;
-
-        return $"Assets/Counters/{trimmed}";
+        return IsPlusOneConflictSource(conflictSource)
+            ? "Assets/Counters/Markers_Conflictb.png"
+            : "Assets/Counters/Markers_Conflict.png";
     }
 
     public static BitmapImage? TryLoad(string? relativeAssetPath)

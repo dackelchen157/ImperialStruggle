@@ -35,6 +35,8 @@ pub enum Phase {
 pub enum ConflictSource {
     #[serde(rename = "Markers_Conflict.png")]
     Generic,
+    #[serde(rename = "Markers_Conflictb.png")]
+    PlusOne,
     #[serde(rename = "Markers_Conflict_Algonquin.png")]
     Algonquin,
     #[serde(rename = "Markers_Conflict_Iroquois.png")]
@@ -57,6 +59,18 @@ pub enum ConflictSource {
     Nizam,
     #[serde(rename = "Markers_Conflict_Haitian Rev.png")]
     HaitianRev,
+}
+
+impl ConflictSource {
+    /// Per Rule 5.6.2:
+    /// - Standard Conflict marker (`Markers_Conflict.png`, including Advantage Tiles like Algonquin Raids):
+    ///   **2 MP** (or **1 MP** if protected).
+    /// - `+1 MP` markup Conflict marker (`Markers_Conflictb.png`, strictly for Events explicitly specifying
+    ///   `+1 MP` removal cost such as EV_32 Haitian Revolution): **3 MP** (or **2 MP** if protected).
+    #[inline]
+    pub fn is_plus_one_markup(self) -> bool {
+        matches!(self, ConflictSource::PlusOne | ConflictSource::HaitianRev)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -1205,31 +1219,73 @@ impl GameState {
         }
     }
 
+    /// Rule 8.1: Returns `true` if `adv_idx` is currently owned by a faction AND at least one of
+    /// its connected spaces contains a Conflict marker (`conflict_markers > 0`), suspending
+    /// activation without stripping ownership.
+    pub fn is_advantage_suspended(&self, adv_idx: usize, data: &GameData) -> bool {
+        let Some(st) = self.advantages.get(adv_idx) else {
+            return false;
+        };
+        if st.owner.is_none() {
+            return false;
+        }
+        data.advantages
+            .get(adv_idx)
+            .map_or(false, |adv| {
+                adv.linked_spaces
+                    .iter()
+                    .any(|&s_idx| self.spaces[s_idx].conflict_markers > 0)
+            })
+    }
+
     /// Recomputes ownership of all 22 Advantage tiles from current board space control (Rule 8.1):
-    /// - A faction controls an Advantage Tile ONLY if it controls ALL (`iter().all(...)`) connected
-    ///   `linked_spaces` for that tile AND NONE of those connected spaces are Conflicted (`conflict_markers == 0`).
+    /// - Claiming an unowned Advantage Tile requires controlling ALL (`iter().all(...)`) connected
+    ///   `linked_spaces` AND having NONE of them Conflicted (`conflict_markers == 0`).
+    /// - Keeping an ALREADY OWNED Advantage Tile: if a connected space receives a Conflict marker
+    ///   while still flagged by the owner, the Advantage Tile REMAINS with its owner (suspended via
+    ///   `is_advantage_suspended` until the Conflict marker is removed — NOT returned to the map
+    ///   unless a linked flag is actually removed/flipped away!).
     /// - Earning/claiming an Advantage moves it face-up onto the owner's player mat with
     ///   `is_face_up = true` and `acquired_this_turn = true` (Rule 8.2: cannot be activated during the AR acquired).
-    /// - Losing an Advantage (space flipped away OR becomes Conflicted) immediately returns it to its
-    ///   board pentagon (`owner = None, is_face_up = false, acquired_this_turn = false`) while
-    ///   preserving `is_exhausted` until Reset Phase.
+    /// - Losing an Advantage (a linked flag is removed/flipped away) returns it to its board pentagon
+    ///   (`owner = None, is_face_up = false, acquired_this_turn = false`) while preserving `is_exhausted`.
     pub fn recompute_advantage_owners(&mut self, data: &GameData) {
         for adv in &data.advantages {
-            let new_owner = if adv.linked_spaces.is_empty() {
+            let cur_owner = self.advantages[adv.idx].owner;
+            let all_flagged_by = |f: Faction| -> bool {
+                let align = Alignment::from_faction(f);
+                !adv.linked_spaces.is_empty()
+                    && adv
+                        .linked_spaces
+                        .iter()
+                        .all(|&s_idx| self.spaces[s_idx].alignment == align)
+            };
+            let any_conflicted = adv
+                .linked_spaces
+                .iter()
+                .any(|&s_idx| self.spaces[s_idx].conflict_markers > 0);
+
+            let new_owner = if let Some(owner) = cur_owner {
+                // Rule 8.1: Owner retains the Advantage as long as all linked spaces remain flagged by them
+                // (even if a linked space is Conflicted -> suspended, NOT returned to the map!)
+                if all_flagged_by(owner) {
+                    Some(owner)
+                } else if !any_conflicted && all_flagged_by(owner.opponent()) {
+                    Some(owner.opponent())
+                } else {
+                    None
+                }
+            } else if any_conflicted {
+                // Section 3.8(b): Cannot CLAIM an Advantage while any linked space has a Conflict marker
                 None
-            } else if adv.linked_spaces.iter().all(|&s_idx| {
-                self.spaces[s_idx].alignment == Alignment::Britain
-                    && self.spaces[s_idx].conflict_markers == 0
-            }) {
+            } else if all_flagged_by(Faction::Britain) {
                 Some(Faction::Britain)
-            } else if adv.linked_spaces.iter().all(|&s_idx| {
-                self.spaces[s_idx].alignment == Alignment::France
-                    && self.spaces[s_idx].conflict_markers == 0
-            }) {
+            } else if all_flagged_by(Faction::France) {
                 Some(Faction::France)
             } else {
                 None
             };
+
             let st = &mut self.advantages[adv.idx];
             if st.owner != new_owner {
                 st.owner = new_owner;

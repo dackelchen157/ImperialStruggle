@@ -131,12 +131,17 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     private string _warCasualtyPrompt = string.Empty;
     private bool _canAdvanceWarTheater;
     private string _advanceWarTheaterButtonText = "Continue to Next Theater";
-    private bool _isScoringModalOpen;
+    private bool _hasActiveScoringModal;
+    private bool _isScoringModalMinimized;
+    private bool _isScoringAuditExpanded;
+    private bool _isMinistryModalMinimized;
     private string _scoringModalTitle = string.Empty;
     private string _scoringModalVpSummary = string.Empty;
     private string _scoringModalTrackSummary = string.Empty;
     private string _scoringPrestigeHeader = string.Empty;
     private string _scoringPrestigeOutcome = string.Empty;
+    private string _scoringPrestigeBritainAuditText = string.Empty;
+    private string _scoringPrestigeFranceAuditText = string.Empty;
     private string? _scoringPrestigeWinner;
     private string _scoringContinueButtonText = "Continue";
     private bool _isEventTargetModalOpen;
@@ -199,7 +204,10 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         ToggleWarModalMinimizedCommand = new RelayCommand(() => IsWarModalMinimized = !IsWarModalMinimized);
         ConfirmScoringCommand = new AsyncRelayCommand(
             () => ExecuteHumanActionAsync(new ActionDto { Type = "ResolveScoring" }),
-            () => IsScoringModalOpen && !_isAiThinking);
+            () => HasActiveScoringModal && !_isAiThinking);
+        ToggleScoringModalMinimizedCommand = new RelayCommand(() => IsScoringModalMinimized = !IsScoringModalMinimized);
+        ToggleScoringAuditCommand = new RelayCommand(() => IsScoringAuditExpanded = !IsScoringAuditExpanded);
+        ToggleMinistryModalMinimizedCommand = new RelayCommand(() => IsMinistryModalMinimized = !IsMinistryModalMinimized);
         CloseEventTargetModalCommand = new RelayCommand(() => IsEventTargetModalOpen = false);
         ToggleHandDrawerCommand = new RelayCommand(() => IsHandDrawerOpen = !IsHandDrawerOpen);
         ToggleHandPopoutCommand = new RelayCommand(() => IsHandPoppedOut = !IsHandPoppedOut);
@@ -560,7 +568,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             Alignment = "Britain", ConflictMarkers = 1,
             ConflictSource = "Markers_Conflict_Algonquin.png",
             ControlFlagImage = AssetImageLoader.TryLoad("Assets/Counters/Control_Britain.png"),
-            ConflictImage = AssetImageLoader.TryLoad("Assets/Counters/Markers_Conflict_Algonquin.png")
+            ConflictImage = AssetImageLoader.TryLoad(AssetImageLoader.ResolveConflictCounterPath("Markers_Conflict_Algonquin.png"))
         });
         BoardSpaces.Add(new BoardSpaceViewModel
         {
@@ -1125,11 +1133,77 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         private set => SetProperty(ref _advanceWarTheaterButtonText, value);
     }
 
-    public bool IsScoringModalOpen
+    public bool HasActiveScoringModal
     {
-        get => _isScoringModalOpen;
-        private set => SetProperty(ref _isScoringModalOpen, value);
+        get => _hasActiveScoringModal;
+        private set
+        {
+            if (SetProperty(ref _hasActiveScoringModal, value))
+            {
+                OnPropertyChanged(nameof(IsScoringModalOpen));
+                OnPropertyChanged(nameof(IsScoringModalMinimizedBannerVisible));
+            }
+        }
     }
+
+    public bool IsScoringModalMinimized
+    {
+        get => _isScoringModalMinimized;
+        set
+        {
+            if (SetProperty(ref _isScoringModalMinimized, value))
+            {
+                OnPropertyChanged(nameof(IsScoringModalOpen));
+                OnPropertyChanged(nameof(IsScoringModalMinimizedBannerVisible));
+                OnPropertyChanged(nameof(ScoringPeekButtonText));
+            }
+        }
+    }
+
+    public bool IsScoringModalOpen => _hasActiveScoringModal && !_isScoringModalMinimized;
+    public bool IsScoringModalMinimizedBannerVisible => _hasActiveScoringModal && _isScoringModalMinimized;
+    public string ScoringPeekButtonText => _isScoringModalMinimized ? "Return to Scoring Summary" : "Peek Map";
+
+    public bool IsScoringAuditExpanded
+    {
+        get => _isScoringAuditExpanded;
+        set
+        {
+            if (SetProperty(ref _isScoringAuditExpanded, value))
+                OnPropertyChanged(nameof(ScoringAuditToggleButtonText));
+        }
+    }
+
+    public string ScoringAuditToggleButtonText => _isScoringAuditExpanded ? "Hide Audit Tally" : "Audit Tally";
+
+    public string ScoringPrestigeBritainAuditText
+    {
+        get => _scoringPrestigeBritainAuditText;
+        private set => SetProperty(ref _scoringPrestigeBritainAuditText, value);
+    }
+
+    public string ScoringPrestigeFranceAuditText
+    {
+        get => _scoringPrestigeFranceAuditText;
+        private set => SetProperty(ref _scoringPrestigeFranceAuditText, value);
+    }
+
+    public bool IsMinistryModalMinimized
+    {
+        get => _isMinistryModalMinimized;
+        set
+        {
+            if (SetProperty(ref _isMinistryModalMinimized, value))
+            {
+                OnPropertyChanged(nameof(IsMinistryModalVisible));
+                OnPropertyChanged(nameof(IsMinistryModalMinimizedBannerVisible));
+            }
+        }
+    }
+
+    public bool IsMinistryModalVisible => IsMinistrySelectionPhase && !_isMinistryModalMinimized;
+    public bool IsMinistryModalMinimizedBannerVisible => IsMinistrySelectionPhase && _isMinistryModalMinimized;
+    public bool HasPlayerHandCards => PlayerHand.Count > 0;
 
     public string ScoringModalTitle
     {
@@ -1314,6 +1388,9 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     public AsyncRelayCommand FinishWarConquestCommand { get; }
     public RelayCommand ToggleWarModalMinimizedCommand { get; }
     public AsyncRelayCommand ConfirmScoringCommand { get; }
+    public RelayCommand ToggleScoringModalMinimizedCommand { get; }
+    public RelayCommand ToggleScoringAuditCommand { get; }
+    public RelayCommand ToggleMinistryModalMinimizedCommand { get; }
     public RelayCommand CloseEventTargetModalCommand { get; }
     public RelayCommand ToggleHandDrawerCommand { get; }
     public RelayCommand ToggleHandPopoutCommand { get; }
@@ -2030,6 +2107,31 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         }
     }
 
+    private bool IsAdvantageSuspendedInSnapshot(int advIdx, GameStateDto? stateOverride = null)
+    {
+        var st = stateOverride ?? _snapshot.State;
+        if (_catalog is null)
+            return false;
+
+        string? advName = BoardSpaces.FirstOrDefault(s => s.AdvantageIndex == advIdx)?.Name;
+        if (string.IsNullOrWhiteSpace(advName))
+            return false;
+
+        var meta = _catalog.Tiles.AdvantageTiles
+            .FirstOrDefault(a => string.Equals(a.Name, advName, StringComparison.OrdinalIgnoreCase));
+        if (meta is null || meta.RequiredSpaces.Count == 0)
+            return false;
+
+        foreach (string reqId in meta.RequiredSpaces)
+        {
+            int spIdx = _catalog.Spaces.Spaces.FindIndex(
+                s => string.Equals(s.Id, reqId, StringComparison.OrdinalIgnoreCase));
+            if (spIdx >= 0 && spIdx < st.Spaces.Count && st.Spaces[spIdx].ConflictMarkers > 0)
+                return true;
+        }
+        return false;
+    }
+
     private string ExplainInvalidAdvantageClick(int advIdx)
     {
         string name = BoardSpaces.FirstOrDefault(s => s.AdvantageIndex == advIdx)?.Name
@@ -2043,6 +2145,8 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             var ast = _snapshot.State.Advantages[advIdx];
             if (ast.Owner != _selectedHumanFaction)
                 return $"{name}: Not controlled by {_selectedHumanFaction}.";
+            if (IsAdvantageSuspendedInSnapshot(advIdx))
+                return $"{name}: Suspended while a linked space has a Conflict Marker (Rule 8.1 — remains with {_selectedHumanFaction}).";
             if (ast.AcquiredThisTurn)
                 return $"{name}: Acquired this Action Round (available next AR).";
             if (ast.IsExhausted)
@@ -2091,13 +2195,12 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
         if (ss.ConflictMarkers > 0)
         {
-            string reqAp = meta.Category switch
-            {
-                "Political" => "Diplomacy (DP)",
-                "Market" => "Economic (EP)",
-                _ => "Military (MP)"
-            };
-            return $"{meta.Name}: Conflicted — need matching {reqAp} to clear Conflict Marker or shift.";
+            bool isPlusOne = AssetImageLoader.IsPlusOneConflictSource(ss.ConflictSource);
+            string mpCost = isPlusOne
+                ? "3 MP (2 MP if protected)"
+                : "2 MP (1 MP if protected)";
+            string shiftAp = meta.Category == "Political" ? "Diplomacy (DP)" : "Economic (EP)";
+            return $"{meta.Name}: Conflicted — need {mpCost} Military AP to remove Conflict Marker (Rule 5.6.2), or {shiftAp} to shift at base cost 1.";
         }
 
         return meta.Category switch
@@ -3021,9 +3124,12 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             if (targetTray.Count >= AdvantageTraySlotCount)
                 continue;
 
+            bool isSuspended = IsAdvantageSuspendedInSnapshot(aIdx, st);
+
             bool canActivate = isHumanOwner
                 && !ast.AcquiredThisTurn
                 && !ast.IsExhausted
+                && !isSuspended
                 && _legalAdvantageActions.ContainsKey(aIdx)
                 && !_isAiThinking;
 
@@ -3047,6 +3153,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                 IsFaceUp = ast.IsFaceUp,
                 AcquiredThisTurn = ast.AcquiredThisTurn,
                 IsExhausted = ast.IsExhausted,
+                IsSuspended = isSuspended,
                 IsOpponentTile = !isHumanOwner,
                 CanActivate = canActivate,
                 TileImage = img,
@@ -3677,6 +3784,11 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
     private void RaiseMinistrySelectionState()
     {
+        if (!IsMinistrySelectionPhase && _isMinistryModalMinimized)
+            _isMinistryModalMinimized = false;
+        OnPropertyChanged(nameof(IsMinistryModalVisible));
+        OnPropertyChanged(nameof(IsMinistryModalMinimizedBannerVisible));
+        OnPropertyChanged(nameof(HasPlayerHandCards));
         OnPropertyChanged(nameof(SelectedModalMinistryCount));
         OnPropertyChanged(nameof(MinistrySelectionCounterText));
         OnPropertyChanged(nameof(MinistrySelectionSubtitle));
@@ -3687,6 +3799,37 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     private CardViewModel CreateMinistryCardVm(int minIdx, bool selectable, bool isRevealed, bool isOpponent)
     {
         var m = _catalog!.Cards.MinistryCards[minIdx];
+        string synergyLabel = string.Empty;
+        string synergyTip = string.Empty;
+        if (selectable && !isOpponent && m.Keywords.Count > 0 && _snapshot.State.CardZones.Count == _catalog.Cards.EventCards.Count)
+        {
+            string humanZone = _selectedHumanFaction == "Britain" ? "InBritainHand" : "InFranceHand";
+            var matchedKw = new List<string>();
+            var matchedCards = new List<string>();
+            for (int cIdx = 0; cIdx < _catalog.Cards.EventCards.Count; cIdx++)
+            {
+                if (_snapshot.State.CardZones[cIdx] != humanZone)
+                    continue;
+                var ec = _catalog.Cards.EventCards[cIdx];
+                string bonusCond = ec.BonusCondition ?? string.Empty;
+                foreach (var kw in m.Keywords)
+                {
+                    if (!string.IsNullOrWhiteSpace(kw) && bonusCond.Contains(kw, StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (!matchedKw.Contains(kw, StringComparer.OrdinalIgnoreCase))
+                            matchedKw.Add(kw);
+                        if (!matchedCards.Contains(ec.Title, StringComparer.OrdinalIgnoreCase))
+                            matchedCards.Add(ec.Title);
+                    }
+                }
+            }
+            if (matchedKw.Count > 0)
+            {
+                synergyLabel = $"★ Hand Match: {string.Join(", ", matchedKw)}";
+                synergyTip = $"Matches Event Card(s) in your hand: {string.Join(", ", matchedCards)}";
+            }
+        }
+
         CardViewModel? cardVm = null;
         cardVm = new CardViewModel
         {
@@ -3704,6 +3847,8 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             IsOpponentCard = isOpponent,
             IsRevealed = isRevealed,
             IsPlayable = selectable,
+            HandSynergyLabel = synergyLabel,
+            HandSynergyToolTip = synergyTip,
             PlayCommand = new AsyncRelayCommand(
                 () => ExecuteHumanActionAsync(new ActionDto { Type = "SelectMinistry", MinistryIdx = minIdx }),
                 () => selectable && !_isAiThinking),
@@ -4315,13 +4460,19 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         var sc = snap.ScoringSummary;
         if (sc is null || snap.State.Phase != "Scoring")
         {
-            IsScoringModalOpen = false;
+            HasActiveScoringModal = false;
+            IsScoringModalMinimized = false;
             ScoringRegionalAwards.Clear();
             ScoringGlobalDemands.Clear();
             ScoringPostNotes.Clear();
             OnPropertyChanged(nameof(HasScoringPostNotes));
             return;
         }
+
+        static string FormatAuditLine(string faction, List<string> names) =>
+            names.Count > 0
+                ? $"{faction} ({names.Count}): {string.Join(", ", names)}"
+                : $"{faction} (0): None";
 
         ScoringModalTitle = $"Peace Turn {sc.Turn} ({sc.Era} Era) Scoring — Rule 4.1.12";
         string deltaStr = sc.NetVpDelta > 0 ? $"+{sc.NetVpDelta}" : sc.NetVpDelta.ToString();
@@ -4334,6 +4485,8 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             ? "STEP 2 — PRESTIGE SCORING (EUROPE + POST-AWI USA, UN-CONFLICTED)"
             : "STEP 2 — PRESTIGE SCORING (EUROPE, UN-CONFLICTED)";
         ScoringPrestigeOutcome = sc.Prestige.OutcomeText;
+        ScoringPrestigeBritainAuditText = FormatAuditLine("Britain", sc.Prestige.BritainCountedNames);
+        ScoringPrestigeFranceAuditText = FormatAuditLine("France", sc.Prestige.FranceCountedNames);
         _scoringPrestigeWinner = sc.Prestige.Winner;
         OnPropertyChanged(nameof(IsScoringPrestigeBritainWinner));
         OnPropertyChanged(nameof(IsScoringPrestigeFranceWinner));
@@ -4353,7 +4506,9 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                 FranceCount = ra.FranceCount,
                 Winner = ra.Winner,
                 OutcomeText = ra.OutcomeText,
-                NotesText = string.Join("  •  ", ra.Notes)
+                NotesText = string.Join("  •  ", ra.Notes),
+                BritainAuditListText = FormatAuditLine("Britain", ra.BritainCountedNames),
+                FranceAuditListText = FormatAuditLine("France", ra.FranceCountedNames)
             });
         }
 
@@ -4370,7 +4525,9 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                 FranceMarkets = gd.FranceMarkets,
                 Winner = gd.Winner,
                 OutcomeText = gd.OutcomeText,
-                NotesText = string.Join("  •  ", gd.Notes)
+                NotesText = string.Join("  •  ", gd.Notes),
+                BritainAuditListText = FormatAuditLine("Britain", gd.BritainCountedNames),
+                FranceAuditListText = FormatAuditLine("France", gd.FranceCountedNames)
             });
         }
 
@@ -4379,7 +4536,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             ScoringPostNotes.Add(note);
         OnPropertyChanged(nameof(HasScoringPostNotes));
 
-        IsScoringModalOpen = true;
+        HasActiveScoringModal = true;
     }
 
     private void RebuildWarResolutionModal(UiStateSnapshotDto snap)

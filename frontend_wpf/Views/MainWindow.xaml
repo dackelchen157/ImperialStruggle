@@ -362,8 +362,42 @@
 
         <!-- Modal Overlay: Large Era Ministry Selection Popup -->
         <views:MinistrySelectionModal Grid.RowSpan="2"
-                                      Visibility="{Binding IsMinistrySelectionPhase, Converter={StaticResource BoolToVis}}"
+                                      Visibility="{Binding IsMinistryModalVisible, Converter={StaticResource BoolToVis}}"
                                       Panel.ZIndex="450" />
+
+        <!-- Minimized Floating Banner when peeking at the Map & Event Hand during Ministry Selection -->
+        <Border Grid.Row="1"
+                Panel.ZIndex="450"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Top"
+                Margin="0,12,0,0"
+                Background="#E82E0D36"
+                BorderBrush="#FFD700"
+                BorderThickness="1.8"
+                CornerRadius="8"
+                Padding="14,8"
+                Visibility="{Binding IsMinistryModalMinimizedBannerVisible, Converter={StaticResource BoolToVis}}">
+            <Border.Effect>
+                <DropShadowEffect Color="#000000" BlurRadius="16" ShadowDepth="4" Opacity="0.75" />
+            </Border.Effect>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="Peeking at Board &amp; Event Hand during Ministry Selection — pan/zoom map or hover your bottom Event Hand."
+                           FontSize="12"
+                           FontWeight="SemiBold"
+                           Foreground="#FFF5D6"
+                           VerticalAlignment="Center"
+                           Margin="0,0,12,0" />
+                <Button Content="Return to Ministry Selection"
+                        Command="{Binding ToggleMinistryModalMinimizedCommand}"
+                        Style="{StaticResource RoyalButtonStyle}"
+                        Background="#6B2778"
+                        BorderBrush="#FFD700"
+                        Foreground="#FFFFFF"
+                        FontSize="11.5"
+                        FontWeight="Bold"
+                        Padding="12,5" />
+            </StackPanel>
+        </Border>
 
         <!-- Modal Overlay: Discard / Removed Event Card Pile Viewer -->
         <Border Grid.RowSpan="2"
@@ -949,18 +983,41 @@
                 <DockPanel LastChildFill="True">
                     <!-- Header -->
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
-                        <Border DockPanel.Dock="Right"
-                                Background="#401449"
-                                BorderBrush="#FFD700"
-                                BorderThickness="1.4"
-                                CornerRadius="6"
-                                Padding="12,6"
-                                VerticalAlignment="Center">
-                            <TextBlock Text="{Binding ScoringModalVpSummary}"
-                                       FontSize="15"
-                                       FontWeight="Bold"
-                                       Foreground="#FFD700" />
-                        </Border>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Content="{Binding ScoringAuditToggleButtonText}"
+                                    Command="{Binding ToggleScoringAuditCommand}"
+                                    ToolTip="Toggle space-by-space and squadron-by-squadron Audit Tally across Regions, Prestige, and Global Demand"
+                                    Style="{StaticResource RoyalButtonStyle}"
+                                    Background="#214E3A"
+                                    BorderBrush="#5EE08D"
+                                    Foreground="#FFFFFF"
+                                    FontSize="11.5"
+                                    FontWeight="SemiBold"
+                                    Padding="12,6"
+                                    Margin="0,0,8,0" />
+                            <Button Content="{Binding ScoringPeekButtonText}"
+                                    Command="{Binding ToggleScoringModalMinimizedCommand}"
+                                    ToolTip="Temporarily hide the Scoring Summary to pan/zoom the board and inspect flags on the map"
+                                    Style="{StaticResource RoyalButtonStyle}"
+                                    Background="#4E1C5A"
+                                    BorderBrush="#C8A96B"
+                                    Foreground="#FFF5D6"
+                                    FontSize="11.5"
+                                    FontWeight="SemiBold"
+                                    Padding="12,6"
+                                    Margin="0,0,10,0" />
+                            <Border Background="#401449"
+                                    BorderBrush="#FFD700"
+                                    BorderThickness="1.4"
+                                    CornerRadius="6"
+                                    Padding="12,6"
+                                    VerticalAlignment="Center">
+                                <TextBlock Text="{Binding ScoringModalVpSummary}"
+                                           FontSize="15"
+                                           FontWeight="Bold"
+                                           Foreground="#FFD700" />
+                            </Border>
+                        </StackPanel>
                         <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
                             <TextBlock Text="{Binding ScoringModalTitle}"
                                        FontSize="19"
@@ -1082,6 +1139,26 @@
                                                                Foreground="#FFD98A"
                                                                TextWrapping="Wrap"
                                                                Margin="0,3,0,0" />
+                                                    <!-- Collapsible Itemized Space/Squadron Audit Tally -->
+                                                    <Border Visibility="{Binding DataContext.IsScoringAuditExpanded, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVis}}"
+                                                            Background="#260A2D"
+                                                            BorderBrush="#5F2C6B"
+                                                            BorderThickness="1"
+                                                            CornerRadius="4"
+                                                            Padding="6,4"
+                                                            Margin="0,5,0,0">
+                                                        <StackPanel>
+                                                            <TextBlock Text="{Binding BritainAuditListText}"
+                                                                       FontSize="9.5"
+                                                                       Foreground="#FFB8BE"
+                                                                       TextWrapping="Wrap" />
+                                                            <TextBlock Text="{Binding FranceAuditListText}"
+                                                                       FontSize="9.5"
+                                                                       Foreground="#B2D8FF"
+                                                                       TextWrapping="Wrap"
+                                                                       Margin="0,2,0,0" />
+                                                        </StackPanel>
+                                                    </Border>
                                                 </StackPanel>
                                             </DockPanel>
                                         </Border>
@@ -1115,10 +1192,31 @@
                                         </Style.Triggers>
                                     </Style>
                                 </Border.Style>
-                                <TextBlock Text="{Binding ScoringPrestigeOutcome}"
-                                           FontSize="12.5"
-                                           FontWeight="Bold"
-                                           Foreground="#FFFFFF" />
+                                <StackPanel>
+                                    <TextBlock Text="{Binding ScoringPrestigeOutcome}"
+                                               FontSize="12.5"
+                                               FontWeight="Bold"
+                                               Foreground="#FFFFFF" />
+                                    <Border Visibility="{Binding IsScoringAuditExpanded, Converter={StaticResource BoolToVis}}"
+                                            Background="#260A2D"
+                                            BorderBrush="#5F2C6B"
+                                            BorderThickness="1"
+                                            CornerRadius="4"
+                                            Padding="7,4"
+                                            Margin="0,6,0,0">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding ScoringPrestigeBritainAuditText}"
+                                                       FontSize="10"
+                                                       Foreground="#FFB8BE"
+                                                       TextWrapping="Wrap" />
+                                            <TextBlock Text="{Binding ScoringPrestigeFranceAuditText}"
+                                                       FontSize="10"
+                                                       Foreground="#B2D8FF"
+                                                       TextWrapping="Wrap"
+                                                       Margin="0,2,0,0" />
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
                             </Border>
 
                             <!-- STEP 3: Global Demand Scoring (Slots 1 -> 2 -> 3 Top-to-Bottom) -->
@@ -1181,6 +1279,25 @@
                                                                FontSize="10"
                                                                Foreground="#FFD98A"
                                                                Margin="0,2,0,0" />
+                                                    <Border Visibility="{Binding DataContext.IsScoringAuditExpanded, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVis}}"
+                                                            Background="#260A2D"
+                                                            BorderBrush="#5F2C6B"
+                                                            BorderThickness="1"
+                                                            CornerRadius="4"
+                                                            Padding="6,4"
+                                                            Margin="0,4,0,0">
+                                                        <StackPanel>
+                                                            <TextBlock Text="{Binding BritainAuditListText}"
+                                                                       FontSize="9.5"
+                                                                       Foreground="#FFB8BE"
+                                                                       TextWrapping="Wrap" />
+                                                            <TextBlock Text="{Binding FranceAuditListText}"
+                                                                       FontSize="9.5"
+                                                                       Foreground="#B2D8FF"
+                                                                       TextWrapping="Wrap"
+                                                                       Margin="0,2,0,0" />
+                                                        </StackPanel>
+                                                    </Border>
                                                 </StackPanel>
                                             </DockPanel>
                                         </Border>
@@ -1219,6 +1336,56 @@
                     </ScrollViewer>
                 </DockPanel>
             </Border>
+        </Border>
+
+        <!-- Minimized Floating Banner when peeking at the Board Map during Peace Turn Scoring -->
+        <Border Grid.Row="1"
+                Panel.ZIndex="107"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Top"
+                Margin="0,12,0,0"
+                Background="#E82E0D36"
+                BorderBrush="#FFD700"
+                BorderThickness="1.8"
+                CornerRadius="8"
+                Padding="14,8"
+                Visibility="{Binding IsScoringModalMinimizedBannerVisible, Converter={StaticResource BoolToVis}}">
+            <Border.Effect>
+                <DropShadowEffect Color="#000000" BlurRadius="16" ShadowDepth="4" Opacity="0.75" />
+            </Border.Effect>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="{Binding ScoringModalTitle}"
+                           FontSize="12"
+                           FontWeight="Bold"
+                           Foreground="#FFD700"
+                           VerticalAlignment="Center"
+                           Margin="0,0,10,0" />
+                <TextBlock Text="{Binding ScoringModalVpSummary}"
+                           FontSize="12"
+                           FontWeight="SemiBold"
+                           Foreground="#FFF5D6"
+                           VerticalAlignment="Center"
+                           Margin="0,0,14,0" />
+                <Button Content="Return to Scoring Summary"
+                        Command="{Binding ToggleScoringModalMinimizedCommand}"
+                        Style="{StaticResource RoyalButtonStyle}"
+                        Background="#6B2778"
+                        BorderBrush="#FFD700"
+                        Foreground="#FFFFFF"
+                        FontSize="11.5"
+                        FontWeight="Bold"
+                        Padding="12,5"
+                        Margin="0,0,8,0" />
+                <Button Content="{Binding ScoringContinueButtonText}"
+                        Command="{Binding ConfirmScoringCommand}"
+                        Style="{StaticResource RoyalButtonStyle}"
+                        Background="#214E3A"
+                        BorderBrush="#5EE08D"
+                        Foreground="#FFFFFF"
+                        FontSize="11.5"
+                        FontWeight="Bold"
+                        Padding="12,5" />
+            </StackPanel>
         </Border>
 
         <!-- Interactive War Sheet & Theater-by-Theater War Resolution Modal -->

@@ -596,15 +596,21 @@ public sealed class BoardSpaceViewModel : ViewModelBase
             string conflictDetail = string.Empty;
             if (IsConflicted)
             {
+                bool isPlusOne = Helpers.AssetImageLoader.IsPlusOneConflictSource(ConflictSource);
+                string rmCost = isPlusOne ? "3 MP / 2 MP if protected" : "2 MP / 1 MP if protected";
                 string srcTag = string.Empty;
                 if (!string.IsNullOrWhiteSpace(ConflictSource) &&
                     ConflictSource.StartsWith("Markers_Conflict_", StringComparison.OrdinalIgnoreCase))
                 {
                     srcTag = ConflictSource["Markers_Conflict_".Length..].Replace(".png", "", StringComparison.OrdinalIgnoreCase).Trim();
                 }
+                else if (isPlusOne)
+                {
+                    srcTag = "+1 MP";
+                }
                 conflictDetail = !string.IsNullOrEmpty(srcTag)
-                    ? (ConflictMarkers > 1 ? $" | CONFLICTED ({srcTag} x{ConflictMarkers})" : $" | CONFLICTED ({srcTag})")
-                    : (ConflictMarkers > 1 ? $" | CONFLICTED ({ConflictMarkers})" : " | CONFLICTED");
+                    ? $" | CONFLICTED ({srcTag}, remove: {rmCost})"
+                    : $" | CONFLICTED (remove: {rmCost})";
             }
             var cfStr = conflictDetail;
             var dmgStr = IsFortDamaged ? " | DAMAGED" : "";

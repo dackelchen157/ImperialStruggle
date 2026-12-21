@@ -4,7 +4,8 @@ use crate::data::{
 };
 use crate::effects::{
     count_commodity_markets, count_prestige_spaces, count_region_flags, event_card_effect,
-    execute_card_effect_with_target, has_any_usa_flag_on_map,
+    execute_card_effect_with_target, has_any_usa_flag_on_map, list_commodity_market_names,
+    list_prestige_space_names, list_region_flag_names,
 };
 use crate::state::{
     ActiveMinistrySlot, ActiveWarResolutionState, CardZone, ConflictSource, GameState,
@@ -394,7 +395,55 @@ pub fn deploy_squadron_cost(state: &GameState, faction: Faction, space_idx: usiz
     base.saturating_sub(state.ar_squadron_cost_discount)
 }
 
-/// Returns the matching AP type for clearing a Conflict Marker on `space_idx`.
+/// Returns `true` if `space_idx` is Protected by `faction` (directly adjacent via `solid_black_line`
+/// to an un-conflicted undamaged Fort controlled by `faction` OR an un-conflicted Naval Space with
+/// `faction`'s Squadron). Used by Rule 5.6.2 Conflict Marker removal discounts.
+pub fn is_protected_by_player(
+    state: &GameState,
+    faction: Faction,
+    space_idx: usize,
+    data: &GameData,
+) -> bool {
+    let own_align = Alignment::from_faction(faction);
+    data.spaces[space_idx].adjacent.iter().any(|&nb| {
+        let nb_def = &data.spaces[nb];
+        let nb_st = &state.spaces[nb];
+        if nb_st.conflict_markers > 0 {
+            return false;
+        }
+        let friendly_fort = nb_def.category == SpaceCategory::Fort
+            && nb_def.sub_category == SpaceSubCategory::Fort
+            && nb_st.alignment == own_align
+            && !nb_st.fort_damaged;
+        let friendly_sq =
+            nb_def.category == SpaceCategory::Naval && nb_st.squadron == Some(faction);
+        friendly_fort || friendly_sq
+    })
+}
+
+/// Rule 5.6.2: Exact Military AP (MP) cost for `remover` to remove a Conflict Marker on `space_idx`:
+/// - Standard Conflict marker (`Markers_Conflict.png`, including Advantage Tiles like Algonquin Raids): **2 MP** (or **1 MP** if Protected by `remover`).
+/// - `+1 MP` markup Conflict marker (`Markers_Conflictb.png`, strictly for Events explicitly specifying `+1 MP` such as Haitian Revolution): **3 MP** (or **2 MP** if Protected by `remover`).
+pub fn remove_conflict_cost(
+    state: &GameState,
+    remover: Faction,
+    space_idx: usize,
+    data: &GameData,
+) -> u8 {
+    let is_plus_one = state
+        .spaces
+        .get(space_idx)
+        .and_then(|s| s.conflict_source)
+        .map_or(false, |src| src.is_plus_one_markup());
+    let base: u8 = if is_plus_one { 3 } else { 2 };
+    if is_protected_by_player(state, remover, space_idx, data) {
+        base.saturating_sub(1)
+    } else {
+        base
+    }
+}
+
+/// Returns the matching AP type for clearing a Conflict Marker on `space_idx` (Rule 5.6.2: Military AP).
 #[inline]
 pub fn matching_ap_for_space(sdef: &crate::data::SpaceDef) -> ApType {
     match sdef.category {
@@ -698,7 +747,11 @@ pub fn can_activate_advantage(
     let Some(st) = state.advantages.get(adv_idx) else {
         return false;
     };
-    if st.owner != Some(p) || st.acquired_this_turn || st.is_exhausted {
+    if st.owner != Some(p)
+        || st.acquired_this_turn
+        || st.is_exhausted
+        || state.is_advantage_suspended(adv_idx, data)
+    {
         return false;
     }
     let Some(adv_def) = data.advantages.get(adv_idx) else {
@@ -1190,23 +1243,14 @@ pub fn get_legal_actions(state: &GameState, data: &GameData) -> Vec<Action> {
                     SpaceCategory::Track => {}
                 }
 
-                // Remove Conflict marker (1 matching AP; +1 extra AP for EV_32 Haitian Revolution markers)
+                // Rule 5.6.2: Remove Conflict marker using Military AP
+                // Standard (Markers_Conflict.png): 2 MP (1 MP if protected); +1 markup (Markers_Conflictb.png / Advantage): 3 MP (2 MP if protected)
                 if sstate.conflict_markers > 0 {
-                    let match_ap = matching_ap_for_space(sdef);
-                    let req_ap: u8 = if sstate.conflict_source == Some(ConflictSource::HaitianRev) {
-                        2
-                    } else {
-                        1
-                    };
-                    let has_ap = match match_ap {
-                        ApType::Diplomacy => state.dip_ap >= req_ap,
-                        ApType::Economic => state.econ_ap >= req_ap,
-                        ApType::Military => state.mil_ap >= req_ap,
-                    };
-                    if has_ap {
+                    let req_mp = remove_conflict_cost(state, p, s_idx, data);
+                    if state.mil_ap >= req_mp {
                         actions.push(Action::RemoveConflict {
                             space_idx: s_idx,
-                            ap_type: Some(match_ap),
+                            ap_type: Some(ApType::Military),
                         });
                     }
                 }
@@ -1680,10 +1724,15 @@ pub fn apply_action(
             if sstate.alignment == Alignment::Neutral || sstate.alignment == Alignment::Spain {
                 sstate.alignment = own_align;
                 sstate.fort_damaged = false;
+                // Rule 3.8.2: Any change in control status removes the Conflict marker
+                sstate.conflict_markers = 0;
+                sstate.conflict_source = None;
             } else if sstate.alignment != own_align {
-                // Unflag opponent's space (returns to Neutral; removes Huguenot marker if Britain captures)
+                // Unflag opponent's space (returns to Neutral; removes Huguenot & Conflict markers per Rule 3.8.2)
                 sstate.alignment = Alignment::Neutral;
                 sstate.huguenot_marker = false;
+                sstate.conflict_markers = 0;
+                sstate.conflict_source = None;
             }
             state.recompute_advantage_owners(data);
         }
@@ -1773,21 +1822,15 @@ pub fn apply_action(
             if *space_idx >= state.spaces.len() || state.spaces[*space_idx].conflict_markers == 0 {
                 return Err("No Conflict marker present on space.".into());
             }
-            let expected_ap = matching_ap_for_space(&data.spaces[*space_idx]);
-            let spend_kind = ap_type.unwrap_or(expected_ap);
-            if spend_kind != expected_ap && spend_kind != ApType::Military {
-                return Err("Clearing a Conflict Marker requires matching AP.".into());
+            let spend_kind = ap_type.unwrap_or(ApType::Military);
+            if spend_kind != ApType::Military {
+                return Err("Rule 5.6.2: Removing a Conflict Marker requires Military AP (MP).".into());
             }
-            let req_ap: u8 = if state.spaces[*space_idx].conflict_source == Some(ConflictSource::HaitianRev) {
-                2
-            } else {
-                1
-            };
-            spend_ap(state, spend_kind, req_ap)?;
-            state.spaces[*space_idx].conflict_markers -= 1;
-            if state.spaces[*space_idx].conflict_markers == 0 {
-                state.spaces[*space_idx].conflict_source = None;
-            }
+            let p = state.active_player;
+            let req_mp = remove_conflict_cost(state, p, *space_idx, data);
+            spend_ap(state, ApType::Military, req_mp)?;
+            state.spaces[*space_idx].conflict_markers = 0;
+            state.spaces[*space_idx].conflict_source = None;
             state.recompute_advantage_owners(data);
         }
         Action::BuyBonusWarTile => {
@@ -2683,6 +2726,8 @@ where
 
     if let Some(target_idx) = best {
         state.spaces[target_idx].alignment = Alignment::Neutral;
+        state.spaces[target_idx].conflict_markers = 0;
+        state.spaces[target_idx].conflict_source = None;
         state.recompute_advantage_owners(data);
     }
     best
@@ -2711,6 +2756,7 @@ where
         .filter(|&idx| {
             let sd = &data.spaces[idx];
             is_space_unlocked(state, idx, data)
+                && matches!(sd.category, SpaceCategory::Political | SpaceCategory::Market)
                 && state.spaces[idx].conflict_markers == 0
                 && state.spaces[idx].alignment != own_align
                 && predicate(state, sd)
@@ -2949,6 +2995,8 @@ pub struct RegionalAwardScoreLine {
     pub trp_awarded: u8,
     pub outcome_text: String,
     pub notes: Vec<String>,
+    pub britain_counted_names: Vec<String>,
+    pub france_counted_names: Vec<String>,
 }
 
 /// Itemized Step 2 Prestige scoring result (Europe + post-AWI Turn 6 USA check).
@@ -2960,6 +3008,8 @@ pub struct PrestigeScoreSummary {
     pub winner: Option<Faction>,
     pub vp_awarded: i8,
     pub outcome_text: String,
+    pub britain_counted_names: Vec<String>,
+    pub france_counted_names: Vec<String>,
 }
 
 /// Itemized Step 3 Global Demand scoring result for Slots 1..=3 (top-to-bottom).
@@ -2977,6 +3027,8 @@ pub struct GlobalDemandScoreLine {
     pub debt_delta: i8,
     pub outcome_text: String,
     pub notes: Vec<String>,
+    pub britain_counted_names: Vec<String>,
+    pub france_counted_names: Vec<String>,
 }
 
 /// Complete structured Section 4.1.12 Peace Turn Scoring breakdown exposed to the WPF
@@ -3183,6 +3235,8 @@ fn apply_end_of_turn_scoring_with_summary(
             )
         };
 
+        let br_names = list_region_flag_names(state, region, Faction::Britain, data);
+        let fr_names = list_region_flag_names(state, region, Faction::France, data);
         regional_awards.push(RegionalAwardScoreLine {
             region_name: reg_label.to_string(),
             award_name: scored_tile.display_name().to_string(),
@@ -3196,6 +3250,8 @@ fn apply_end_of_turn_scoring_with_summary(
             trp_awarded: awarded_tp,
             outcome_text,
             notes,
+            britain_counted_names: br_names,
+            france_counted_names: fr_names,
         });
     }
 
@@ -3231,6 +3287,8 @@ fn apply_end_of_turn_scoring_with_summary(
         winner: prestige_winner,
         vp_awarded: prestige_vp,
         outcome_text: prestige_outcome,
+        britain_counted_names: list_prestige_space_names(state, Faction::Britain, usa_included, data),
+        france_counted_names: list_prestige_space_names(state, Faction::France, usa_included, data),
     };
 
     // Peace Step 12 — STEP 3: Global Demand Scoring (Top-to-Bottom Slot 1 → Slot 2 → Slot 3)
@@ -3313,6 +3371,8 @@ fn apply_end_of_turn_scoring_with_summary(
             debt_delta: applied_debt,
             outcome_text,
             notes,
+            britain_counted_names: list_commodity_market_names(state, comm, Faction::Britain, data),
+            france_counted_names: list_commodity_market_names(state, comm, Faction::France, data),
         });
     }
 
@@ -3592,13 +3652,15 @@ pub fn compute_theater_bonus_strength_detailed(
             let st = &state.spaces[s_idx];
             match sd.category {
                 SpaceCategory::Political => {
-                    // Rule 7.1.3: ONLY Alliance spaces (and Sons of Liberty in AWI1), never Prestige-only spaces
-                    if matches!(
-                        sd.sub_category,
-                        SpaceSubCategory::Alliance
-                            | SpaceSubCategory::AlliancePrestige
-                            | SpaceSubCategory::LocalAlliance
-                    ) {
+                    // Rule 7.1.3 & Section 3.8(f): ONLY un-conflicted Alliance spaces (and Sons of Liberty in AWI1), never Prestige-only spaces
+                    if st.conflict_markers == 0
+                        && matches!(
+                            sd.sub_category,
+                            SpaceSubCategory::Alliance
+                                | SpaceSubCategory::AlliancePrestige
+                                | SpaceSubCategory::LocalAlliance
+                        )
+                    {
                         match st.alignment {
                             Alignment::Britain => {
                                 bd.britain_alliances += 1;
@@ -4245,6 +4307,8 @@ fn unflag_best_opponent_space(
     if let Some(target_idx) = best {
         state.spaces[target_idx].alignment = Alignment::Neutral;
         state.spaces[target_idx].huguenot_marker = false;
+        state.spaces[target_idx].conflict_markers = 0;
+        state.spaces[target_idx].conflict_source = None;
         state.recompute_advantage_owners(data);
         return Some(data.spaces[target_idx].name.clone());
     }
@@ -4747,12 +4811,14 @@ fn finalize_war_resolution(
         return;
     }
 
-    // War Step 3-4: Quell Conflict markers in resolved War regions, clear markers, advance turn,
-    // and set up the next upcoming War (applying WAS -> SYW carryover free Bonus War Tiles).
+    // War Step 3-4 & Rule 3.8.2: Automatically remove Conflict markers ONLY in regions where they
+    // contributed strength during this War (i.e., theaters with `theater_uses_conflict_markers(war, t)`),
+    // clear markers, advance turn, and set up the next upcoming War (WAS -> SYW carryover).
     for &idx in &data.map_space_indices {
         let reg = data.spaces[idx].region;
-        let in_war = (0..war.theater_count()).any(|t| war_theater_regions(war, t).contains(&reg));
-        if in_war {
+        let contributed_in_war = (0..war.theater_count())
+            .any(|t| theater_uses_conflict_markers(war, t) && war_theater_regions(war, t).contains(&reg));
+        if contributed_in_war {
             state.spaces[idx].conflict_markers = 0;
             state.spaces[idx].conflict_source = None;
         }
@@ -6065,13 +6131,20 @@ pub fn record_ap_audit_action(
             };
             ("Construct Squadron".into(), detail)
         }
-        Action::RemoveConflict { space_idx, ap_type } => {
+        Action::RemoveConflict { space_idx, .. } => {
             let sdef = &data.spaces[*space_idx];
-            let used = ap_type.unwrap_or_else(|| matching_ap_for_space(sdef));
-            (
-                format!("Clear Conflict: {}", sdef.name),
-                format!("1 {} (matching AP)", ap_short(used)),
-            )
+            let cost = remove_conflict_cost(before, before.active_player, *space_idx, data);
+            let plus_one = before.spaces[*space_idx]
+                .conflict_source
+                .map_or(false, |src| src.is_plus_one_markup());
+            let protected = is_protected_by_player(before, before.active_player, *space_idx, data);
+            let detail = match (plus_one, protected) {
+                (true, true) => format!("Rule 5.6.2 (+1 Markup, Protected) = {} MP", cost),
+                (true, false) => format!("Rule 5.6.2 (+1 Markup) = {} MP", cost),
+                (false, true) => format!("Rule 5.6.2 (Standard, Protected) = {} MP", cost),
+                (false, false) => format!("Rule 5.6.2 (Standard) = {} MP", cost),
+            };
+            (format!("Clear Conflict: {}", sdef.name), detail)
         }
         Action::BuyBonusWarTile => {
             let detail = if before.can_mil_upgrade {

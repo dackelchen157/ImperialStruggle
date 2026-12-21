@@ -1952,15 +1952,24 @@ fn test_graph_connectivity_antichain_isolation_protection_conflict_and_conquest_
         "Serialized SpaceState must contain exact Vassal filename, got: {}",
         json
     );
+    // Algonquin Raids places a STANDARD Conflict marker (NOT +1 MP): 2 MP unprotected / 1 MP protected!
+    assert!(
+        !cf_st.spaces[conflicted_fur].conflict_source.unwrap().is_plus_one_markup(),
+        "Algonquin Raids must place a Standard Conflict marker (not +1 MP)"
+    );
+    let alg_cost = crate::rules::remove_conflict_cost(&cf_st, Faction::France, conflicted_fur, &data);
+    assert!(alg_cost == 1 || alg_cost == 2, "Standard Conflict marker removal cost must be 1 or 2 MP, got {}", alg_cost);
+    cf_st.mil_ap = alg_cost;
     apply_action(
         &mut cf_st,
         &data,
         &Action::RemoveConflict {
             space_idx: conflicted_fur,
-            ap_type: Some(crate::data::ApType::Economic),
+            ap_type: Some(crate::data::ApType::Military),
         },
     )
     .unwrap();
+    assert_eq!(cf_st.mil_ap, 0);
     assert_eq!(cf_st.spaces[conflicted_fur].conflict_markers, 0);
     assert_eq!(cf_st.spaces[conflicted_fur].conflict_source, None);
 }
@@ -2080,17 +2089,19 @@ fn test_rule_5_6_1_bonus_war_tile_cost_and_event_cards_audit() {
     execute_card_effect(&mut ev9, Faction::France, &event_card_effect(9), &data);
     assert_eq!(ev9.vp, 13, "EV_09 France must score 2 VP (15 -> 13) when Russia is already FR-flagged");
 
-    // --- 6. EV_32 Haitian Revolution: Clearing HaitianRev Conflict costs 2 matching AP ---
+    // --- 6. EV_32 Haitian Revolution: Clearing HaitianRev (+1 Markup) Conflict requires Military AP per Rule 5.6.2 (3 MP unprotected / 2 MP protected) ---
     let mut ev32 = GameState::new(&data, 8085);
     ev32.active_player = Faction::Britain;
     ev32.phase = Phase::ActionRoundSpendAp;
     execute_card_effect(&mut ev32, Faction::France, &event_card_effect(32), &data);
     let sugar_cf = data.map_space_indices.iter().copied().find(|&i| ev32.spaces[i].conflict_source == Some(crate::state::ConflictSource::HaitianRev)).unwrap();
-    ev32.econ_ap = 1;
-    assert!(apply_action(&mut ev32, &data, &Action::RemoveConflict { space_idx: sugar_cf, ap_type: Some(crate::data::ApType::Economic) }).is_err());
-    ev32.econ_ap = 2;
-    apply_action(&mut ev32, &data, &Action::RemoveConflict { space_idx: sugar_cf, ap_type: Some(crate::data::ApType::Economic) }).unwrap();
-    assert_eq!(ev32.econ_ap, 0);
+    let expected_mp = crate::rules::remove_conflict_cost(&ev32, Faction::Britain, sugar_cf, &data);
+    assert!(expected_mp == 2 || expected_mp == 3, "HaitianRev +1 markup cost must be 3 MP (or 2 MP if protected), got {}", expected_mp);
+    ev32.mil_ap = expected_mp - 1;
+    assert!(apply_action(&mut ev32, &data, &Action::RemoveConflict { space_idx: sugar_cf, ap_type: Some(crate::data::ApType::Military) }).is_err());
+    ev32.mil_ap = expected_mp;
+    apply_action(&mut ev32, &data, &Action::RemoveConflict { space_idx: sugar_cf, ap_type: Some(crate::data::ApType::Military) }).unwrap();
+    assert_eq!(ev32.mil_ap, 0);
     assert_eq!(ev32.spaces[sugar_cf].conflict_markers, 0);
 
     // --- 7. EV_37 Debt Crisis: +3 EP ONLY when having more Available Debt than opponent ---
@@ -2178,40 +2189,51 @@ fn test_rule_8_1_advantage_all_required_spaces_and_conflict_revocation() {
     assert!(state.advantages[baltic_idx].is_face_up);
     assert!(state.advantages[baltic_idx].acquired_this_turn);
 
-    // 3. Placing a Conflict Marker on EITHER required space (Prussia) immediately revokes Baltic Trade!
+    // 3. Rule 8.1: Placing a Conflict Marker on EITHER required space (Prussia) SUSPENDS Baltic Trade
+    //    WITHOUT removing it from Britain's player mat!
+    state.advantages[baltic_idx].acquired_this_turn = false;
+    state.tracks_mut(Faction::Britain).debt = 2;
     state.spaces[prussia].conflict_markers = 1;
     state.spaces[prussia].conflict_source = Some(crate::state::ConflictSource::Generic);
     state.recompute_advantage_owners(&data);
     assert_eq!(
-        state.advantages[baltic_idx].owner, None,
-        "Rule 8.1: Conflict Marker on Prussia must immediately revoke Baltic Trade!"
+        state.advantages[baltic_idx].owner,
+        Some(Faction::Britain),
+        "Rule 8.1: Conflict Marker on Prussia must keep Baltic Trade with Britain (suspended, NOT returned to map)!"
     );
-    assert!(!state.advantages[baltic_idx].is_face_up);
+    assert!(state.advantages[baltic_idx].is_face_up);
+    assert!(state.is_advantage_suspended(baltic_idx, &data));
+    assert!(
+        !get_legal_actions(&state, &data).contains(&Action::ActivateAdvantage { advantage_idx: baltic_idx }),
+        "Rule 8.1: Suspended Baltic Trade must NOT be activatable while Prussia is Conflicted!"
+    );
 
-    // 4. Clearing the Conflict Marker via RemoveConflict restores Baltic Trade!
-    state.dip_ap = 2;
+    // 4. Clearing the Conflict Marker via Military AP (Rule 5.6.2: 2 MP unprotected) re-enables Baltic Trade!
+    state.mil_ap = 2;
     apply_action(
         &mut state,
         &data,
         &Action::RemoveConflict {
             space_idx: prussia,
-            ap_type: Some(crate::data::ApType::Diplomacy),
+            ap_type: Some(crate::data::ApType::Military),
         },
     )
     .unwrap();
-    assert_eq!(
-        state.advantages[baltic_idx].owner,
-        Some(Faction::Britain),
-        "Rule 8.1: Clearing Conflict Marker on Prussia must restore Baltic Trade!"
+    assert_eq!(state.advantages[baltic_idx].owner, Some(Faction::Britain));
+    assert!(!state.is_advantage_suspended(baltic_idx, &data));
+    assert!(
+        get_legal_actions(&state, &data).contains(&Action::ActivateAdvantage { advantage_idx: baltic_idx }),
+        "Rule 8.1: Clearing Conflict Marker on Prussia must immediately re-enable Baltic Trade!"
     );
 
-    // 5. Placing a Conflict Marker on the OTHER required space (Denmark•Norway) also revokes Baltic Trade!
-    state.spaces[denmark].conflict_markers = 1;
+    // 5. Unflagging either linked space (Denmark•Norway) DOES revoke Baltic Trade back to the map!
+    state.spaces[denmark].alignment = Alignment::Neutral;
     state.recompute_advantage_owners(&data);
     assert_eq!(
         state.advantages[baltic_idx].owner, None,
-        "Rule 8.1: Conflict Marker on Denmark•Norway must immediately revoke Baltic Trade!"
+        "Rule 8.1: Losing the flag on Denmark•Norway must revoke Baltic Trade back to neutral!"
     );
+    assert!(!state.advantages[baltic_idx].is_face_up);
 }
 
 #[test]
@@ -4867,4 +4889,214 @@ fn test_section_4_1_12_scoring_sequence_section_3_8_conflict_exclusion_global_de
     assert!(t6_fr.vp <= -1, "VP must overflow below 0 (expected <= -1, got {})", t6_fr.vp);
     assert_eq!(t6_fr.phase, Phase::GameOver);
     assert_eq!(t6_fr.winner, Some(Faction::France));
+}
+
+#[test]
+fn test_scoring_audit_tally_and_section_3_8_5_6_2_8_1_conflict_markers() {
+    use crate::data::{ApType, Commodity, Region, SpaceCategory, WarCode};
+    use crate::rules::{
+        compute_theater_bonus_strength_detailed, preview_end_of_turn_scoring, remove_conflict_cost,
+    };
+    use crate::state::ConflictSource;
+
+    let data = load_repo_data();
+
+    // --- 1. Itemized Scoring Audit Tally (space-by-space + squadron names, excluding Conflicted spaces) ---
+    let mut state = GameState::new(&data, 9801);
+    for sp in &mut state.spaces {
+        sp.alignment = Alignment::Neutral;
+        sp.squadron = None;
+        sp.conflict_markers = 0;
+        sp.conflict_source = None;
+    }
+    state.turn = 1;
+    state.era = Era::Succession;
+    state.phase = Phase::Scoring;
+    state.global_demand = vec![Commodity::Tobacco, Commodity::Fish, Commodity::Spice];
+
+    let prussia = data.space_idx("Space_037").unwrap();
+    let austria_p = data.spaces.iter().find(|s| s.region == Region::Europe && s.is_prestige).unwrap().idx;
+    let biscay = data.spaces.iter().find(|s| s.region == Region::Europe && s.category == SpaceCategory::Naval).unwrap().idx;
+    let tobacco_mkt = data.spaces.iter().find(|s| s.commodity == Some(Commodity::Tobacco)).unwrap().idx;
+    let conflicted_eu = data.spaces.iter().find(|s| s.region == Region::Europe && s.category == SpaceCategory::Political && s.idx != prussia && s.idx != austria_p).unwrap().idx;
+
+    state.spaces[prussia].alignment = Alignment::Britain;
+    state.spaces[austria_p].alignment = Alignment::Britain;
+    state.spaces[biscay].squadron = Some(Faction::Britain);
+    state.spaces[tobacco_mkt].alignment = Alignment::Britain;
+    state.spaces[conflicted_eu].alignment = Alignment::France;
+    state.spaces[conflicted_eu].conflict_markers = 1;
+    state.spaces[conflicted_eu].conflict_source = Some(ConflictSource::Generic);
+
+    let preview = preview_end_of_turn_scoring(&state, &data);
+    let eu_line = &preview.regional_awards[0];
+    assert_eq!(eu_line.britain_count, 3, "Europe must count Prussia + Prestige + Biscay Squadron = 3");
+    assert_eq!(eu_line.france_count, 0, "Conflicted French Europe space must be excluded from tally");
+    assert!(eu_line.britain_counted_names.iter().any(|n| n == &data.spaces[prussia].name));
+    assert!(eu_line.britain_counted_names.iter().any(|n| n.contains("(Squadron)")));
+    assert!(eu_line.france_counted_names.is_empty());
+    assert!(preview.prestige.britain_counted_names.iter().any(|n| n == &data.spaces[austria_p].name));
+    assert!(preview.global_demand[0].britain_counted_names.iter().any(|n| n == &data.spaces[tobacco_mkt].name));
+
+    // --- 2. Rule 5.6.2 Conflict Marker Removal Costs (Standard 2/1 MP vs +1 Markup 3/2 MP, Military AP only) ---
+    let mut cf = GameState::new(&data, 9802);
+    cf.active_player = Faction::Britain;
+    cf.phase = Phase::ActionRoundSpendAp;
+    // Find a Market that has an adjacent Naval space or Fort so we can toggle protection cleanly
+    let (target_mkt, prot_space) = data
+        .map_space_indices
+        .iter()
+        .copied()
+        .find_map(|m| {
+            if data.spaces[m].category != SpaceCategory::Market {
+                return None;
+            }
+            data.spaces[m].adjacent.iter().copied().find(|&adj| {
+                matches!(data.spaces[adj].category, SpaceCategory::Naval | SpaceCategory::Fort)
+            }).map(|adj| (m, adj))
+        })
+        .expect("Must find a Market adjacent to a Fort or Naval space");
+
+    // Clear any existing protectors around target_mkt
+    for &adj in &data.spaces[target_mkt].adjacent {
+        cf.spaces[adj].alignment = Alignment::Neutral;
+        cf.spaces[adj].squadron = None;
+        cf.spaces[adj].fort_damaged = false;
+    }
+
+    // 2a. Standard Conflict marker (Markers_Conflict.png): 2 MP unprotected, 1 MP protected
+    cf.spaces[target_mkt].conflict_markers = 1;
+    cf.spaces[target_mkt].conflict_source = Some(ConflictSource::Generic);
+    assert_eq!(remove_conflict_cost(&cf, Faction::Britain, target_mkt, &data), 2);
+    cf.econ_ap = 5;
+    cf.dip_ap = 5;
+    cf.mil_ap = 1;
+    assert!(
+        apply_action(&mut cf, &data, &Action::RemoveConflict { space_idx: target_mkt, ap_type: Some(ApType::Economic) }).is_err(),
+        "Rule 5.6.2: Non-Military AP must NOT remove a Conflict Marker!"
+    );
+    assert!(
+        apply_action(&mut cf, &data, &Action::RemoveConflict { space_idx: target_mkt, ap_type: Some(ApType::Military) }).is_err(),
+        "Rule 5.6.2: 1 MP must be insufficient for an unprotected Standard Conflict Marker (needs 2 MP)!"
+    );
+
+    // Protect the Market with a friendly Squadron/Fort -> Standard cost drops from 2 MP to 1 MP!
+    if data.spaces[prot_space].category == SpaceCategory::Naval {
+        cf.spaces[prot_space].squadron = Some(Faction::Britain);
+    } else {
+        cf.spaces[prot_space].alignment = Alignment::Britain;
+        cf.spaces[prot_space].fort_damaged = false;
+    }
+    assert_eq!(remove_conflict_cost(&cf, Faction::Britain, target_mkt, &data), 1);
+
+    // 2b. Advantage Tiles (e.g., Algonquin Raids) also place a STANDARD Conflict marker (2 MP unprotected / 1 MP protected — NOT +1 MP!)
+    cf.spaces[target_mkt].conflict_source = Some(ConflictSource::Algonquin);
+    assert!(
+        !ConflictSource::Algonquin.is_plus_one_markup(),
+        "Algonquin Raids must place a Standard Conflict marker, NOT +1 MP!"
+    );
+    assert_eq!(remove_conflict_cost(&cf, Faction::Britain, target_mkt, &data), 1, "Protected Algonquin Standard Conflict must cost 1 MP");
+    cf.spaces[prot_space].squadron = None;
+    cf.spaces[prot_space].alignment = Alignment::Neutral;
+    assert_eq!(remove_conflict_cost(&cf, Faction::Britain, target_mkt, &data), 2, "Unprotected Algonquin Standard Conflict must cost 2 MP");
+
+    // 2c. +1 MP markup Conflict markers (Markers_Conflictb.png / EV_32 Haitian Revolution ONLY): 3 MP unprotected, 2 MP protected
+    if data.spaces[prot_space].category == SpaceCategory::Naval {
+        cf.spaces[prot_space].squadron = Some(Faction::Britain);
+    } else {
+        cf.spaces[prot_space].alignment = Alignment::Britain;
+        cf.spaces[prot_space].fort_damaged = false;
+    }
+    cf.spaces[target_mkt].conflict_source = Some(ConflictSource::PlusOne);
+    assert!(ConflictSource::PlusOne.is_plus_one_markup());
+    assert_eq!(remove_conflict_cost(&cf, Faction::Britain, target_mkt, &data), 2);
+    cf.spaces[target_mkt].conflict_source = Some(ConflictSource::HaitianRev);
+    assert!(ConflictSource::HaitianRev.is_plus_one_markup());
+    assert_eq!(remove_conflict_cost(&cf, Faction::Britain, target_mkt, &data), 2);
+    cf.spaces[prot_space].squadron = None;
+    cf.spaces[prot_space].alignment = Alignment::Neutral;
+    assert_eq!(remove_conflict_cost(&cf, Faction::Britain, target_mkt, &data), 3);
+    cf.mil_ap = 3;
+    apply_action(&mut cf, &data, &Action::RemoveConflict { space_idx: target_mkt, ap_type: Some(ApType::Military) }).unwrap();
+    assert_eq!(cf.mil_ap, 0);
+    assert_eq!(cf.spaces[target_mkt].conflict_markers, 0);
+
+    // --- 3. Rule 3.8.2 Automatic Removal on Control Change AND Selective War Cleanup + 3.8(f) Alliance Exclusion ---
+    // 3a. Control change (shifting a conflicted Political space at base cost 1 DP) automatically clears its Conflict marker!
+    let mut ctrl = GameState::new(&data, 9803);
+    ctrl.active_player = Faction::Britain;
+    ctrl.phase = Phase::ActionRoundSpendAp;
+    ctrl.spaces[prussia].alignment = Alignment::Neutral;
+    ctrl.spaces[prussia].conflict_markers = 1;
+    ctrl.spaces[prussia].conflict_source = Some(ConflictSource::PlusOne);
+    ctrl.dip_ap = 1;
+    apply_action(&mut ctrl, &data, &Action::ShiftSpace { space_idx: prussia, ap_type: ApType::Diplomacy }).unwrap();
+    assert_eq!(ctrl.spaces[prussia].alignment, Alignment::Britain);
+    assert_eq!(ctrl.spaces[prussia].conflict_markers, 0, "Rule 3.8.2: Changing control status must remove Conflict marker!");
+    assert_eq!(ctrl.spaces[prussia].conflict_source, None);
+
+    // 3b. Section 3.8(f): Conflicted Alliance space contributes 0 Alliance strength in War Bonus Strength
+    let mut war_st = GameState::new(&data, 9804);
+    let austria_ally = data.space_idx("Space_049").unwrap(); // Austria (Alliance 2) -> WSS1 Bonus Strength Alliance
+    war_st.spaces[austria_ally].alignment = Alignment::Britain;
+    war_st.spaces[austria_ally].conflict_markers = 0;
+    let br_clean = compute_theater_bonus_strength_detailed(&war_st, WarCode::Wss, 0, "WSS1", &data);
+    war_st.spaces[austria_ally].conflict_markers = 1;
+    let br_conf = compute_theater_bonus_strength_detailed(&war_st, WarCode::Wss, 0, "WSS1", &data);
+    assert_eq!(
+        br_clean.britain_alliances - br_conf.britain_alliances,
+        1,
+        "Section 3.8(f): Conflicted Alliance space must lose its +1 Alliance strength in War Bonus Strength!"
+    );
+
+    // 3c. Rule 3.8.2 War Cleanup: During 7YW (Seven Years' War), Conflict markers contribute in India (Theater 1)
+    //     and North America (Theater 2), NOT in Europe (Theater 3 Prussia's Wars).
+    //     Therefore after 7YW resolves, NA & India Conflict markers are cleared while Europe Conflict markers SURVIVE!
+    let mut syw = GameState::new(&data, 9805);
+    syw.turn = 4;
+    syw.era = Era::Empire;
+    syw.pending_war = Some(WarCode::SevenYears);
+    syw.phase = Phase::WarResolution;
+    syw.setup_upcoming_war(WarCode::SevenYears, &data);
+    let na_mkt = data.spaces.iter().find(|s| s.region == Region::NorthAmerica && s.category == SpaceCategory::Market).unwrap().idx;
+    let in_mkt = data.spaces.iter().find(|s| s.region == Region::India && s.category == SpaceCategory::Market).unwrap().idx;
+    syw.spaces[na_mkt].conflict_markers = 1;
+    syw.spaces[na_mkt].conflict_source = Some(ConflictSource::Generic);
+    syw.spaces[in_mkt].conflict_markers = 1;
+    syw.spaces[in_mkt].conflict_source = Some(ConflictSource::Generic);
+    syw.spaces[prussia].conflict_markers = 1;
+    syw.spaces[prussia].conflict_source = Some(ConflictSource::Generic);
+
+    // Step through interactive 7YW resolution cleanly until WarResolution finishes
+    for _ in 0..32 {
+        if syw.phase != Phase::WarResolution {
+            break;
+        }
+        let legal = get_legal_actions(&syw, &data);
+        let chosen = legal
+            .iter()
+            .find(|a| matches!(a, Action::FinishWarConquest | Action::AdvanceWarTheater | Action::ResolveNextWarTheater))
+            .unwrap_or(&legal[0])
+            .clone();
+        apply_action(&mut syw, &data, &chosen).unwrap();
+    }
+    assert_ne!(syw.phase, Phase::WarResolution, "7YW interactive resolution must finish cleanly");
+    assert_eq!(syw.spaces[na_mkt].conflict_markers, 0, "Rule 3.8.2: NA Conflict markers must be removed after 7YW (contributed to French & Indian War)");
+    assert_eq!(syw.spaces[in_mkt].conflict_markers, 0, "Rule 3.8.2: India Conflict markers must be removed after 7YW (contributed to Third Carnatic War)");
+    assert_eq!(syw.spaces[prussia].conflict_markers, 1, "Rule 3.8.2: Europe Conflict markers must SURVIVE 7YW (did NOT contribute strength in 7YW)!");
+
+    // --- 4. Rule 8.1 Unowned Advantage CANNOT be claimed while a linked space is Conflicted ---
+    let baltic_idx = *data.advantage_by_name.get("Baltic Trade").unwrap();
+    let denmark = data.space_idx("Space_031").unwrap();
+    let mut adv_st = GameState::new(&data, 9806);
+    adv_st.spaces[denmark].alignment = Alignment::Britain;
+    adv_st.spaces[prussia].alignment = Alignment::Britain;
+    adv_st.spaces[prussia].conflict_markers = 1;
+    adv_st.advantages[baltic_idx].owner = None;
+    adv_st.advantages[baltic_idx].is_face_up = false;
+    adv_st.recompute_advantage_owners(&data);
+    assert_eq!(
+        adv_st.advantages[baltic_idx].owner, None,
+        "Section 3.8(b) / Rule 8.1: Unowned Advantage must NOT be claimed while a linked space has a Conflict Marker!"
+    );
 }

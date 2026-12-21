@@ -108,20 +108,32 @@
             <DockPanel LastChildFill="True">
 
                 <!-- Modal Header -->
-                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
-                    <!-- Live Selection Counter Badge -->
-                    <Border DockPanel.Dock="Right"
-                            Background="#290E2D"
-                            BorderBrush="#FFD700"
-                            BorderThickness="1.5"
-                            CornerRadius="16"
-                            Padding="14,6"
-                            VerticalAlignment="Center">
-                        <TextBlock Text="{Binding MinistrySelectionCounterText}"
-                                   FontSize="13"
-                                   FontWeight="Bold"
-                                   Foreground="#FFE599" />
-                    </Border>
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                    <!-- Right Controls: Peek Map & Hand + Live Selection Counter Badge -->
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Content="Peek Map &amp; Hand"
+                                Command="{Binding ToggleMinistryModalMinimizedCommand}"
+                                ToolTip="Temporarily hide this popup so you can pan/zoom the board and inspect your Event Card hand at full size"
+                                Style="{StaticResource RoyalButtonStyle}"
+                                Background="#4E1C5A"
+                                BorderBrush="#C8A96B"
+                                Foreground="#FFF5D6"
+                                FontSize="11.5"
+                                FontWeight="SemiBold"
+                                Padding="12,6"
+                                Margin="0,0,10,0" />
+                        <Border Background="#290E2D"
+                                BorderBrush="#FFD700"
+                                BorderThickness="1.5"
+                                CornerRadius="16"
+                                Padding="14,6"
+                                VerticalAlignment="Center">
+                            <TextBlock Text="{Binding MinistrySelectionCounterText}"
+                                       FontSize="13"
+                                       FontWeight="Bold"
+                                       Foreground="#FFE599" />
+                        </Border>
+                    </StackPanel>
 
                     <StackPanel VerticalAlignment="Center">
                         <TextBlock Text="MINISTRY SELECTION"
@@ -134,6 +146,63 @@
                                    Margin="0,2,0,0" />
                     </StackPanel>
                 </DockPanel>
+
+                <!-- Dealt Event Hand Quick-Reference Strip (visible right inside Ministry Selection) -->
+                <Border DockPanel.Dock="Top"
+                        Visibility="{Binding HasPlayerHandCards, Converter={StaticResource BoolToVis}}"
+                        Background="#2A0D32"
+                        BorderBrush="#6B3178"
+                        BorderThickness="1"
+                        CornerRadius="6"
+                        Padding="10,6"
+                        Margin="0,0,0,10">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Left"
+                                   Text="YOUR DEALT HAND:"
+                                   FontSize="10.5"
+                                   FontWeight="Bold"
+                                   Foreground="#E6C97F"
+                                   VerticalAlignment="Center"
+                                   Margin="0,0,10,0" />
+                        <ItemsControl ItemsSource="{Binding PlayerHand}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel Orientation="Horizontal" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:CardViewModel}">
+                                    <Border Background="#3D1647"
+                                            BorderBrush="#9E7D4E"
+                                            BorderThickness="1"
+                                            CornerRadius="5"
+                                            Padding="6,3"
+                                            Margin="0,0,8,0"
+                                            ToolTip="{Binding RulesText}">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Image Source="{Binding CardImage}"
+                                                   Visibility="{Binding HasCardImage, Converter={StaticResource BoolToVis}}"
+                                                   Width="26"
+                                                   Height="36"
+                                                   Stretch="Uniform"
+                                                   Margin="0,0,6,0"
+                                                   RenderOptions.BitmapScalingMode="HighQuality" />
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Title}"
+                                                           FontSize="11"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="#FFF3D2" />
+                                                <TextBlock Text="{Binding BonusCondition}"
+                                                           FontSize="9.5"
+                                                           Foreground="#7CE8A5" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </DockPanel>
+                </Border>
 
                 <!-- Modal Footer -->
                 <Border DockPanel.Dock="Bottom"
@@ -195,6 +264,24 @@
                                                 </StackPanel>
                                                 <TextBlock Text="{Binding RulesText}" TextWrapping="Wrap" FontSize="11.5" Foreground="#E4DAEB" />
                                             </DockPanel>
+
+                                            <!-- Subtle Hand Keyword Synergy Pill Badge -->
+                                            <Border Visibility="{Binding HasHandSynergy, Converter={StaticResource BoolToVis}}"
+                                                    ToolTip="{Binding HandSynergyToolTip}"
+                                                    HorizontalAlignment="Center"
+                                                    VerticalAlignment="Top"
+                                                    Margin="4,6,4,0"
+                                                    Padding="8,2.5"
+                                                    CornerRadius="10"
+                                                    Background="#E61A4D36"
+                                                    BorderBrush="#5EE08D"
+                                                    BorderThickness="1.2">
+                                                <TextBlock Text="{Binding HandSynergyLabel}"
+                                                           FontSize="9.5"
+                                                           FontWeight="Bold"
+                                                           Foreground="#D8FFE6"
+                                                           TextTrimming="CharacterEllipsis" />
+                                            </Border>
 
                                             <!-- Selected Gold Check Badge -->
                                             <Border Visibility="{Binding IsSelectedInModal, Converter={StaticResource BoolToVis}}"

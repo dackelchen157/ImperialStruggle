@@ -47,6 +47,9 @@ public sealed class CardViewModel : ViewModelBase
     public bool ShowMinistryAbilityButton => !IsEmptySlot && !IsOpponentCard && HasActiveMinistryAbility;
     public bool HasSecondaryMinistryAbility { get; init; }
     public bool ShowSecondaryMinistryAbility => !IsEmptySlot && !IsOpponentCard && HasSecondaryMinistryAbility;
+    public string HandSynergyLabel { get; init; } = string.Empty;
+    public string HandSynergyToolTip { get; init; } = string.Empty;
+    public bool HasHandSynergy => !string.IsNullOrWhiteSpace(HandSynergyLabel);
 
     public bool IsSecondaryMinistryAbilityReady
     {

@@ -1644,6 +1644,9 @@ fn execute_card_effect_inner(
                 if let Some(idx) = chosen {
                     state.spaces[idx].alignment = Alignment::Neutral;
                     state.spaces[idx].huguenot_marker = false;
+                    // Rule 3.8.2: Removing/changing a space's control status removes any Conflict marker
+                    state.spaces[idx].conflict_markers = 0;
+                    state.spaces[idx].conflict_source = None;
                     done += 1;
                 } else {
                     break;
@@ -1706,6 +1709,9 @@ fn execute_card_effect_inner(
                         state.spaces[idx].alignment = Alignment::Neutral;
                         state.spaces[idx].huguenot_marker = false;
                     }
+                    // Rule 3.8.2: Any change of control status removes any Conflict marker on the space
+                    state.spaces[idx].conflict_markers = 0;
+                    state.spaces[idx].conflict_source = None;
                     done += 1;
                 } else {
                     break;
@@ -2326,8 +2332,87 @@ pub fn count_country_flags(state: &GameState, prefix: &str, faction: Faction, da
     let align = Alignment::from_faction(faction);
     data.map_space_indices
         .iter()
-        .filter(|&&i| data.spaces[i].name.starts_with(prefix) && state.spaces[i].alignment == align)
+        .filter(|&&i| {
+            data.spaces[i].name.starts_with(prefix)
+                && state.spaces[i].conflict_markers == 0
+                && state.spaces[i].alignment == align
+        })
         .count() as u8
+}
+
+/// Returns the exact names of all un-conflicted spaces and Naval Squadrons counted for `faction`
+/// in `region` (Section 4.1.12 Step 1 & Section 3.8) for the Scoring Audit Tally breakdown.
+pub fn list_region_flag_names(
+    state: &GameState,
+    region: Region,
+    faction: Faction,
+    data: &GameData,
+) -> Vec<String> {
+    let align = Alignment::from_faction(faction);
+    let mut names = Vec::new();
+    for &i in &data.map_space_indices {
+        let sd = &data.spaces[i];
+        let st = &state.spaces[i];
+        if sd.region != region || st.conflict_markers > 0 {
+            continue;
+        }
+        if sd.category == SpaceCategory::Naval {
+            if st.squadron == Some(faction) {
+                names.push(format!("{} (Squadron)", sd.name));
+            }
+        } else if st.alignment == align {
+            names.push(sd.name.clone());
+        }
+    }
+    names
+}
+
+/// Returns the exact names of all un-conflicted Prestige spaces counted for `faction`
+/// in Europe (plus post-AWI USA on Turn 6 when `include_usa` is true).
+pub fn list_prestige_space_names(
+    state: &GameState,
+    faction: Faction,
+    include_usa: bool,
+    data: &GameData,
+) -> Vec<String> {
+    let align = Alignment::from_faction(faction);
+    let mut names = Vec::new();
+    for &i in &data.map_space_indices {
+        let sd = &data.spaces[i];
+        let st = &state.spaces[i];
+        if !sd.is_prestige || st.conflict_markers > 0 || st.alignment != align {
+            continue;
+        }
+        if sd.region == Region::Europe || (include_usa && sd.name.starts_with("USA")) {
+            names.push(sd.name.clone());
+        }
+    }
+    names
+}
+
+/// Returns the exact names of all un-conflicted, non-exhausted Markets counted for `faction`
+/// for Global Demand `commodity`.
+pub fn list_commodity_market_names(
+    state: &GameState,
+    commodity: Commodity,
+    faction: Faction,
+    data: &GameData,
+) -> Vec<String> {
+    let align = Alignment::from_faction(faction);
+    let mut names = Vec::new();
+    for &idx in &data.map_space_indices {
+        let sd = &data.spaces[idx];
+        let st = &state.spaces[idx];
+        if sd.category == SpaceCategory::Market
+            && sd.commodity == Some(commodity)
+            && !st.exhausted
+            && st.conflict_markers == 0
+            && st.alignment == align
+        {
+            names.push(sd.name.clone());
+        }
+    }
+    names
 }
 
 /// Section 4.1.12 Step 1 & Section 3.8: Counts un-conflicted spaces controlled by `faction`

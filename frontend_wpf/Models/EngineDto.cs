@@ -328,6 +328,12 @@ public sealed class RegionalAwardScoreLineDto
 
     [JsonPropertyName("notes")]
     public List<string> Notes { get; set; } = new();
+
+    [JsonPropertyName("britain_counted_names")]
+    public List<string> BritainCountedNames { get; set; } = new();
+
+    [JsonPropertyName("france_counted_names")]
+    public List<string> FranceCountedNames { get; set; } = new();
 }
 
 public sealed class PrestigeScoreSummaryDto
@@ -349,6 +355,12 @@ public sealed class PrestigeScoreSummaryDto
 
     [JsonPropertyName("outcome_text")]
     public string OutcomeText { get; set; } = string.Empty;
+
+    [JsonPropertyName("britain_counted_names")]
+    public List<string> BritainCountedNames { get; set; } = new();
+
+    [JsonPropertyName("france_counted_names")]
+    public List<string> FranceCountedNames { get; set; } = new();
 }
 
 public sealed class GlobalDemandScoreLineDto
@@ -388,6 +400,12 @@ public sealed class GlobalDemandScoreLineDto
 
     [JsonPropertyName("notes")]
     public List<string> Notes { get; set; } = new();
+
+    [JsonPropertyName("britain_counted_names")]
+    public List<string> BritainCountedNames { get; set; } = new();
+
+    [JsonPropertyName("france_counted_names")]
+    public List<string> FranceCountedNames { get; set; } = new();
 }
 
 public sealed class PeaceScoringSummaryDto
@@ -1065,6 +1083,21 @@ public sealed class TilesCatalogFile
 
     [JsonPropertyName("war_tiles")]
     public List<WarTileMetaDto> WarTiles { get; set; } = new();
+
+    [JsonPropertyName("advantage_tiles")]
+    public List<AdvantageTileMetaDto> AdvantageTiles { get; set; } = new();
+}
+
+public sealed class AdvantageTileMetaDto
+{
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = string.Empty;
+
+    [JsonPropertyName("region")]
+    public string Region { get; set; } = string.Empty;
+
+    [JsonPropertyName("required_spaces")]
+    public List<string> RequiredSpaces { get; set; } = new();
 }
 
 public sealed class WarTileMetaDto
