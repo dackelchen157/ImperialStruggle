@@ -533,9 +533,11 @@ public partial class App : Application
                 AssertLoads($"WarTile/{wt.Id}", wt.ImageFile);
         }
 
-        // 3. Core Counters + All 12 Vassal Markers_Conflict*.png + 22 Advantage Tiles (Active + Exhausted)
+        // 3. Core Counters + Jacobite Markers + All Vassal Conflict Counters + 22 Advantage Tiles
         foreach (var kv in catalog.Spaces.CounterImages)
             AssertLoads($"Counter/{kv.Key}", kv.Value);
+        AssertLoads("Counter/JacobiteVictory", "Assets/Counters/Markers_Jacobite Victory.png");
+        AssertLoads("Counter/JacobiteDefeat", "Assets/Counters/Markers_Jacobite Defeat.png");
         string[] conflictMarkers =
         {
             "Markers_Conflict.png",

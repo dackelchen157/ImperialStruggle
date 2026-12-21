@@ -702,6 +702,12 @@ public sealed class GameStateDto
 
     [JsonPropertyName("last_war_vp_swing")]
     public int LastWarVpSwing { get; set; }
+
+    [JsonPropertyName("jacobite_victory_markers")]
+    public int JacobiteVictoryMarkers { get; set; }
+
+    [JsonPropertyName("jacobite_defeated")]
+    public bool JacobiteDefeated { get; set; }
 }
 
 public sealed class WarTheaterSlotDto

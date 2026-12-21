@@ -123,9 +123,13 @@ fn test_protection_conflict_and_ministry_cost_modifiers() {
     let cabot = data.space_idx("Space_009").unwrap();
     assert_eq!(shift_space_cost(&state, Faction::Britain, st_lawrence, &data), 3);
 
-    // Undamaged French Fort adjacent via solid_black_line -> +1 Protection modifier (3 -> 4)
+    // Neutral Gulf of St. Lawrence (unflagged) is NOT Protected by French Louisbourg (Section 3.5/3.6/5.4.2)!
     state.spaces[louisbourg].alignment = Alignment::France;
     state.spaces[louisbourg].fort_damaged = false;
+    assert_eq!(shift_space_cost(&state, Faction::Britain, st_lawrence, &data), 3);
+
+    // Once Gulf of St. Lawrence IS French-flagged, undamaged French Fort Louisbourg -> +1 Protection modifier (3 -> 4)
+    state.spaces[st_lawrence].alignment = Alignment::France;
     assert_eq!(shift_space_cost(&state, Faction::Britain, st_lawrence, &data), 4);
 
     // Damaged French Fort does NOT protect (back to 3); enemy Squadron DOES protect (+1 -> 4)
@@ -4030,6 +4034,9 @@ fn test_silk_ai_no_waste_and_advantage_discount_logging() {
 
     // 3. Place an un-isolated British Market in India (cost >= 2 EP) connected to a French anchor,
     //    with 1 EP remaining -> Silk reduces cost 2 -> 1 EP so France can unflag it now!
+    let is_supply_cat = |c: SpaceCategory| {
+        matches!(c, SpaceCategory::Territory | SpaceCategory::Fort | SpaceCategory::Naval)
+    };
     let target_india_market = data
         .map_space_indices
         .iter()
@@ -4040,20 +4047,20 @@ fn test_silk_ai_no_waste_and_advantage_discount_logging() {
                 && sd.category == SpaceCategory::Market
                 && sd.control_cost >= 2
                 && sd.era_restriction.is_none()
-                && !sd.adjacent.is_empty()
+                && sd.adjacent.iter().filter(|&&nb| is_supply_cat(data.spaces[nb].category)).count() >= 2
         })
-        .expect("Need a >=2-cost India Market with adjacent spaces");
+        .expect("Need a >=2-cost India Market with at least 2 Territory/Fort/Naval supply neighbors");
     let anchor_fr = data.spaces[target_india_market]
         .adjacent
         .iter()
         .copied()
-        .find(|&nb| data.spaces[nb].category != SpaceCategory::Political)
-        .expect("Need non-political adjacent anchor for France");
+        .find(|&nb| is_supply_cat(data.spaces[nb].category))
+        .expect("Need Territory/Fort/Naval adjacent supply anchor for France");
     let supply_br = data.spaces[target_india_market]
         .adjacent
         .iter()
         .copied()
-        .find(|&nb| nb != anchor_fr && data.spaces[nb].category != SpaceCategory::Political);
+        .find(|&nb| nb != anchor_fr && is_supply_cat(data.spaces[nb].category));
 
     // Ensure British Market is NOT isolated (give Britain a Territory/Fort or Naval anchor if available, or protect it)
     state.spaces[target_india_market].alignment = Alignment::Britain;
@@ -5098,5 +5105,368 @@ fn test_scoring_audit_tally_and_section_3_8_5_6_2_8_1_conflict_markers() {
     assert_eq!(
         adv_st.advantages[baltic_idx].owner, None,
         "Section 3.8(b) / Rule 8.1: Unowned Advantage must NOT be claimed while a linked space has a Conflict Marker!"
+    );
+}
+
+#[test]
+fn test_jacobite_victory_defeat_markers_and_m4_uprisings_rules() {
+    use crate::data::WarCode;
+    use crate::rules::count_m4_jacobite_vp;
+
+    let data = load_repo_data();
+    let m4_idx = data.ministry_cards.iter().find(|m| m.id == "M-4").unwrap().idx;
+    let m20_idx = data.ministry_cards.iter().find(|m| m.id == "M-20").unwrap().idx;
+
+    let find_basic_tile = |faction: Faction, str_val: i8| -> usize {
+        data.war_tiles
+            .iter()
+            .find(|t| t.faction == faction && t.is_basic && t.strength == str_val)
+            .unwrap()
+            .idx
+    };
+    let br_basic_0 = find_basic_tile(Faction::Britain, 0);
+    let br_basic_1 = find_basic_tile(Faction::Britain, 1);
+    let br_basic_2 = find_basic_tile(Faction::Britain, 2);
+    let fr_basic_0 = find_basic_tile(Faction::France, 0);
+    let fr_basic_1 = find_basic_tile(Faction::France, 1);
+    let fr_basic_2 = find_basic_tile(Faction::France, 2);
+
+    // Helper: step interactive war resolution through all 4 theaters
+    let resolve_all_theaters = |st: &mut GameState| {
+        for _ in 0..32 {
+            if st.phase != Phase::WarResolution {
+                break;
+            }
+            let legal = get_legal_actions(st, &data);
+            let chosen = legal
+                .iter()
+                .find(|a| {
+                    matches!(
+                        a,
+                        Action::FinishWarConquest
+                            | Action::AdvanceWarTheater
+                            | Action::ResolveNextWarTheater
+                    )
+                })
+                .unwrap_or(&legal[0])
+                .clone();
+            apply_action(st, &data, &chosen).unwrap();
+        }
+    };
+
+    // --- 1. WSS4: France margin +2 -> NO Jacobite Victory marker; margin +3 -> 1st Jacobite Victory marker! ---
+    let mut wss_m2 = GameState::new(&data, 9901);
+    for sp in &mut wss_m2.spaces {
+        sp.alignment = Alignment::Neutral;
+        sp.squadron = None;
+        sp.conflict_markers = 0;
+    }
+    wss_m2.phase = Phase::WarResolution;
+    wss_m2.pending_war = Some(WarCode::Wss);
+    wss_m2.setup_upcoming_war(WarCode::Wss, &data);
+    if let Some(uw) = &mut wss_m2.upcoming_war {
+        for th in &mut uw.theaters {
+            th.britain_tiles = vec![br_basic_0];
+            th.france_tiles = vec![fr_basic_0];
+            th.britain_tile_count = 1;
+            th.france_tile_count = 1;
+        }
+        uw.theaters[3].britain_tiles = vec![br_basic_0];
+        uw.theaters[3].france_tiles = vec![fr_basic_2]; // Margin +2 (< 3)
+    }
+    resolve_all_theaters(&mut wss_m2);
+    assert_eq!(wss_m2.jacobite_victory_markers, 0, "WSS4 FR margin +2 must NOT grant a Jacobite Victory marker");
+    assert!(!wss_m2.jacobite_defeated);
+
+    let mut wss_m3 = GameState::new(&data, 9902);
+    for sp in &mut wss_m3.spaces {
+        sp.alignment = Alignment::Neutral;
+        sp.squadron = None;
+        sp.conflict_markers = 0;
+    }
+    wss_m3.phase = Phase::WarResolution;
+    wss_m3.pending_war = Some(WarCode::Wss);
+    wss_m3.setup_upcoming_war(WarCode::Wss, &data);
+    if let Some(uw) = &mut wss_m3.upcoming_war {
+        for th in &mut uw.theaters {
+            th.britain_tiles = vec![br_basic_0];
+            th.france_tiles = vec![fr_basic_0];
+            th.britain_tile_count = 1;
+            th.france_tile_count = 1;
+        }
+        uw.theaters[3].britain_tiles = vec![br_basic_0];
+        uw.theaters[3].france_tiles = vec![fr_basic_2, fr_basic_1]; // Margin +3 -> 1st Jacobite Victory marker!
+        uw.theaters[3].france_tile_count = 2;
+    }
+    resolve_all_theaters(&mut wss_m3);
+    assert_eq!(wss_m3.jacobite_victory_markers, 1, "WSS4 FR margin 3+ must award 1st Jacobite Victory marker");
+    assert!(!wss_m3.jacobite_defeated);
+
+    // --- 2. M-4 Jacobite Uprisings Peace Turn Ability (3 Mil AP -> 1 VP/marker + 1 VP/un-conflicted Scotland/Ireland) ---
+    let scotland = data.spaces.iter().find(|s| s.name.starts_with("Scotland")).unwrap().idx;
+    let ireland = data.spaces.iter().find(|s| s.name.starts_with("Ireland")).unwrap().idx;
+    let mut m4_st = wss_m3.clone();
+    m4_st.phase = Phase::ActionRoundSpendAp;
+    m4_st.active_player = Faction::France;
+    m4_st.vp = 15;
+    m4_st.mil_ap = 3;
+    m4_st.tracks_mut(Faction::France).active_ministries[0] = Some(ActiveMinistrySlot {
+        ministry_idx: m4_idx,
+        is_revealed: false,
+    });
+    m4_st.tracks_mut(Faction::France).ministry_used_this_turn = [false, false];
+    m4_st.spaces[scotland].alignment = Alignment::France;
+    m4_st.spaces[scotland].conflict_markers = 0;
+    m4_st.spaces[ireland].alignment = Alignment::France;
+    m4_st.spaces[ireland].conflict_markers = 1; // Conflicted -> excluded per Section 3.8!
+
+    assert_eq!(
+        count_m4_jacobite_vp(&m4_st, &data),
+        2,
+        "M-4 must score 1 (Jacobite Victory marker) + 1 (un-conflicted Scotland) = 2 VP (excluding conflicted Ireland)"
+    );
+    apply_action(&mut m4_st, &data, &Action::ActivateMinistry { slot_idx: 0 }).unwrap();
+    assert_eq!(m4_st.mil_ap, 0, "M-4 must spend 3 Military AP");
+    assert_eq!(m4_st.vp, 13, "M-4 must score 2 VP for France (15 -> 13)");
+    assert!(m4_st.tracks(Faction::France).active_ministries[0].unwrap().is_revealed);
+    assert!(m4_st.tracks(Faction::France).ministry_used_this_turn[0]);
+    // Cannot activate a second time in the same Peace Turn
+    m4_st.mil_ap = 3;
+    assert!(apply_action(&mut m4_st, &data, &Action::ActivateMinistry { slot_idx: 0 }).is_err());
+
+    // --- 3. WAS4: FR 3+ wins 2nd Jacobite Victory marker; BR 1 does NOT trigger Defeat; BR 2+ triggers Defeat & removes active M-4! ---
+    let mut was_fr = wss_m3.clone();
+    was_fr.turn = 3;
+    was_fr.era = Era::Empire;
+    was_fr.phase = Phase::WarResolution;
+    was_fr.pending_war = Some(WarCode::Was);
+    was_fr.setup_upcoming_war(WarCode::Was, &data);
+    if let Some(uw) = &mut was_fr.upcoming_war {
+        for th in &mut uw.theaters {
+            th.britain_tiles = vec![br_basic_0];
+            th.france_tiles = vec![fr_basic_0];
+            th.britain_tile_count = 1;
+            th.france_tile_count = 1;
+        }
+        uw.theaters[3].britain_tiles = vec![br_basic_0];
+        uw.theaters[3].france_tiles = vec![fr_basic_2, fr_basic_1]; // FR margin +3 -> 2nd Jacobite Victory marker!
+        uw.theaters[3].france_tile_count = 2;
+    }
+    resolve_all_theaters(&mut was_fr);
+    assert_eq!(was_fr.jacobite_victory_markers, 2, "WAS4 FR victory must award 2nd Jacobite Victory marker");
+    assert!(!was_fr.jacobite_defeated);
+
+    // WAS4 BR margin +1 -> NO Jacobite Defeat
+    let mut was_br1 = wss_m3.clone();
+    was_br1.turn = 3;
+    was_br1.era = Era::Empire;
+    was_br1.phase = Phase::WarResolution;
+    was_br1.pending_war = Some(WarCode::Was);
+    was_br1.tracks_mut(Faction::France).active_ministries[0] = Some(ActiveMinistrySlot {
+        ministry_idx: m4_idx,
+        is_revealed: true,
+    });
+    was_br1.setup_upcoming_war(WarCode::Was, &data);
+    if let Some(uw) = &mut was_br1.upcoming_war {
+        for th in &mut uw.theaters {
+            th.britain_tiles = vec![br_basic_0];
+            th.france_tiles = vec![fr_basic_0];
+            th.britain_tile_count = 1;
+            th.france_tile_count = 1;
+        }
+        uw.theaters[3].britain_tiles = vec![br_basic_1]; // BR margin +1 -> no Defeat
+        uw.theaters[3].france_tiles = vec![fr_basic_0];
+    }
+    resolve_all_theaters(&mut was_br1);
+    assert!(!was_br1.jacobite_defeated, "WAS4 BR margin +1 must NOT trigger Jacobite Defeat");
+    assert!(!was_br1.removed_ministries[m4_idx]);
+    assert_eq!(was_br1.tracks(Faction::France).active_ministries[0].map(|s| s.ministry_idx), Some(m4_idx));
+
+    // WAS4 BR margin +2 -> Jacobite Defeat IMMEDIATELY removes active M-4 AND permanently removes from pool!
+    let mut was_br2 = wss_m3.clone();
+    was_br2.turn = 3;
+    was_br2.era = Era::Empire;
+    was_br2.phase = Phase::WarResolution;
+    was_br2.pending_war = Some(WarCode::Was);
+    was_br2.tracks_mut(Faction::France).active_ministries[0] = Some(ActiveMinistrySlot {
+        ministry_idx: m4_idx,
+        is_revealed: true,
+    });
+    was_br2.setup_upcoming_war(WarCode::Was, &data);
+    if let Some(uw) = &mut was_br2.upcoming_war {
+        for th in &mut uw.theaters {
+            th.britain_tiles = vec![br_basic_0];
+            th.france_tiles = vec![fr_basic_0];
+            th.britain_tile_count = 1;
+            th.france_tile_count = 1;
+        }
+        uw.theaters[3].britain_tiles = vec![br_basic_2]; // BR margin +2 -> Jacobite Defeat!
+        uw.theaters[3].france_tiles = vec![fr_basic_0];
+    }
+    resolve_all_theaters(&mut was_br2);
+    assert!(was_br2.jacobite_defeated, "WAS4 BR margin 2+ must set jacobite_defeated = true");
+    assert!(was_br2.removed_ministries[m4_idx], "Jacobite Defeat must permanently remove M-4 from pool");
+    assert_eq!(
+        was_br2.tracks(Faction::France).active_ministries[0], None,
+        "Jacobite Defeat must IMMEDIATELY remove M-4 from France's active Ministry slot!"
+    );
+
+    // --- 4. M-20 Papacy-Hanover Negotiations (Revolution Era) also sets jacobite_defeated & strips active M-4! ---
+    let mut rev = GameState::new(&data, 9903);
+    rev.turn = 5;
+    rev.era = Era::Revolution;
+    rev.phase = Phase::MinistrySelection;
+    rev.active_player = Faction::Britain;
+    rev.tracks_mut(Faction::Britain).active_ministries = [None, None];
+    rev.tracks_mut(Faction::France).active_ministries = [
+        Some(ActiveMinistrySlot { ministry_idx: m4_idx, is_revealed: false }),
+        None,
+    ];
+    apply_action(&mut rev, &data, &Action::SelectMinistry { ministry_idx: m20_idx }).unwrap();
+    assert!(rev.jacobite_defeated, "M-20 Papacy-Hanover Negotiations must set jacobite_defeated = true");
+    assert!(rev.removed_ministries[m4_idx], "M-20 must permanently remove M-4 from Ministry pool");
+    assert_eq!(
+        rev.tracks(Faction::France).active_ministries[0], None,
+        "M-20 must IMMEDIATELY strip M-4 from France's active Ministry slot!"
+    );
+}
+
+#[test]
+fn test_section_5_4_1_territory_market_supply_georges_bank_and_5_4_2_cost_order() {
+    use crate::data::ApType;
+    use crate::rules::{
+        capture_ar_start_snapshot, compute_shift_cost_breakdown, has_valid_market_connection,
+        is_market_isolated,
+    };
+
+    let data = load_repo_data();
+    let northern_colonies = data.space_idx("Space_028").unwrap(); // Territory (Britain)
+    let mass_bay = data.space_idx("Space_014").unwrap();          // Fish Market (3, Britain)
+    let georges_bank = data.space_idx("Space_020").unwrap();      // Fish Market (2, Neutral)
+    let ne_channel = data.space_idx("Space_016").unwrap();        // Fish Market (3, Neutral)
+    let louisbourg = data.space_idx("Space_011").unwrap();        // Fort (3)
+    let st_lawrence = data.space_idx("Space_005").unwrap();       // Fish Market (3)
+
+    // --- 1. Reproduce Turn 2 Georges Bank scenario: Northern Colonies (Territory) -> Mass. Bay -> empty Georges Bank ---
+    // Even with French undamaged Fort Louisbourg adjacent to Georges Bank, an UNFLAGGED Market is NEVER Protected!
+    let mut state = GameState::new(&data, 9950);
+    for sp in &mut state.spaces {
+        sp.alignment = Alignment::Neutral;
+        sp.fort_damaged = false;
+        sp.squadron = None;
+        sp.conflict_markers = 0;
+    }
+    state.spaces[northern_colonies].alignment = Alignment::Britain;
+    state.spaces[mass_bay].alignment = Alignment::Britain;
+    state.spaces[louisbourg].alignment = Alignment::France;
+    state.spaces[louisbourg].fort_damaged = false;
+    state.active_player = Faction::Britain;
+    state.phase = Phase::ActionRoundSpendAp;
+    state.major_ap_type = Some(ApType::Military);
+    state.major_ap_remaining = 3;
+    state.minor_ap_type = Some(ApType::Economic);
+    state.minor_ap_remaining = 2;
+    state.minor_ap_used = false;
+    state.mil_ap = 3;
+    state.econ_ap = 2;
+    capture_ar_start_snapshot(&mut state, &data);
+
+    assert!(
+        !is_market_isolated(&state, mass_bay, &data),
+        "Mass. Bay connected to British Territory Northern Colonies must NOT be Isolated!"
+    );
+    assert!(
+        has_valid_market_connection(&state, Faction::Britain, georges_bank, &data),
+        "Georges Bank must be eligible via non-isolated Start-of-AR Mass. Bay!"
+    );
+    let gb_bd = compute_shift_cost_breakdown(&state, Faction::Britain, georges_bank, &data);
+    assert!(
+        !gb_bd.is_protected,
+        "Section 3.5/3.6/5.4.2: Unflagged (Neutral) Georges Bank must NOT be Protected by French Louisbourg!"
+    );
+    assert_eq!(gb_bd.total_cost, 2, "Flagging empty Georges Bank must cost 2 EP (not 3 EP)!");
+
+    // Spend 2 EP Minor Action to flag empty Georges Bank
+    assert!(get_legal_actions(&state, &data).contains(&Action::ShiftSpace {
+        space_idx: georges_bank,
+        ap_type: ApType::Economic,
+    }));
+    apply_action(
+        &mut state,
+        &data,
+        &Action::ShiftSpace {
+            space_idx: georges_bank,
+            ap_type: ApType::Economic,
+        },
+    )
+    .unwrap();
+    assert_eq!(state.spaces[georges_bank].alignment, Alignment::Britain);
+    assert_eq!(state.econ_ap, 0);
+
+    // Anti-chaining: Britain CANNOT daisy-chain from newly-flagged Georges Bank to Northeast Channel in the same AR!
+    assert!(
+        !has_valid_market_connection(&state, Faction::Britain, ne_channel, &data),
+        "Section 5.4.1: Newly flagged Georges Bank must NOT supply Northeast Channel in the same AR!"
+    );
+
+    // --- 2. Section 5.4.1: Damaged friendly Fort DOES supply Markets; Isolated Start-of-AR Market does NOT ---
+    let mut sup = GameState::new(&data, 9951);
+    for sp in &mut sup.spaces {
+        sp.alignment = Alignment::Neutral;
+        sp.fort_damaged = false;
+        sp.squadron = None;
+        sp.conflict_markers = 0;
+    }
+    // Damaged British Fort at Louisbourg -> supplies St. Lawrence (NOT isolated AND valid Market connection!)
+    sup.spaces[louisbourg].alignment = Alignment::Britain;
+    sup.spaces[louisbourg].fort_damaged = true;
+    sup.spaces[st_lawrence].alignment = Alignment::Britain;
+    capture_ar_start_snapshot(&mut sup, &data);
+    assert!(
+        !is_market_isolated(&sup, st_lawrence, &data),
+        "Section 5.4.1: Damaged friendly Fort must still supply adjacent Market!"
+    );
+    assert!(
+        has_valid_market_connection(&sup, Faction::Britain, georges_bank, &data),
+        "Section 5.4.1: Damaged friendly Fort at Louisbourg must supply adjacent Market Georges Bank!"
+    );
+
+    // Isolated Start-of-AR Market (Mass. Bay WITHOUT Northern Colonies) CANNOT supply Georges Bank!
+    let mut iso_anchor = GameState::new(&data, 9952);
+    for sp in &mut iso_anchor.spaces {
+        sp.alignment = Alignment::Neutral;
+        sp.fort_damaged = false;
+        sp.squadron = None;
+        sp.conflict_markers = 0;
+    }
+    iso_anchor.spaces[mass_bay].alignment = Alignment::Britain; // Isolated! No Northern Colonies, Fort, or Squadron
+    capture_ar_start_snapshot(&mut iso_anchor, &data);
+    assert!(is_market_isolated(&iso_anchor, mass_bay, &data));
+    assert!(
+        !has_valid_market_connection(&iso_anchor, Faction::Britain, georges_bank, &data),
+        "Section 5.4.1: An Isolated Start-of-AR Market must NOT supply an adjacent Market!"
+    );
+
+    // --- 3. Section 5.4.2 exact cost order: Isolated/Conflicted -> Advantage reduction (min 1) -> +1 Protected ---
+    let mut cost_st = GameState::new(&data, 9953);
+    for sp in &mut cost_st.spaces {
+        sp.alignment = Alignment::Neutral;
+        sp.fort_damaged = false;
+        sp.squadron = None;
+        sp.conflict_markers = 0;
+    }
+    // French-flagged Georges Bank (base 2) + French undamaged Louisbourg (Protected!) + Conflicted (base -> 1) + Wheat (-1 NA unflag)
+    // Order: base -> 1 (Conflicted) -> Wheat -1 (floor 1) -> +1 Protected = 2 EP! (NOT 1 EP!)
+    cost_st.spaces[georges_bank].alignment = Alignment::France;
+    cost_st.spaces[georges_bank].conflict_markers = 1;
+    cost_st.spaces[louisbourg].alignment = Alignment::France;
+    cost_st.spaces[louisbourg].fort_damaged = false;
+    cost_st.ar_na_unflag_discount = 1; // Wheat activated
+    let bd_order = compute_shift_cost_breakdown(&cost_st, Faction::Britain, georges_bank, &data);
+    assert!(bd_order.is_conflicted_discount);
+    assert!(bd_order.is_protected);
+    assert_eq!(
+        bd_order.total_cost, 2,
+        "Section 5.4.2: Conflicted (1) -> Advantage discount (floor 1) -> +1 Protected must equal 2 EP!"
     );
 }

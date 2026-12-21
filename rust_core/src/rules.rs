@@ -213,12 +213,15 @@ pub fn compute_market_isolated(state: &GameState, space_idx: usize, data: &GameD
                 continue;
             }
             let nb_def = &data.spaces[nb];
-            let is_supply_anchor =
-                (nb_def.sub_category == SpaceSubCategory::Territory && nb_st.alignment == owner_align)
-                    || (nb_def.sub_category == SpaceSubCategory::Fort
-                        && nb_st.alignment == owner_align
-                        && !nb_st.fort_damaged)
-                    || (nb_def.category == SpaceCategory::Naval && nb_st.squadron == Some(owner));
+            // Section 5.4.1: Controlled Territories, Forts (including damaged Forts), and Naval spaces
+            // all act as supply anchors preventing Market Isolation.
+            let is_supply_anchor = ((nb_def.category == SpaceCategory::Territory
+                || nb_def.sub_category == SpaceSubCategory::Territory)
+                && nb_st.alignment == owner_align)
+                || ((nb_def.category == SpaceCategory::Fort
+                    || nb_def.sub_category == SpaceSubCategory::Fort)
+                    && nb_st.alignment == owner_align)
+                || (nb_def.category == SpaceCategory::Naval && nb_st.squadron == Some(owner));
             if is_supply_anchor {
                 return false;
             }
@@ -264,9 +267,11 @@ pub fn capture_ar_start_snapshot(state: &mut GameState, data: &GameData) {
     state.ar_start_isolated = Some(isolated);
 }
 
-/// Checks 1-hop `solid_black_line` Market connectivity with Start-of-AR anti-chaining:
-/// requires a directly adjacent un-conflicted Territory, undamaged Fort, Naval Space with
-/// friendly Squadron, or friendly Market ALREADY controlled at the Start of the Action Round.
+/// Section 5.4.1: Checks 1-hop `solid_black_line` Market connectivity with Start-of-AR anti-chaining:
+/// A Market is eligible to shift if directly connected to:
+/// - A controlled Territory, Fort (including damaged Forts), or Naval space (even acquired this AR), OR
+/// - Another controlled Market that has no Conflict marker, was NOT Isolated at the start of the AR,
+///   and did NOT change control during the current AR (preventing Market-to-Market daisy-chaining).
 /// Political spaces never provide Market connections.
 pub fn has_valid_market_connection(
     state: &GameState,
@@ -285,13 +290,11 @@ pub fn has_valid_market_connection(
             SpaceCategory::Political | SpaceCategory::Track => false,
             SpaceCategory::Naval => nb_st.squadron == Some(faction),
             SpaceCategory::Territory => nb_st.alignment == own_align,
-            SpaceCategory::Fort => match nb_def.sub_category {
-                SpaceSubCategory::Territory => nb_st.alignment == own_align,
-                SpaceSubCategory::Fort => nb_st.alignment == own_align && !nb_st.fort_damaged,
-                _ => false,
-            },
+            SpaceCategory::Fort => nb_st.alignment == own_align,
             SpaceCategory::Market => {
-                nb_st.alignment == own_align && ar_start_alignment(state, nb) == own_align
+                nb_st.alignment == own_align
+                    && ar_start_alignment(state, nb) == own_align
+                    && !is_market_isolated(state, nb, data)
             }
         }
     })
@@ -315,7 +318,9 @@ pub fn has_valid_fort_build_or_repair_connection(
         let nb_def = &data.spaces[nb];
         (nb_def.category == SpaceCategory::Market && nb_st.alignment == own_align)
             || (nb_def.category == SpaceCategory::Naval && nb_st.squadron == Some(faction))
-            || (nb_def.sub_category == SpaceSubCategory::Territory && nb_st.alignment == own_align)
+            || ((nb_def.category == SpaceCategory::Territory
+                || nb_def.sub_category == SpaceSubCategory::Territory)
+                && nb_st.alignment == own_align)
     })
 }
 
@@ -471,13 +476,13 @@ pub fn compute_shift_cost_breakdown(
     let base_cost = sdef.control_cost.max(1);
     let mut cost = base_cost;
 
-    // 1. Conflicted Target reduces base shift cost to 1 AP
+    // Section 5.4.2 exact order of operations:
+    // 1. Set base to 1 if Conflicted or Isolated (opponent-flagged Market)
     let is_conflicted_discount = sstate.conflict_markers > 0;
     if is_conflicted_discount {
         cost = 1;
     }
 
-    // 2. Isolation BFS (evaluated at Start of Action Round) reduces opponent Market base cost to 1 AP
     let is_isolated_discount = sdef.category == SpaceCategory::Market
         && sstate.alignment == opp_align
         && is_market_isolated(state, space_idx, data);
@@ -485,29 +490,7 @@ pub fn compute_shift_cost_breakdown(
         cost = 1;
     }
 
-    // 3. Protection (1-hop `solid_black_line` check): adjacent undamaged enemy Fort or enemy Squadron
-    //    adds +1 AP to Market shift cost (even if Conflicted or Isolated!)
-    let is_protected = sdef.category == SpaceCategory::Market
-        && sdef.adjacent.iter().any(|&nb| {
-            let nb_def = &data.spaces[nb];
-            let nb_st = &state.spaces[nb];
-            let enemy_fort = nb_def.sub_category == SpaceSubCategory::Fort
-                && nb_st.alignment == opp_align
-                && !nb_st.fort_damaged;
-            let enemy_sq = nb_def.category == SpaceCategory::Naval && nb_st.squadron == Some(opp);
-            enemy_fort || enemy_sq
-        });
-    if is_protected {
-        cost = cost.saturating_add(1);
-    }
-
-    // 4. Huguenot marker adds +1 AP cost for Britain
-    let huguenot_penalty = sstate.huguenot_marker && faction == Faction::Britain;
-    if huguenot_penalty {
-        cost = cost.saturating_add(1);
-    }
-
-    // 5. Ministry discounts
+    // 2. Apply Advantage Tile & Ministry/Event reductions BEFORE Protection (min 1)
     let mut ministry_discount = false;
     if faction == Faction::Britain {
         // M-6 Jonathan Swift: Scotland/Ireland cost -1 Dip AP to flag
@@ -555,7 +538,7 @@ pub fn compute_shift_cost_breakdown(
         }
     }
 
-    // 6. Regional Market unflag discounts from Advantage Tiles (Silk/Textiles, Fruit/Rum, Wheat) — min 1 AP
+    // Regional Market unflag discounts from Advantage Tiles (Silk/Textiles, Fruit/Rum, Wheat) — min 1 AP
     let mut advantage_discount: u8 = 0;
     if sdef.category == SpaceCategory::Market && sstate.alignment == opp_align {
         let adv_disc = match sdef.region {
@@ -570,6 +553,35 @@ pub fn compute_shift_cost_breakdown(
             cost = discounted;
         }
     }
+
+    // 3. Apply +1 Protection AFTER reductions:
+    //    Per Section 3.5 / 3.6 / 5.4.2, a Protected space is a FLAGGED opponent Market (`sstate.alignment == opp_align`)
+    //    directly adjacent (`solid_black_line`) to an undamaged opponent Fort or opponent Squadron.
+    //    Unflagged (Neutral) Markets are NEVER Protected!
+    let is_protected = sdef.category == SpaceCategory::Market
+        && sstate.alignment == opp_align
+        && sdef.adjacent.iter().any(|&nb| {
+            let nb_def = &data.spaces[nb];
+            let nb_st = &state.spaces[nb];
+            let enemy_fort = (nb_def.category == SpaceCategory::Fort
+                || nb_def.sub_category == SpaceSubCategory::Fort)
+                && nb_st.alignment == opp_align
+                && !nb_st.fort_damaged;
+            let enemy_sq = nb_def.category == SpaceCategory::Naval && nb_st.squadron == Some(opp);
+            enemy_fort || enemy_sq
+        });
+    if is_protected {
+        cost = cost.saturating_add(1);
+    }
+
+    // 4. Huguenot marker adds +1 AP cost for Britain
+    let huguenot_penalty = sstate.huguenot_marker && faction == Faction::Britain;
+    if huguenot_penalty {
+        cost = cost.saturating_add(1);
+    }
+
+    // 5. Final minimum floor of 1 AP
+    cost = cost.max(1);
 
     ShiftCostBreakdown {
         base_cost,
@@ -832,11 +844,11 @@ fn count_m1_cardinal_ministers_bonus(state: &GameState, data: &GameData) -> u8 {
     cnt.min(3)
 }
 
-/// Counts France's Scotland/Ireland spaces (+1 if Jacobite Victory marker is active, max 4) for M-4 Jacobite Uprisings.
-fn count_m4_jacobite_vp(state: &GameState, data: &GameData) -> u8 {
+/// Counts France's un-conflicted Scotland/Ireland spaces (+1 per Jacobite Victory marker, max 4) for M-4 Jacobite Uprisings.
+pub fn count_m4_jacobite_vp(state: &GameState, data: &GameData) -> u8 {
     let mut cnt: u8 = 0;
     for &idx in &data.map_space_indices {
-        if state.spaces[idx].alignment != Alignment::France {
+        if state.spaces[idx].alignment != Alignment::France || state.spaces[idx].conflict_markers > 0 {
             continue;
         }
         let sd = &data.spaces[idx];
@@ -846,6 +858,23 @@ fn count_m4_jacobite_vp(state: &GameState, data: &GameData) -> u8 {
     }
     cnt = cnt.saturating_add(state.jacobite_victory_markers);
     cnt.min(4)
+}
+
+/// Permanently defeats the Jacobite cause (WAS4 BR 2+ victory OR BR M-20 Papacy-Hanover Negotiations):
+/// sets `jacobite_defeated = true`, permanently removes M-4 (`Jacobite Uprisings`) from the available
+/// Ministry pool, and immediately strips M-4 from France's active Ministry slots if currently held.
+pub fn apply_jacobite_defeat(state: &mut GameState, data: &GameData) {
+    state.jacobite_defeated = true;
+    if let Some(jac) = data.ministry_cards.iter().find(|c| c.id == "M-4") {
+        state.removed_ministries[jac.idx] = true;
+        let fr = state.tracks_mut(Faction::France);
+        for slot_idx in 0..2 {
+            if fr.active_ministries[slot_idx].map_or(false, |s| s.ministry_idx == jac.idx) {
+                fr.active_ministries[slot_idx] = None;
+                fr.ministry_used_this_turn[slot_idx] = false;
+            }
+        }
+    }
 }
 
 /// Returns true if the active Ministry card in `slot_idx` (0 or 1) has an active once-per-turn
@@ -1393,11 +1422,10 @@ pub fn apply_action(
                 is_revealed: false,
             });
 
-            // Immediate M-20 Papacy-Hanover Negotiations trigger: remove M-4 Jacobite Uprisings & reveal M-20
+            // Immediate M-20 Papacy-Hanover Negotiations trigger: Jacobite Defeat —
+            // permanently remove M-4 Jacobite Uprisings (including from FR's active slots) & reveal M-20
             if mdef.id == "M-20" {
-                if let Some(jac) = data.ministry_cards.iter().find(|c| c.id == "M-4") {
-                    state.removed_ministries[jac.idx] = true;
-                }
+                apply_jacobite_defeat(state, data);
                 state.reveal_ministry(p, "M-20", data);
             }
 
@@ -1453,9 +1481,7 @@ pub fn apply_action(
             state.ministry_slot_exchanged[p.idx()][*slot_idx] = true;
 
             if mdef.id == "M-20" {
-                if let Some(jac) = data.ministry_cards.iter().find(|c| c.id == "M-4") {
-                    state.removed_ministries[jac.idx] = true;
-                }
+                apply_jacobite_defeat(state, data);
                 state.reveal_ministry(p, "M-20", data);
             }
 
@@ -4660,14 +4686,15 @@ fn resolve_single_war_theater(
             special_notes.push(format!("{:?} gains Atlantic Dominance (+2 in French & Indian War)", winner));
         }
         if spoils.fr_jacobite_marker {
-            state.jacobite_victory_markers = state.jacobite_victory_markers.saturating_add(1);
-            special_notes.push("France gains +1 Jacobite Victory marker".to_string());
+            state.jacobite_victory_markers = state.jacobite_victory_markers.saturating_add(1).min(2);
+            special_notes.push(format!(
+                "France places Jacobite Victory marker #{} on Turn Track",
+                state.jacobite_victory_markers
+            ));
         }
         if spoils.br_jacobite_defeat {
-            if let Some(jac) = data.ministry_cards.iter().find(|c| c.id == "M-4") {
-                state.removed_ministries[jac.idx] = true;
-            }
-            special_notes.push("Jacobite Uprisings (M-4) permanently removed".to_string());
+            apply_jacobite_defeat(state, data);
+            special_notes.push("Jacobite Defeat marker placed — Jacobite Uprisings (M-4) permanently removed".to_string());
         }
         if spoils.awi_usa_independence {
             for sid in ["Space_024", "Space_028"] {

@@ -400,6 +400,58 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
+
+                <!-- Jacobite Victory & Jacobite Defeat Markers on the Turn Track (anchored along bottom edge of WSS & WAS War Turn boxes) -->
+                <ItemsControl x:Name="TurnTrackJacobiteLayer"
+                              Width="5100"
+                              Height="3300"
+                              Panel.ZIndex="18"
+                              ItemsSource="{Binding TurnTrackJacobiteMarkers}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <Canvas Width="5100" Height="3300" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemContainerStyle>
+                        <Style TargetType="ContentPresenter">
+                            <Setter Property="Canvas.Left" Value="{Binding Left}" />
+                            <Setter Property="Canvas.Top" Value="{Binding Top}" />
+                        </Style>
+                    </ItemsControl.ItemContainerStyle>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type vm:TileViewModel}">
+                            <Border Width="{Binding Width}"
+                                    Height="{Binding Height}"
+                                    BorderBrush="#E61B0721"
+                                    BorderThickness="2"
+                                    CornerRadius="5"
+                                    Background="Transparent"
+                                    ClipToBounds="True"
+                                    ToolTip="{Binding ToolTipText}">
+                                <Grid>
+                                    <Image Source="{Binding TileImage}"
+                                           Visibility="{Binding HasTileImage, Converter={StaticResource BoolToVis}}"
+                                           Stretch="Uniform"
+                                           RenderOptions.BitmapScalingMode="HighQuality" />
+                                    <Border Visibility="{Binding ShowFallbackText, Converter={StaticResource BoolToVis}}"
+                                            Background="#D9401449"
+                                            BorderBrush="#C8A96B"
+                                            BorderThickness="2"
+                                            CornerRadius="4">
+                                        <TextBlock Text="{Binding Name}"
+                                                   FontSize="16"
+                                                   FontWeight="Bold"
+                                                   Foreground="#F5EEDB"
+                                                   TextWrapping="Wrap"
+                                                   TextAlignment="Center"
+                                                   HorizontalAlignment="Center"
+                                                   VerticalAlignment="Center" />
+                                    </Border>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
             </Canvas>
         </Border>
 

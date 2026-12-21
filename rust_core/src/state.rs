@@ -391,6 +391,8 @@ pub struct GameState {
     /// Number of Jacobite Victory markers France has earned on the Turn Track (WSS4 3+ / WAS4 FR win).
     #[serde(default)]
     pub jacobite_victory_markers: u8,
+    #[serde(default)]
+    pub jacobite_defeated: bool,
 
     /// Investment Tile pools (indices into `GameData.investment_tiles`).
     pub available_tiles: Vec<usize>,
@@ -592,6 +594,7 @@ impl GameState {
             region_awards: [RegionAwardBox::default(); 4],
             byng_marker_owner: None,
             jacobite_victory_markers: 0,
+            jacobite_defeated: false,
             available_tiles: Vec::new(),
             discarded_tiles: Vec::new(),
             selected_tile: None,

@@ -662,6 +662,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
         UpdateGeneralRecordsTrackMarkers();
         UpdateTurnInitiativeAndNavyMarkers();
+        UpdateTurnTrackJacobiteMarkers(jacobiteVictories: 1, jacobiteDefeated: false);
 
         // Sample Pending War Theater Box (WSS) for Blend for Visual Studio design preview
         PendingWarAbbreviation = "WSS";
@@ -1343,6 +1344,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     public ObservableCollection<AdvantageTileViewModel> HumanAdvantages { get; } = new();
     public ObservableCollection<AdvantageTileViewModel> OpponentAdvantages { get; } = new();
     public ObservableCollection<TileViewModel> ActiveGlobalDemandTiles { get; } = new();
+    public ObservableCollection<TileViewModel> TurnTrackJacobiteMarkers { get; } = new();
     public ObservableCollection<CardViewModel> DiscardPileCards { get; } = new();
     public ObservableCollection<CardViewModel> RemovedPileCards { get; } = new();
     public ObservableCollection<CardViewModel> PileModalCards { get; } = new();
@@ -2212,7 +2214,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                 ? $"{meta.Name}: Already controlled by {_selectedHumanFaction}."
                 : EconAp <= 0
                     ? $"{meta.Name}: Needs Economic AP to flag Market (have 0 EP)."
-                    : $"{meta.Name}: Requires an adjacent un-conflicted {_selectedHumanFaction} Territory, undamaged Fort, Squadron, or Start-of-AR Market (and enough EP; have {EconAp} EP).",
+                    : $"{meta.Name}: Requires an adjacent un-conflicted {_selectedHumanFaction} Territory, Fort, Squadron, or non-isolated Start-of-AR Market (and enough EP; have {EconAp} EP).",
             "Territory" =>
                 $"{meta.Name}: Territories cannot be built or flagged with Peace Turn AP (conquer via War Conquest Points or Events).",
             "Fort" when meta.SubCategory == "Territory" =>
@@ -2708,6 +2710,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         // Update live markers on General Records (0-30), Turn Track, Initiative Box, Navy Box, Regional Awards, Pending War Box, and AI AP Audit Ledger
         UpdateGeneralRecordsTrackMarkers();
         UpdateTurnInitiativeAndNavyMarkers();
+        UpdateTurnTrackJacobiteMarkers(jacobiteVictories: 1, jacobiteDefeated: false);
         UpdateRegionalAwardTiles(st);
         RebuildPendingWarTheaters(st);
         RebuildPendingBonusWarTileModal(snap, isHumanTurn);
@@ -3241,6 +3244,85 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                 space.SetNavyBoxSquadrons(_brNavyBox, sqBr, _frNavyBox, sqFr);
                 space.StatusBadge = (sqBr is not null && sqFr is not null) ? string.Empty : $"BR:{_brNavyBox}  FR:{_frNavyBox}";
             }
+        }
+
+        if (!IsInDesignMode)
+        {
+            UpdateTurnTrackJacobiteMarkers(
+                _snapshot.State.JacobiteVictoryMarkers,
+                _snapshot.State.JacobiteDefeated);
+        }
+    }
+
+    private void UpdateTurnTrackJacobiteMarkers(int jacobiteVictories, bool jacobiteDefeated)
+    {
+        TurnTrackJacobiteMarkers.Clear();
+
+        int clampedVictories = Math.Clamp(jacobiteVictories, 0, 2);
+        if (clampedVictories <= 0 && !jacobiteDefeated)
+            return;
+
+        BitmapImage? victoryImg = AssetImageLoader.TryLoad("Assets/Counters/Markers_Jacobite Victory.png")
+            ?? AssetImageLoader.TryLoad("Assets/Counters/Markers_JacobiteVictory.png");
+        BitmapImage? defeatImg = AssetImageLoader.TryLoad("Assets/Counters/Markers_Jacobite Defeat.png")
+            ?? AssetImageLoader.TryLoad("Assets/Counters/Markers_JacobiteDefeat.png");
+
+        // Anchored cleanly along the lower-right edge of WSS (Space_150: left=100, top=3000, w=140, h=182)
+        // and WAS (Space_151: left=100, top=2682, w=142, h=176) War Turn boxes without obscuring Turn Track text.
+        const double markerSize = 84.0;
+        const double wssLeft = 152.0;
+        const double wssTop = 3122.0;
+        const double wasLeft = 152.0;
+        const double wasTop = 2806.0;
+        const double gapLeft = 152.0;
+        const double gapTop = 2898.0;
+
+        if (clampedVictories >= 1)
+        {
+            TurnTrackJacobiteMarkers.Add(new TileViewModel
+            {
+                Id = "Jacobite_Victory_1",
+                Name = "Jacobite Victory",
+                TileImage = victoryImg,
+                Left = wssLeft,
+                Top = wssTop,
+                Width = markerSize,
+                Height = markerSize,
+                ToolTipText = $"Jacobite Victory Marker (1/{clampedVictories})\nEarned by France in Jacobite Rebellion.\nAdds +1 VP each time France activates Jacobite Uprisings (M-4) for 3 Military AP (1 VP per Jacobite Victory marker + 1 VP per un-conflicted French flag in Scotland & Ireland, max 4 VP)."
+            });
+        }
+
+        if (clampedVictories >= 2)
+        {
+            TurnTrackJacobiteMarkers.Add(new TileViewModel
+            {
+                Id = "Jacobite_Victory_2",
+                Name = "Jacobite Victory #2",
+                TileImage = victoryImg,
+                Left = wasLeft,
+                Top = wasTop,
+                Width = markerSize,
+                Height = markerSize,
+                ToolTipText = "Jacobite Victory Marker (2/2)\nEarned by France in WAS Jacobite Rebellion.\nAdds +1 VP (now +2 VP total from markers) when France activates Jacobite Uprisings (M-4) for 3 Military AP (max 4 VP)."
+            });
+        }
+
+        if (jacobiteDefeated)
+        {
+            // Place at WAS bottom edge unless occupied by Victory #2, in which case sit cleanly in the parchment gap below WAS.
+            double defLeft = clampedVictories >= 2 ? gapLeft : wasLeft;
+            double defTop = clampedVictories >= 2 ? gapTop : wasTop;
+            TurnTrackJacobiteMarkers.Add(new TileViewModel
+            {
+                Id = "Jacobite_Defeat",
+                Name = "Jacobite Defeat",
+                TileImage = defeatImg,
+                Left = defLeft,
+                Top = defTop,
+                Width = markerSize,
+                Height = markerSize,
+                ToolTipText = "Jacobite Defeat Marker\nEarned by Britain (WAS4 2+ margin or Papacy-Hanover Negotiations).\nJacobite Uprisings (M-4) is permanently removed from France's active slots and Ministry pool."
+            });
         }
     }
 
