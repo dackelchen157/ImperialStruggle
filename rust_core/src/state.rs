@@ -1057,40 +1057,42 @@ impl GameState {
         t.debt_limit as i16 - t.debt as i16
     }
 
-    /// Adjusts VP (positive favors Britain toward 30; negative favors France toward 0)
-    /// and checks for immediate Sudden Death victory at 0 or 30.
-    /// Adjusts VP without clamping to 0..=30 (allowing overflow past 30 or below 0 per track-end flag rules).
-    /// Immediately checks sudden-death victory thresholds (`<= 0` France, `>= 30` Britain).
-    pub fn adjust_vp(&mut self, delta_for_britain: i8) {
-        self.vp = self.vp.saturating_add(delta_for_britain as i16);
+    /// Adjusts VP on the official Imperial Struggle track (negative favors Britain toward 0 Auto Win;
+    /// positive favors France toward 30 Auto Win) without clamping to 0..=30 (allowing overflow past 0 or 30).
+    /// Immediately checks sudden-death victory thresholds (`<= 0` Britain, `>= 30` France).
+    pub fn adjust_vp(&mut self, delta_for_france: i8) {
+        self.vp = self.vp.saturating_add(delta_for_france as i16);
         if self.vp <= 0 {
             self.phase = Phase::GameOver;
-            self.winner = Some(Faction::France);
+            self.winner = Some(Faction::Britain);
         } else if self.vp >= 30 {
             self.phase = Phase::GameOver;
-            self.winner = Some(Faction::Britain);
+            self.winner = Some(Faction::France);
         }
     }
 
-    /// Adjusts VP without triggering immediate mid-phase `GameOver` (used during Peace Turn Scoring
-    /// so all 3 Scoring Steps, Minister triggers, and Debt Limit penalties complete before Step 13 Victory Check).
-    pub fn adjust_vp_deferred(&mut self, delta_for_britain: i8) {
-        self.vp = self.vp.saturating_add(delta_for_britain as i16);
+    /// Adjusts VP (negative = Britain toward 0, positive = France toward 30) without triggering
+    /// immediate mid-phase `GameOver` (used during Peace Turn Scoring so all 3 Scoring Steps,
+    /// Ministry triggers, and Debt Limit penalties complete before Step 13 Victory Check).
+    pub fn adjust_vp_deferred(&mut self, delta_for_france: i8) {
+        self.vp = self.vp.saturating_add(delta_for_france as i16);
     }
 
-    /// Adjusts VP relative to `faction` (positive = good for `faction`) without mid-phase `GameOver`.
+    /// Adjusts VP relative to `faction` (positive = good for `faction`: Britain subtracts toward 0,
+    /// France adds toward 30) without mid-phase `GameOver`.
     pub fn score_vp_for_deferred(&mut self, faction: Faction, amount: i8) {
         match faction {
-            Faction::Britain => self.adjust_vp_deferred(amount),
-            Faction::France => self.adjust_vp_deferred(-amount),
+            Faction::Britain => self.adjust_vp_deferred(-amount),
+            Faction::France => self.adjust_vp_deferred(amount),
         }
     }
 
-    /// Adjusts VP relative to the given `faction` (positive = good for `faction`).
+    /// Adjusts VP relative to the given `faction` (positive = good for `faction`: Britain subtracts
+    /// toward 0, France adds toward 30).
     pub fn score_vp_for(&mut self, faction: Faction, amount: i8) {
         match faction {
-            Faction::Britain => self.adjust_vp(amount),
-            Faction::France => self.adjust_vp(-amount),
+            Faction::Britain => self.adjust_vp(-amount),
+            Faction::France => self.adjust_vp(amount),
         }
     }
 

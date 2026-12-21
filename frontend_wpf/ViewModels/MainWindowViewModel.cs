@@ -236,7 +236,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     /// </summary>
     private void LoadDesignTimeSampleData()
     {
-        Vp = 17;
+        Vp = 13;
         Turn = 2;
         Era = "Succession";
         Phase = "ActionRoundSpendAp";
@@ -812,7 +812,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
     public int Vp { get => _vp; private set { if (SetProperty(ref _vp, value)) OnPropertyChanged(nameof(VpSummary)); } }
     public string VpSummary => $"VP: {Vp} / 30";
-    public string VpToolTip => "Victory Points (0 = France Sudden Death Win  |  30 = Britain Sudden Death Win)";
+    public string VpToolTip => "Victory Points (0 = Britain Auto Win  |  30 = France Auto Win)";
     public int Turn
     {
         get => _turn;
@@ -4557,7 +4557,11 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                 : $"{faction} (0): None";
 
         ScoringModalTitle = $"Peace Turn {sc.Turn} ({sc.Era} Era) Scoring — Rule 4.1.12";
-        string deltaStr = sc.NetVpDelta > 0 ? $"+{sc.NetVpDelta}" : sc.NetVpDelta.ToString();
+        string deltaStr = sc.NetVpDelta > 0
+            ? $"+{sc.NetVpDelta} toward France"
+            : sc.NetVpDelta < 0
+                ? $"{sc.NetVpDelta} toward Britain"
+                : "0";
         ScoringModalVpSummary = $"VP: {sc.VpBefore} → {sc.VpAfter} ({deltaStr})";
         ScoringModalTrackSummary =
             $"Britain TRP {sc.BritainTpBefore}→{sc.BritainTpAfter} • Debt {sc.BritainDebtBefore}→{sc.BritainDebtAfter}   |   " +
@@ -4638,7 +4642,11 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         }
 
         WarResTitle = $"{wr.FullName} ({wr.Abbreviation})";
-        string netStr = wr.NetVpSwing > 0 ? $"+{wr.NetVpSwing}" : wr.NetVpSwing.ToString();
+        string netStr = wr.NetVpSwing > 0
+            ? $"+{wr.NetVpSwing} toward France"
+            : wr.NetVpSwing < 0
+                ? $"{wr.NetVpSwing} toward Britain"
+                : "0";
         WarResVpSummary = $"VP: {wr.WarStartVp} → {wr.CurrentVp} ({netStr})";
 
         bool humanCasualty = wr.PhaseStep == "SelectingWarTileCasualty"

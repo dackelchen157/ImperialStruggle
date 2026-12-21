@@ -173,17 +173,17 @@ fn test_era_restrictions_and_vp_sudden_death() {
     state.era = Era::Revolution;
     assert!(is_space_unlocked(&state, sol, &data));
 
-    // Sudden death at >= 30 -> Britain wins (VP overflows past 30 without clamping!)
+    // Sudden death at <= 0 -> Britain Auto Win (VP overflows below 0 without clamping!)
     let mut br_win = state.clone();
-    br_win.adjust_vp(20);
-    assert_eq!(br_win.vp, 35);
+    br_win.adjust_vp(-20);
+    assert_eq!(br_win.vp, -5);
     assert_eq!(br_win.phase, Phase::GameOver);
     assert_eq!(br_win.winner, Some(Faction::Britain));
 
-    // Sudden death at <= 0 -> France wins (VP overflows below 0 without clamping!)
+    // Sudden death at >= 30 -> France Auto Win (VP overflows past 30 without clamping!)
     let mut fr_win = state.clone();
-    fr_win.adjust_vp(-20);
-    assert_eq!(fr_win.vp, -5);
+    fr_win.adjust_vp(20);
+    assert_eq!(fr_win.vp, 35);
     assert_eq!(fr_win.phase, Phase::GameOver);
     assert_eq!(fr_win.winner, Some(Faction::France));
 }
@@ -195,8 +195,8 @@ fn test_debt_limit_penalty_and_james_watt() {
     state.tracks_mut(Faction::Britain).debt = 6; // at limit
     state.add_debt(Faction::Britain, 2, &data);
     assert_eq!(state.tracks(Faction::Britain).debt, 8);
-    // Excess 2 Debt awards 2 VP to France (15 -> 13)
-    assert_eq!(state.vp, 13);
+    // Excess 2 Debt awards 2 VP to France (15 -> 17 toward France's 30 Auto Win)
+    assert_eq!(state.vp, 17);
 
     // With James Watt (M-19), no VP penalty for exceeding Debt Limit
     let watt_idx = data.ministry_cards.iter().find(|c| c.id == "M-19").unwrap().idx;
@@ -205,7 +205,7 @@ fn test_debt_limit_penalty_and_james_watt() {
         is_revealed: false,
     });
     state.add_debt(Faction::Britain, 2, &data);
-    assert_eq!(state.vp, 13);
+    assert_eq!(state.vp, 17);
     assert!(
         state.tracks(Faction::Britain).active_ministries[0]
             .unwrap()
@@ -768,10 +768,10 @@ fn test_strategic_evaluator_monotonicity_and_war_urgency() {
     let ef = evaluate_state(&base, Faction::France, &data);
     assert!((eb + ef - 1.0).abs() < 1e-9);
 
-    // Higher VP strictly increases score
-    let mut higher_vp = base.clone();
-    higher_vp.vp = 21;
-    assert!(evaluate_state(&higher_vp, Faction::Britain, &data) > eb);
+    // Lower VP (toward 0 = Britain Auto Win) strictly increases Britain's score
+    let mut br_better_vp = base.clone();
+    br_better_vp.vp = 9;
+    assert!(evaluate_state(&br_better_vp, Faction::Britain, &data) > eb);
 
     // Lower Debt strictly improves economic evaluation
     let mut more_debt = base.clone();
@@ -936,8 +936,8 @@ fn test_ai_tournament_hard_vs_random_and_hard_vs_easy() {
             hard_vs_rand_wins += 1;
         }
         let signed_margin = match ai_faction {
-            Faction::Britain => state.vp as i64 - 15,
-            Faction::France => 15 - state.vp as i64,
+            Faction::Britain => 15 - state.vp as i64,
+            Faction::France => state.vp as i64 - 15,
         };
         hard_vp_margin_sum += signed_margin;
     }
@@ -997,8 +997,8 @@ fn test_ai_tournament_hard_vs_random_and_hard_vs_easy() {
             hard_vs_easy_wins += 1;
         }
         let signed_margin = match hard_faction {
-            Faction::Britain => state.vp as i64 - 15,
-            Faction::France => 15 - state.vp as i64,
+            Faction::Britain => 15 - state.vp as i64,
+            Faction::France => state.vp as i64 - 15,
         };
         he_vp_margin_sum += signed_margin;
     }
@@ -1152,10 +1152,10 @@ fn test_2nd_printing_sequence_of_play_rules() {
 
     // --- 5. War Step 2: Instant victory check on VP threshold after War Resolution ---
     let mut war_win = GameState::new(&data, 888);
-    war_win.vp = 29;
+    war_win.vp = 1;
     war_win.pending_war = Some(WarCode::Wss);
     war_win.phase = Phase::WarResolution;
-    // Give Britain overwhelming theater control in WSS so Britain gains >= 2 VP -> hits 30
+    // Give Britain overwhelming theater control in WSS so Britain gains >= 2 VP -> hits <= 0 (Britain Auto Win!)
     for tag in WarCode::Wss.theater_tags() {
         if let Some(sp_list) = data.spaces_by_war_theater.get(&tag) {
             for &idx in sp_list {
@@ -1164,9 +1164,9 @@ fn test_2nd_printing_sequence_of_play_rules() {
         }
     }
     apply_action(&mut war_win, &data, &Action::ResolveWar).unwrap();
-    assert_eq!(war_win.phase, Phase::GameOver, "War Step 2 must trigger instant victory at >= 30 VP");
+    assert_eq!(war_win.phase, Phase::GameOver, "War Step 2 must trigger instant victory at <= 0 VP");
     assert_eq!(war_win.winner, Some(Faction::Britain));
-    assert!(war_win.vp >= 30, "Expected VP >= 30, got {}", war_win.vp);
+    assert!(war_win.vp <= 0, "Expected VP <= 0 (Britain Auto Win), got {}", war_win.vp);
 }
 
 #[test]
@@ -1299,7 +1299,7 @@ fn test_regional_award_era_lifecycle_scoring_and_zero_leakage() {
 
     sc.phase = Phase::Scoring;
     apply_action(&mut sc, &data, &Action::ResolveScoring).unwrap();
-    assert_eq!(sc.vp, 18, "Expected 15 + 0 (NA Award3 missed) + 2 (EU Award2) + 1 (Carib Award1Trp) = 18 VP");
+    assert_eq!(sc.vp, 12, "Expected 15 - 0 (NA Award3 missed) - 2 (EU Award2 BR) - 1 (Carib Award1Trp BR) = 12 VP");
     assert_eq!(sc.tracks(Faction::Britain).treaty_points, 1, "Britain should earn +1 TP from Award1Trp");
     assert_eq!(sc.tracks(Faction::France).treaty_points, 1, "France should earn +1 TP from Award0Trp");
 
@@ -2091,7 +2091,7 @@ fn test_rule_5_6_1_bonus_war_tile_cost_and_event_cards_audit() {
     ev9.spaces[russia].alignment = Alignment::France;
     ev9.vp = 15;
     execute_card_effect(&mut ev9, Faction::France, &event_card_effect(9), &data);
-    assert_eq!(ev9.vp, 13, "EV_09 France must score 2 VP (15 -> 13) when Russia is already FR-flagged");
+    assert_eq!(ev9.vp, 17, "EV_09 France must score 2 VP (15 -> 17 toward France's 30) when Russia is already FR-flagged");
 
     // --- 6. EV_32 Haitian Revolution: Clearing HaitianRev (+1 Markup) Conflict requires Military AP per Rule 5.6.2 (3 MP unprotected / 2 MP protected) ---
     let mut ev32 = GameState::new(&data, 8085);
@@ -2128,7 +2128,7 @@ fn test_rule_5_6_1_bonus_war_tile_cost_and_event_cards_audit() {
         }
     }
     execute_card_effect(&mut ev40, Faction::Britain, &event_card_effect(40), &data);
-    assert_eq!(ev40.vp, 16, "EV_40 Britain must score flat +1 VP (15 -> 16), not +1 per Spain space");
+    assert_eq!(ev40.vp, 14, "EV_40 Britain must score flat +1 VP (15 -> 14 toward Britain's 0), not +1 per Spain space");
 }
 
 #[test]
@@ -4242,7 +4242,7 @@ fn test_interactive_war_resolution_rule_7_2_1_hudson_bay_and_exact_vp_swing() {
     assert_eq!(awr.conquest_winner, Some(Faction::Britain));
     assert_eq!(awr.conquest_cp_remaining, 1);
     assert!(!awr.theaters[1].is_resolved, "WSS2 (Spain) must NOT resolve before WSS1 CP spending completes!");
-    assert_eq!(state.vp, 17, "After WSS1 (+2 BR), VP should be 17");
+    assert_eq!(state.vp, 13, "After WSS1 (+2 BR), VP should move 15 -> 13 toward Britain's 0");
 
     // Verify Hudson Bay IS eligible for 1 CP while enemy Gibraltar (2 CP) is NOT affordable with 1 CP!
     let targets = eligible_conquest_targets(&state, Faction::Britain, 1, "WSS1", &data);
@@ -4287,9 +4287,9 @@ fn test_interactive_war_resolution_rule_7_2_1_hudson_bay_and_exact_vp_swing() {
 
     assert_eq!(state.phase, Phase::TurnSetup);
     assert_eq!(state.turn, 2);
-    // Net VP: 15 + 2 (WSS1) - 1 (WSS2) - 1 (WSS3) - 4 (WSS4) = 11 -> exact net swing = -4!
-    assert_eq!(state.vp, 11);
-    assert_eq!(state.last_war_vp_swing, -4, "last_war_vp_swing must equal exact signed net change (11 - 15 = -4)");
+    // Net VP: 15 - 2 (WSS1 BR) + 1 (WSS2 FR) + 1 (WSS3 FR) + 4 (WSS4 FR) = 19 -> exact net swing = +4 (toward France)!
+    assert_eq!(state.vp, 19);
+    assert_eq!(state.last_war_vp_swing, 4, "last_war_vp_swing must equal exact signed net change (19 - 15 = +4)");
 
     // Verify per-Theater log lines, Hudson Bay conquest log, and exact signed VP swing summary
     assert!(
@@ -4303,7 +4303,7 @@ fn test_interactive_war_resolution_rule_7_2_1_hudson_bay_and_exact_vp_swing() {
         all_logs
     );
     assert!(
-        all_logs.iter().any(|l| l.contains("WSS complete — VP: 15 → 11 (-4)")),
+        all_logs.iter().any(|l| l.contains("WSS complete — VP: 15 → 19 (+4)")),
         "Missing exact signed VP swing summary log: {:?}",
         all_logs
     );
@@ -4870,13 +4870,13 @@ fn test_section_4_1_12_scoring_sequence_section_3_8_conflict_exclusion_global_de
     }
     t6.turn = 6;
     t6.era = Era::Revolution;
-    t6.vp = 29;
+    t6.vp = 1;
     t6.phase = Phase::Scoring;
     t6.global_demand = vec![];
     let usa_p1 = data.space_idx("Space_025").unwrap(); // USA (Prestige 2)
-    t6.spaces[usa_p1].alignment = Alignment::Britain; // 1 USA Prestige space -> Britain wins Prestige (+2 VP -> 29 + 2 = 31 > 30!)
+    t6.spaces[usa_p1].alignment = Alignment::Britain; // 1 USA Prestige space -> Britain wins Prestige (1 - 2 = -1 < 0!)
     apply_action(&mut t6, &data, &Action::ResolveScoring).unwrap();
-    assert!(t6.vp >= 31, "VP must overflow past 30 (expected >= 31, got {})", t6.vp);
+    assert!(t6.vp <= -1, "VP must overflow below 0 for Britain Auto Win (expected <= -1, got {})", t6.vp);
     assert_eq!(t6.phase, Phase::GameOver);
     assert_eq!(t6.winner, Some(Faction::Britain));
 
@@ -4888,12 +4888,12 @@ fn test_section_4_1_12_scoring_sequence_section_3_8_conflict_exclusion_global_de
     }
     t6_fr.turn = 6;
     t6_fr.era = Era::Revolution;
-    t6_fr.vp = 1;
+    t6_fr.vp = 29;
     t6_fr.phase = Phase::Scoring;
     t6_fr.global_demand = vec![];
-    t6_fr.spaces[usa_p1].alignment = Alignment::France; // France wins Prestige (-2 VP -> 1 - 2 = -1 < 0!)
+    t6_fr.spaces[usa_p1].alignment = Alignment::France; // France wins Prestige (29 + 2 = 31 > 30!)
     apply_action(&mut t6_fr, &data, &Action::ResolveScoring).unwrap();
-    assert!(t6_fr.vp <= -1, "VP must overflow below 0 (expected <= -1, got {})", t6_fr.vp);
+    assert!(t6_fr.vp >= 31, "VP must overflow past 30 for France Auto Win (expected >= 31, got {})", t6_fr.vp);
     assert_eq!(t6_fr.phase, Phase::GameOver);
     assert_eq!(t6_fr.winner, Some(Faction::France));
 }
@@ -5227,7 +5227,7 @@ fn test_jacobite_victory_defeat_markers_and_m4_uprisings_rules() {
     );
     apply_action(&mut m4_st, &data, &Action::ActivateMinistry { slot_idx: 0 }).unwrap();
     assert_eq!(m4_st.mil_ap, 0, "M-4 must spend 3 Military AP");
-    assert_eq!(m4_st.vp, 13, "M-4 must score 2 VP for France (15 -> 13)");
+    assert_eq!(m4_st.vp, 17, "M-4 must score 2 VP for France (15 -> 17 toward France's 30)");
     assert!(m4_st.tracks(Faction::France).active_ministries[0].unwrap().is_revealed);
     assert!(m4_st.tracks(Faction::France).ministry_used_this_turn[0]);
     // Cannot activate a second time in the same Peace Turn
@@ -5468,5 +5468,72 @@ fn test_section_5_4_1_territory_market_supply_georges_bank_and_5_4_2_cost_order(
     assert_eq!(
         bd_order.total_cost, 2,
         "Section 5.4.2: Conflicted (1) -> Advantage discount (floor 1) -> +1 Protected must equal 2 EP!"
+    );
+}
+
+#[test]
+fn test_vp_sign_direction_britain_0_france_30_and_interest_payments() {
+    use crate::ai::heuristic::raw_strategic_score;
+    use crate::effects::{event_card_effect, execute_card_effect};
+
+    let data = load_repo_data();
+
+    // 1. Britain plays EV_15 Interest Payments while France is at Debt Limit -> Britain scores +1 VP: 15 -> 14!
+    let mut br_ip = GameState::new(&data, 9960);
+    br_ip.vp = 15;
+    br_ip.tracks_mut(Faction::France).debt = 6;
+    br_ip.tracks_mut(Faction::France).debt_limit = 6;
+    execute_card_effect(&mut br_ip, Faction::Britain, &event_card_effect(15), &data);
+    assert_eq!(br_ip.tracks(Faction::France).debt_limit, 5);
+    assert_eq!(br_ip.tracks(Faction::France).debt, 5);
+    assert_eq!(
+        br_ip.vp, 14,
+        "Britain playing Interest Payments (+1 VP) MUST decrease VP 15 -> 14 (toward Britain's 0 Auto Win)!"
+    );
+
+    // 2. France plays EV_15 Interest Payments while Britain is at Debt Limit -> France scores +1 VP: 15 -> 16!
+    let mut fr_ip = GameState::new(&data, 9961);
+    fr_ip.vp = 15;
+    fr_ip.tracks_mut(Faction::Britain).debt = 6;
+    fr_ip.tracks_mut(Faction::Britain).debt_limit = 6;
+    execute_card_effect(&mut fr_ip, Faction::France, &event_card_effect(15), &data);
+    assert_eq!(fr_ip.tracks(Faction::Britain).debt_limit, 5);
+    assert_eq!(fr_ip.tracks(Faction::Britain).debt, 5);
+    assert_eq!(
+        fr_ip.vp, 16,
+        "France playing Interest Payments (+1 VP) MUST increase VP 15 -> 16 (toward France's 30 Auto Win)!"
+    );
+
+    // 3. Initiative on Turn 2+: player BEHIND in VP receives Initiative!
+    // vp = 12 (Britain leads toward 0) -> France is behind -> France gets Initiative
+    let mut init_br_leads = GameState::new(&data, 9962);
+    init_br_leads.turn = 2;
+    init_br_leads.vp = 12;
+    init_br_leads.phase = Phase::TurnSetup;
+    apply_action(&mut init_br_leads, &data, &Action::SetupTurn).unwrap();
+    assert_eq!(init_br_leads.initiative, Faction::France, "When VP < 15 (Britain leads), France must receive Initiative");
+
+    // vp = 18 (France leads toward 30) -> Britain is behind -> Britain gets Initiative
+    let mut init_fr_leads = GameState::new(&data, 9963);
+    init_fr_leads.turn = 2;
+    init_fr_leads.vp = 18;
+    init_fr_leads.phase = Phase::TurnSetup;
+    apply_action(&mut init_fr_leads, &data, &Action::SetupTurn).unwrap();
+    assert_eq!(init_fr_leads.initiative, Faction::Britain, "When VP > 15 (France leads), Britain must receive Initiative");
+
+    // 4. AI heuristic sign: lower VP (10) strictly favors Britain; higher VP (20) strictly favors France!
+    let mut low_vp = GameState::new(&data, 9964);
+    low_vp.vp = 10;
+    let mut high_vp = low_vp.clone();
+    high_vp.vp = 20;
+    assert!(
+        raw_strategic_score(&low_vp, Faction::Britain, &data)
+            > raw_strategic_score(&high_vp, Faction::Britain, &data),
+        "Lower VP (toward 0) must strictly increase Britain's heuristic score!"
+    );
+    assert!(
+        raw_strategic_score(&high_vp, Faction::France, &data)
+            > raw_strategic_score(&low_vp, Faction::France, &data),
+        "Higher VP (toward 30) must strictly increase France's heuristic score!"
     );
 }

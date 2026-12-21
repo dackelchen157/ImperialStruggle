@@ -30,8 +30,8 @@ pub fn raw_strategic_score(state: &GameState, faction: Faction, data: &GameData)
         Faction::France => -1.0,
     };
 
-    // 1. Current VP Margin & Sudden Death Proximity (0 = FR auto-win, 30 = BR auto-win)
-    let vp_margin = (state.vp as f64 - 15.0) * sign;
+    // 1. Current VP Margin & Sudden Death Proximity (0 = BR auto-win, 30 = FR auto-win)
+    let vp_margin = (15.0 - state.vp as f64) * sign;
     let mut score = vp_margin * 2.8;
 
     // Non-linear Sudden Death urgency bonus when either side gets within 6 VP of 0/30

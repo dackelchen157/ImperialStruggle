@@ -2896,11 +2896,12 @@ fn apply_turn_setup(state: &mut GameState, data: &GameData) {
     }
 
     // Determine Initiative: Turn 1 France; subsequent turns player further behind in VP
+    // (0 = Britain Auto Win, 30 = France Auto Win: vp < 15 => Britain leads => France gets Initiative)
     if state.turn > 1 {
         state.initiative = if state.vp < 15 {
-            Faction::Britain
-        } else if state.vp > 15 {
             Faction::France
+        } else if state.vp > 15 {
+            Faction::Britain
         } else {
             state.initiative.opponent()
         };
@@ -2984,7 +2985,7 @@ fn trim_hand_to_limit(state: &mut GameState, faction: Faction, max_hand: usize, 
     }
 }
 
-/// Checks Peace Step 13 / War Step 2 sudden-death VP victory thresholds (`<= 0` = France, `>= 30` = Britain).
+/// Checks Peace Step 13 / War Step 2 sudden-death VP victory thresholds (`<= 0` = Britain, `>= 30` = France).
 /// Returns `true` if the game ended immediately.
 fn check_vp_instant_victory(state: &mut GameState) -> bool {
     if state.phase == Phase::GameOver {
@@ -2993,13 +2994,13 @@ fn check_vp_instant_victory(state: &mut GameState) -> bool {
     }
     if state.vp <= 0 {
         state.phase = Phase::GameOver;
-        state.winner = Some(Faction::France);
+        state.winner = Some(Faction::Britain);
         state.pending_bonus_war_tile = None;
         return true;
     }
     if state.vp >= 30 {
         state.phase = Phase::GameOver;
-        state.winner = Some(Faction::Britain);
+        state.winner = Some(Faction::France);
         state.pending_bonus_war_tile = None;
         return true;
     }
@@ -3471,7 +3472,7 @@ fn apply_end_of_turn_scoring_with_summary(
     }
 
     // Peace Step 13 (2nd Printing 4.1.13): Victory Check Phase —
-    // Sudden-Death VP threshold (`<= 0` France, `>= 30` Britain) OR sweeping all 4 Regional Awards AND all 3 Global Demand.
+    // Sudden-Death VP threshold (`<= 0` Britain, `>= 30` France) OR sweeping all 4 Regional Awards AND all 3 Global Demand.
     let mut triggers_game_over = false;
     let mut game_over_winner: Option<Faction> = None;
 
@@ -5254,9 +5255,9 @@ fn apply_war_tile_bonus_effect(
 
 fn finalize_game_winner(state: &mut GameState) {
     state.phase = Phase::GameOver;
-    if state.vp > 15 {
+    if state.vp < 15 {
         state.winner = Some(Faction::Britain);
-    } else if state.vp < 15 {
+    } else if state.vp > 15 {
         state.winner = Some(Faction::France);
     } else {
         // Tie-breaker at 15 VP: faction with lower Debt wins (Britain wins exact tie)
