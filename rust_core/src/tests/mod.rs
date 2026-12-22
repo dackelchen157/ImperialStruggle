@@ -1070,13 +1070,21 @@ fn test_2nd_printing_sequence_of_play_rules() {
     assert_eq!(state.turn, 2);
     assert_eq!(state.phase, Phase::TurnSetup);
 
-    // Carry 3 cards in hand into Turn 2 -> Step 6b deals 3 and discards down to 3 (3 excess into discard pile)
+    // Carry 3 cards in hand into Turn 2 -> Step 6b deals 3 (6 total each) and pauses in Phase::EventHandDiscard
+    // until both players interactively discard down to 3 (6 excess cards total into discard pile)!
     let discard_before = state
         .card_zones
         .iter()
         .filter(|&&z| z == CardZone::InDiscardPile)
         .count();
     apply_action(&mut state, &data, &Action::SetupTurn).unwrap();
+    assert_eq!(state.phase, Phase::EventHandDiscard, "Turn 2 Step 6b with > 3 cards must pause in EventHandDiscard");
+    while state.phase == Phase::EventHandDiscard {
+        let legal = get_legal_actions(&state, &data);
+        assert!(!legal.is_empty());
+        assert!(matches!(legal[0], Action::DiscardEventCard { .. }));
+        apply_action(&mut state, &data, &legal[0]).unwrap();
+    }
     assert_eq!(state.hand_cards(Faction::Britain).len(), 3, "Turn 2 Step 6b must discard down to 3 for Britain");
     assert_eq!(state.hand_cards(Faction::France).len(), 3, "Turn 2 Step 6b must discard down to 3 for France");
     let discard_after = state
@@ -5652,5 +5660,97 @@ fn test_ai_ap_audit_ledger_logs_resolved_targets_for_events_advantages_and_minis
         min_step.action_label.contains("Placed Huguenots at "),
         "Ministry AP Audit action_label must record resolved Huguenots target, got: '{}'",
         min_step.action_label
+    );
+}
+
+#[test]
+fn test_section_4_1_2_interactive_event_hand_discard_turn_4_and_ai_smart_discard() {
+    use crate::ai::heuristic::score_action_prior;
+    use crate::rules::collect_public_action_logs;
+
+    let data = load_repo_data();
+
+    // --- 1. Turn 4 (after WAS): Britain carries over 1 Event Card, both players' Ministries already revealed ---
+    let mut state = GameState::new(&data, 9980);
+    state.turn = 4;
+    state.era = Era::Empire;
+    state.phase = Phase::TurnSetup;
+    state.vp = 15;
+    state.initiative = Faction::France;
+
+    // Reveal both Ministries for both players so Step 7b auto-completes directly into Investment Tile Selection!
+    let br_mins: Vec<usize> = data.ministry_cards.iter().filter(|m| m.faction == Faction::Britain && m.available_eras.contains(&Era::Empire)).map(|m| m.idx).take(2).collect();
+    let fr_mins: Vec<usize> = data.ministry_cards.iter().filter(|m| m.faction == Faction::France && m.available_eras.contains(&Era::Empire)).map(|m| m.idx).take(2).collect();
+    state.tracks_mut(Faction::Britain).active_ministries = [
+        Some(ActiveMinistrySlot { ministry_idx: br_mins[0], is_revealed: true }),
+        Some(ActiveMinistrySlot { ministry_idx: br_mins[1], is_revealed: true }),
+    ];
+    state.tracks_mut(Faction::France).active_ministries = [
+        Some(ActiveMinistrySlot { ministry_idx: fr_mins[0], is_revealed: true }),
+        Some(ActiveMinistrySlot { ministry_idx: fr_mins[1], is_revealed: true }),
+    ];
+
+    // Give Britain 1 carried-over Succession Event Card (and France 0 carried-over cards)
+    let carried_card = state.draw_deck_order.pop().expect("Need a carried-over card");
+    state.card_zones[carried_card] = CardZone::InBritainHand;
+    assert_eq!(state.hand_cards(Faction::Britain).len(), 1);
+    assert_eq!(state.hand_cards(Faction::France).len(), 0);
+
+    // Execute Turn 4 Setup -> deals 3 cards each (Britain = 4, France = 3) -> MUST pause in Phase::EventHandDiscard for Britain!
+    apply_action(&mut state, &data, &Action::SetupTurn).unwrap();
+    assert_eq!(state.phase, Phase::EventHandDiscard, "Turn 4 with 4 cards for Britain MUST pause in Phase::EventHandDiscard!");
+    assert_eq!(state.active_player, Faction::Britain);
+    let br_hand_before = state.hand_cards(Faction::Britain);
+    assert_eq!(br_hand_before.len(), 4, "Britain must hold all 4 Event cards (1 carried + 3 dealt)");
+    assert_eq!(state.hand_cards(Faction::France).len(), 3);
+
+    // Legal actions must offer DiscardEventCard for ALL 4 cards in Britain's hand
+    let legal = get_legal_actions(&state, &data);
+    assert_eq!(legal.len(), 4, "Must offer exactly 4 DiscardEventCard choices");
+    for &c_idx in &br_hand_before {
+        assert!(legal.contains(&Action::DiscardEventCard { card_idx: c_idx }));
+    }
+
+    // Britain chooses a specific card to discard -> retains the other 3, logs exact title, advances to ActionRoundSelectTile!
+    let discard_choice = br_hand_before[2];
+    let discard_title = data.event_cards[discard_choice].title.clone();
+    let expected_kept: Vec<usize> = br_hand_before.iter().copied().filter(|&c| c != discard_choice).collect();
+    let before_disc = state.clone();
+    let disc_action = Action::DiscardEventCard { card_idx: discard_choice };
+    apply_action(&mut state, &data, &disc_action).unwrap();
+    let logs = collect_public_action_logs(&before_disc, &state, &disc_action, &data);
+
+    assert_eq!(state.card_zones[discard_choice], CardZone::InDiscardPile);
+    assert_eq!(state.hand_cards(Faction::Britain), expected_kept, "Britain must retain the exact 3 un-discarded cards");
+    assert_eq!(state.phase, Phase::ActionRoundSelectTile, "After discarding down to 3 on Turn 4 (all Ministries revealed), must advance to Investment Tile Selection!");
+    assert!(
+        logs.iter().any(|l| l == &format!("Britain discards {} down to 3 cards", discard_title)),
+        "Expected exact discard log message, got: {:?}",
+        logs
+    );
+
+    // --- 2. AI Smart Discard: prefers discarding an older carried-over Neutral card over a current-era French card ---
+    let mut ai_st = state.clone();
+    ai_st.phase = Phase::EventHandDiscard;
+    ai_st.active_player = Faction::France;
+    let weak_old_card = data
+        .event_cards
+        .iter()
+        .find(|c| c.era == Era::Succession && c.france_effect.is_none())
+        .expect("Need a Succession Neutral card")
+        .idx;
+    let strong_own_card = data
+        .event_cards
+        .iter()
+        .find(|c| c.era == Era::Empire && c.france_effect.is_some())
+        .expect("Need a France Empire card")
+        .idx;
+    let weak_prior = score_action_prior(&ai_st, &Action::DiscardEventCard { card_idx: weak_old_card }, Faction::France, &data);
+    let strong_prior = score_action_prior(&ai_st, &Action::DiscardEventCard { card_idx: strong_own_card }, Faction::France, &data);
+    assert!(
+        weak_prior > strong_prior,
+        "AI must prioritize discarding older Neutral card ({:.2}) over current-era own-faction card ({:.2})",
+        weak_prior,
+        strong_prior
     );
 }

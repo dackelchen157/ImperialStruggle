@@ -6,6 +6,7 @@ namespace ImperialStruggle.WPF.ViewModels;
 public sealed class CardViewModel : ViewModelBase
 {
     private bool _isPlayable;
+    private bool _isDiscardable;
     private bool _requiresTp;
     private bool _isFirstInHand;
     private bool _hasMinistryBonusMatch;
@@ -203,8 +204,28 @@ public sealed class CardViewModel : ViewModelBase
     public bool IsPlayable
     {
         get => _isPlayable;
-        set => SetProperty(ref _isPlayable, value);
+        set
+        {
+            if (SetProperty(ref _isPlayable, value))
+                OnPropertyChanged(nameof(ShowCardActionButton));
+        }
     }
+
+    public bool IsDiscardable
+    {
+        get => _isDiscardable;
+        set
+        {
+            if (SetProperty(ref _isDiscardable, value))
+            {
+                OnPropertyChanged(nameof(ShowCardActionButton));
+                OnPropertyChanged(nameof(PlayBadgeText));
+                OnPropertyChanged(nameof(EventToolTip));
+            }
+        }
+    }
+
+    public bool ShowCardActionButton => _isPlayable || _isDiscardable;
 
     public bool RequiresTp
     {
@@ -273,6 +294,8 @@ public sealed class CardViewModel : ViewModelBase
         get
         {
             var lines = new System.Collections.Generic.List<string>();
+            if (_isDiscardable)
+                lines.Add("Section 4.1.2 — Hand exceeds 3 Event Cards: click '✕ DISCARD' on this card to discard it to the Discard Pile.");
             if (!string.IsNullOrWhiteSpace(_ministryBonusMatchToolTip))
                 lines.Add(_ministryBonusMatchToolTip);
             if (!string.IsNullOrWhiteSpace(_ministryEventOverrideToolTip))
@@ -283,7 +306,9 @@ public sealed class CardViewModel : ViewModelBase
         }
     }
 
-    public string PlayBadgeText => RequiresTp ? "PLAY (1 TP)" : "PLAY EVENT";
+    public string PlayBadgeText => _isDiscardable
+        ? "✕ DISCARD"
+        : (RequiresTp ? "PLAY (1 TP)" : "PLAY EVENT");
 
     public ICommand? PlayCommand { get; init; }
     public ICommand? ToggleSelectCommand { get; init; }

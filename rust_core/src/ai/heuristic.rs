@@ -218,6 +218,64 @@ pub fn score_action_prior(
         | Action::ResolveWar
         | Action::ResolveNextWarTheater
         | Action::AdvanceWarTheater => 10.0,
+        Action::DiscardEventCard { card_idx } => {
+            // AI evaluates its hand and prefers discarding the LOWEST-value Event Card
+            // (higher returned prior = higher priority to discard).
+            let Some(c) = data.event_cards.get(*card_idx) else {
+                return 5.0;
+            };
+            let mut keep_val: f64 = 0.0;
+            // 1. Current Era cards are generally stronger than older carried-over cards
+            if c.era == state.era {
+                keep_val += 2.0;
+            } else {
+                keep_val -= 1.0;
+            }
+            // 2. Own-faction dedicated effect vs Neutral vs opponent-only
+            let has_own_effect = match faction {
+                Faction::Britain => c.britain_effect.is_some(),
+                Faction::France => c.france_effect.is_some(),
+            };
+            let has_opp_effect = match faction {
+                Faction::Britain => c.france_effect.is_some(),
+                Faction::France => c.britain_effect.is_some(),
+            };
+            if has_own_effect {
+                keep_val += 2.6;
+            } else if !has_opp_effect {
+                // Neutral card (usable by both sides)
+                keep_val += 1.6;
+            } else {
+                keep_val -= 2.5;
+            }
+            // 3. Ministry keyword synergy (matches an active Ministry card for bonus effect)
+            if let Some(ref bcond) = c.bonus_condition {
+                let matches_ministry = state
+                    .tracks(faction)
+                    .active_ministries
+                    .iter()
+                    .flatten()
+                    .filter_map(|s| data.ministry_cards.get(s.ministry_idx))
+                    .any(|m| m.keywords.iter().any(|k| k.eq_ignore_ascii_case(bcond)));
+                if matches_ministry {
+                    keep_val += 2.4;
+                }
+            }
+            // 4. Playability against this turn's available Event Investment Tiles
+            match c.tile_match_icon {
+                None => keep_val += 1.2, // Wild/any Event tile
+                Some(req_ap) => {
+                    let tile_match_cnt = state
+                        .available_tiles
+                        .iter()
+                        .filter_map(|&tid| data.investment_tiles.get(tid))
+                        .filter(|t| t.major_event && t.major_action == req_ap)
+                        .count();
+                    keep_val += (tile_match_cnt as f64).min(3.0) * 0.45;
+                }
+            }
+            (10.0 - keep_val).max(0.5)
+        }
         Action::SpendWarConquestPoint { space_idx } => {
             let (Some(sd), Some(st)) = (data.spaces.get(*space_idx), state.spaces.get(*space_idx)) else {
                 return 2.0;

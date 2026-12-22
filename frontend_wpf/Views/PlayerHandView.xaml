@@ -251,20 +251,30 @@
                         </Border>
                     </StackPanel>
 
-                    <!-- Playable Action Overlay Button -->
-                    <Button Visibility="{Binding IsPlayable, Converter={StaticResource BoolToVis}}"
+                    <!-- Playable / Discardable Action Overlay Button -->
+                    <Button Visibility="{Binding ShowCardActionButton, Converter={StaticResource BoolToVis}}"
                             Content="{Binding PlayBadgeText}"
                             Command="{Binding PlayCommand}"
-                            Style="{StaticResource RoyalButtonStyle}"
                             VerticalAlignment="Bottom"
                             HorizontalAlignment="Stretch"
-                            Background="#E68C6D1F"
-                            BorderBrush="#FFD700"
                             Foreground="#FFFFFF"
                             FontSize="10.5"
                             FontWeight="Bold"
                             Padding="4,3"
-                            Margin="4,0,4,4" />
+                            Margin="4,0,4,4">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource RoyalButtonStyle}">
+                                <Setter Property="Background" Value="#E68C6D1F" />
+                                <Setter Property="BorderBrush" Value="#FFD700" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsDiscardable}" Value="True">
+                                        <Setter Property="Background" Value="#EB9E1F28" />
+                                        <Setter Property="BorderBrush" Value="#FF8A95" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
                 </Grid>
             </Border>
         </DataTemplate>

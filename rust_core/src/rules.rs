@@ -18,8 +18,10 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type")]
 pub enum Action {
-    /// Executes start-of-turn setup (era deck, Global Demand, Peace Step 6b deal 3/discard to 3, 9 Investment Tiles).
+    /// Executes start-of-turn setup (era deck, Global Demand, Peace Step 6b deal 3 Event cards, 9 Investment Tiles).
     SetupTurn,
+    /// Section 4.1.2 / 4.1.6: Discards 1 excess Event Card from the active player's hand down to 3 cards.
+    DiscardEventCard { card_idx: usize },
     /// Selects one Ministry card for the active player during Step 7a (Turns 1, 3, 5).
     SelectMinistry { ministry_idx: usize },
     /// Peace Step 7b (Turns 2, 4, 6): Replaces a face-down Ministry card in `slot_idx` (0 or 1)
@@ -1048,6 +1050,14 @@ pub fn get_legal_actions(state: &GameState, data: &GameData) -> Vec<Action> {
             actions.push(Action::SetupTurn);
             return actions;
         }
+        Phase::EventHandDiscard => {
+            let p = state.active_player;
+            let hand = state.hand_cards(p);
+            for card_idx in hand {
+                actions.push(Action::DiscardEventCard { card_idx });
+            }
+            return actions;
+        }
         Phase::Scoring => {
             actions.push(Action::ResolveScoring);
             return actions;
@@ -1385,6 +1395,21 @@ pub fn apply_action(
                 return Err("SetupTurn is only valid during TurnSetup phase.".into());
             }
             apply_turn_setup(state, data);
+        }
+        Action::DiscardEventCard { card_idx } => {
+            if state.phase != Phase::EventHandDiscard {
+                return Err("DiscardEventCard is only valid during EventHandDiscard phase.".into());
+            }
+            let p = state.active_player;
+            let hand_zone = match p {
+                Faction::Britain => CardZone::InBritainHand,
+                Faction::France => CardZone::InFranceHand,
+            };
+            if *card_idx >= state.card_zones.len() || state.card_zones[*card_idx] != hand_zone {
+                return Err("Selected Event card is not in active player's hand.".into());
+            }
+            state.card_zones[*card_idx] = CardZone::InDiscardPile;
+            advance_after_event_discard(state);
         }
         Action::SelectMinistry { ministry_idx } => {
             if state.phase != Phase::MinistrySelection {
@@ -2889,10 +2914,10 @@ fn apply_turn_setup(state: &mut GameState, data: &GameData) {
     state.discarded_tiles.clear();
     state.selected_tile = None;
 
-    // Peace Step 6b (2nd Printing 4.1.6): Deal 3 Event Cards to each player, then discard down to 3.
+    // Peace Step 6b (Section 4.1.2 / 4.1.6): Deal 3 Event Cards to each player.
+    // Excess cards (> 3) are discarded interactively in Phase::EventHandDiscard rather than silently trimmed!
     for faction in [Faction::Britain, Faction::France] {
         draw_event_cards(state, faction, 3);
-        trim_hand_to_limit(state, faction, 3, data);
     }
 
     // Determine Initiative: Turn 1 France; subsequent turns player further behind in VP
@@ -2926,8 +2951,6 @@ fn apply_turn_setup(state: &mut GameState, data: &GameData) {
             t.active_ministries = [None, None];
             t.ministry_used_this_turn = [false, false];
         }
-        state.active_player = state.initiative;
-        state.phase = Phase::MinistrySelection;
     } else {
         for f in [Faction::Britain, Faction::France] {
             let t = state.tracks_mut(f);
@@ -2940,7 +2963,22 @@ fn apply_turn_setup(state: &mut GameState, data: &GameData) {
                 state.ministry_phase_done[f.idx()] = true;
             }
         }
-        state.phase = Phase::MinistrySelection;
+    }
+
+    // Pause in Phase::EventHandDiscard if either player exceeds 3 Event cards; otherwise proceed to Ministry / Tile Selection.
+    advance_after_event_discard(state);
+}
+
+fn advance_after_event_discard(state: &mut GameState) {
+    let init = state.initiative;
+    let opp = init.opponent();
+    if state.hand_cards(init).len() > 3 {
+        state.active_player = init;
+        state.phase = Phase::EventHandDiscard;
+    } else if state.hand_cards(opp).len() > 3 {
+        state.active_player = opp;
+        state.phase = Phase::EventHandDiscard;
+    } else {
         advance_after_ministry_step(state);
     }
 }
@@ -5356,6 +5394,18 @@ pub fn collect_public_action_logs(
                 entries.push(format!("Global Demand revealed: {}", gd.join(", ")));
             }
         }
+        Action::DiscardEventCard { card_idx } => {
+            if let Some(c) = data.event_cards.get(*card_idx) {
+                let rem = after.hand_cards(actor).len();
+                entries.push(format!(
+                    "{} discards {} down to {} card{}",
+                    actor_name,
+                    c.title,
+                    rem,
+                    if rem == 1 { "" } else { "s" }
+                ));
+            }
+        }
         Action::SelectMinistry { .. } => {
             let before_cnt = before.tracks(actor).active_ministries.iter().flatten().count();
             let after_cnt = after.tracks(actor).active_ministries.iter().flatten().count();
@@ -6029,6 +6079,7 @@ pub fn record_ap_audit_action(
             return;
         }
         Action::SetupTurn
+        | Action::DiscardEventCard { .. }
         | Action::SelectMinistry { .. }
         | Action::ExchangeMinistry { .. }
         | Action::FinishMinistryPhase

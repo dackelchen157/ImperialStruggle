@@ -20,6 +20,8 @@ pub enum CardZone {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Phase {
     TurnSetup,
+    /// Section 4.1.2 / 4.1.6: Interactive excess Event Card discard down to 3 cards after dealing 3 cards at start of Peace Turns 2–6.
+    EventHandDiscard,
     MinistrySelection,
     ActionRoundSelectTile,
     ActionRoundPlayEvent,

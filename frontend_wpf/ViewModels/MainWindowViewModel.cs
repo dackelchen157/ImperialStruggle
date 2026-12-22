@@ -831,6 +831,8 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             if (SetProperty(ref _phase, value))
             {
                 OnPropertyChanged(nameof(IsMinistrySelectionPhase));
+                OnPropertyChanged(nameof(IsEventHandDiscardPhase));
+                OnPropertyChanged(nameof(EventHandDiscardBannerText));
                 OnPropertyChanged(nameof(IsPlayEventPhase));
                 OnPropertyChanged(nameof(IsSpendApPhase));
                 OnPropertyChanged(nameof(TurnPhaseScriptLabel));
@@ -885,6 +887,16 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     public int ActionRound { get => _actionRound; private set => SetProperty(ref _actionRound, value); }
     public string? Winner { get => _winner; private set => SetProperty(ref _winner, value); }
 
+    public bool IsEventHandDiscardPhase => _phase == "EventHandDiscard" && _activePlayer == _selectedHumanFaction && !_isAiThinking;
+    public string EventHandDiscardBannerText
+    {
+        get
+        {
+            int count = PlayerHand.Count;
+            int excess = Math.Max(1, count - 3);
+            return $"Section 4.1.2 — Excess Event Cards ({count} / 3): Inspect your hand below (pan/zoom map freely) and click '✕ DISCARD' on {excess} card{(excess == 1 ? "" : "s")}.";
+        }
+    }
     public bool IsMinistrySelectionPhase => _phase == "MinistrySelection" && _activePlayer == _selectedHumanFaction && !_isAiThinking;
     public bool IsPlayEventPhase => _phase == "ActionRoundPlayEvent" && _activePlayer == _selectedHumanFaction && !_isAiThinking;
     public bool IsSpendApPhase => _phase == "ActionRoundSpendAp" && _activePlayer == _selectedHumanFaction && !_isAiThinking;
@@ -2166,6 +2178,8 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         if (meta.Category == "Track")
             return null;
 
+        if (_phase == "EventHandDiscard")
+            return $"{meta.Name}: Discard excess Event Card(s) down to 3 from your hand below first.";
         if (_phase == "MinistrySelection")
             return $"{meta.Name}: Complete Ministry Selection in the popup first.";
         if (_phase == "ActionRoundSelectTile")
@@ -2540,6 +2554,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         _legalAdvantageActions.Clear();
         var legalTileIds = new HashSet<int>();
         var legalEventPlay = new Dictionary<int, bool>();
+        var legalEventDiscard = new HashSet<int>();
         var legalMinistryIds = new HashSet<int>();
 
         bool isHumanTurn = st.ActivePlayer == _selectedHumanFaction;
@@ -2570,6 +2585,10 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                 else if (act.Type == "PlayEventCard" && act.CardIdx is int cIdx)
                 {
                     legalEventPlay[cIdx] = act.PayTp ?? false;
+                }
+                else if (act.Type == "DiscardEventCard" && act.CardIdx is int dIdx)
+                {
+                    legalEventDiscard.Add(dIdx);
                 }
                 else if (act.Type == "SelectMinistry" && act.MinistryIdx is int mIdx)
                 {
@@ -2823,6 +2842,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             if (zone == humanHandZone)
             {
                 bool playable = legalEventPlay.TryGetValue(i, out bool payTp);
+                bool discardable = legalEventDiscard.Contains(i);
                 var cardVm = CreateEventCardVm(
                     i,
                     zone,
@@ -2832,7 +2852,8 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                     showPlayEventBonusBadges,
                     st,
                     hasBoeOverrideReady,
-                    hasCondorcetOverrideReady);
+                    hasCondorcetOverrideReady,
+                    isDiscardable: discardable);
                 cardVm.IsFirstInHand = PlayerHand.Count == 0;
                 PlayerHand.Add(cardVm);
             }
@@ -3504,7 +3525,8 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         bool showBonusMatchBadge = false,
         GameStateDto? stateDto = null,
         bool hasBoeOverrideReady = false,
-        bool hasCondorcetOverrideReady = false)
+        bool hasCondorcetOverrideReady = false,
+        bool isDiscardable = false)
     {
         var c = _catalog!.Cards.EventCards[cardIdx];
         bool keywordMatches = false;
@@ -3562,6 +3584,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             CardImage = AssetImageLoader.TryLoad(c.ImageFile),
             Zone = zone,
             IsPlayable = isPlayable,
+            IsDiscardable = isDiscardable,
             RequiresTp = requiresTp,
             HasMinistryBonusMatch = keywordMatches && showBonusMatchBadge,
             MinistryBonusMatchLabel = matchLabel,
@@ -3569,9 +3592,13 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             HasMinistryEventOverride = hasOverride,
             MinistryEventOverrideLabel = overrideLabel,
             MinistryEventOverrideToolTip = overrideTip,
-            PlayCommand = new AsyncRelayCommand(
-                () => OnHumanPlayEventClickedAsync(cardIdx, requiresTp),
-                () => isPlayable && !_isAiThinking)
+            PlayCommand = isDiscardable
+                ? new AsyncRelayCommand(
+                    () => ExecuteHumanActionAsync(new ActionDto { Type = "DiscardEventCard", CardIdx = cardIdx }),
+                    () => isDiscardable && !_isAiThinking)
+                : new AsyncRelayCommand(
+                    () => OnHumanPlayEventClickedAsync(cardIdx, requiresTp),
+                    () => isPlayable && !_isAiThinking)
         };
     }
 
@@ -3968,6 +3995,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
         return _phase switch
         {
+            "EventHandDiscard" => $"Turn {Turn} ({Era}) — Hand has {PlayerHand.Count} Event Cards (max 3). Click '✕ DISCARD' on an excess card below.",
             "MinistrySelection" => $"Turn {Turn} ({Era}) — Select 2 Ministry Cards in the Ministry Selection popup.",
             "ActionRoundSelectTile" => $"AR {ActionRound}/8 — Draft an Investment Tile from the left sidebar.",
             "ActionRoundPlayEvent" => $"AR {ActionRound}/8 — Play a highlighted Event Card from your hand or click Skip Event.",
@@ -4000,6 +4028,12 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         if (act.Type == "PlaceBonusWarTile")
         {
             LogHumanPlacedBonusWarTile(act, beforeSnap, afterSnap);
+            return;
+        }
+        if (act.Type == "DiscardEventCard")
+        {
+            string? discLine = ExtractEnginePrefixLogLine($"{SelectedHumanFaction} discards ", beforeSnap, afterSnap);
+            AddLog(discLine ?? $"{SelectedHumanFaction}: {DescribeAction(act)}");
             return;
         }
         if (act.Type == "PlayEventCard")
@@ -4191,6 +4225,12 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                     AddLog($"{aiFaction} places a hidden War Tile in {tName}");
                 return;
             }
+            case "DiscardEventCard":
+            {
+                string? discLine = ExtractEnginePrefixLogLine($"{aiFaction} discards ", beforeSnap, afterSnap);
+                AddLog(discLine ?? $"{aiFaction}: {DescribeAction(act)}");
+                return;
+            }
             case "PlayEventCard":
             {
                 string? eventLine = ExtractEngineEventLogLine(aiFaction, beforeSnap, afterSnap);
@@ -4371,6 +4411,8 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                 => "Kept face-down Ministries (Step 7b)",
             "DraftInvestmentTile" when act.TileIdx is int ti && ti < _catalog.Tiles.InvestmentTiles.Count
                 => $"Drafted Tile [{_catalog.Tiles.InvestmentTiles[ti].Name}]",
+            "DiscardEventCard" when act.CardIdx is int dci && dci < _catalog.Cards.EventCards.Count
+                => $"Discarded Event [{_catalog.Cards.EventCards[dci].Title}]",
             "PlayEventCard" when act.CardIdx is int ci && ci < _catalog.Cards.EventCards.Count
                 => $"Played Event [{_catalog.Cards.EventCards[ci].Title}]",
             "ShiftSpace" when act.SpaceIdx is int si && si < _catalog.Spaces.Spaces.Count
@@ -4512,6 +4554,10 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(HasEligibleTpOptions));
         OnPropertyChanged(nameof(HumanTreatyPoints));
         OnPropertyChanged(nameof(IsMinistrySelectionPhase));
+        OnPropertyChanged(nameof(IsEventHandDiscardPhase));
+        OnPropertyChanged(nameof(EventHandDiscardBannerText));
+        if (IsEventHandDiscardPhase && IsHandDocked && !IsHandDrawerOpen)
+            IsHandDrawerOpen = true;
         OnPropertyChanged(nameof(IsPlayEventPhase));
         OnPropertyChanged(nameof(IsSpendApPhase));
 

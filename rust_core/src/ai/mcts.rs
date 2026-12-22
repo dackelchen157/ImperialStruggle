@@ -174,11 +174,11 @@ pub fn run_ismcts_search(
     let mut nodes: Vec<Node> = Vec::with_capacity(4096);
     nodes.push(Node::new(None, None, state.active_player));
 
-    // Smart time scaling for tiny 2-option decisions or Turn-1 Ministry Selection (avoids excessive heap churn at startup)
+    // Smart time scaling for tiny 2-option decisions or Turn-1 Ministry Selection / Event Discard
     let effective_ms = if root_legal.len() <= 2 {
         (time_budget_ms / 3).max(5)
-    } else if state.phase == Phase::MinistrySelection {
-        time_budget_ms.min(400).max(5)
+    } else if matches!(state.phase, Phase::MinistrySelection | Phase::EventHandDiscard) {
+        time_budget_ms.min(350).max(5)
     } else {
         time_budget_ms.max(1)
     };
