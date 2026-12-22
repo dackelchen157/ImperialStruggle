@@ -5422,6 +5422,9 @@ pub fn collect_public_action_logs(
                             (None, None) => {}
                         }
                     }
+                    if !bs.huguenot_marker && as_.huguenot_marker {
+                        event_notes.push(format!("placed Huguenots at {}", sname));
+                    }
                 }
 
                 if after.tracks(actor).unbuilt_squadrons < before.tracks(actor).unbuilt_squadrons {
@@ -5454,6 +5457,11 @@ pub fn collect_public_action_logs(
                     let ad = after.tracks(f).debt;
                     if ad != bd {
                         event_notes.push(format!("{} Debt {} -> {}", fnm, bd, ad));
+                    }
+                    let bdl = before.tracks(f).debt_limit;
+                    let adl = after.tracks(f).debt_limit;
+                    if adl != bdl {
+                        event_notes.push(format!("{} Debt Limit {} -> {}", fnm, bdl, adl));
                     }
                     let btp = before.tracks(f).treaty_points;
                     let atp = after.tracks(f).treaty_points;
@@ -6041,6 +6049,71 @@ pub fn record_ap_audit_action(
         return;
     }
 
+/// Summarizes every resolved board-space mutation between `before` and `after`
+/// (Conflict markers placed/removed, spaces flagged/unflagged/shifted, Forts built/damaged/repaired,
+/// Squadrons deployed/displaced/retired, and Huguenots markers placed) for the AI AP Audit Ledger.
+fn describe_resolved_board_targets(
+    before: &GameState,
+    after: &GameState,
+    data: &GameData,
+) -> Vec<String> {
+    let mut out = Vec::new();
+    for &idx in &data.map_space_indices {
+        let bs = &before.spaces[idx];
+        let as_ = &after.spaces[idx];
+        let sd = &data.spaces[idx];
+        let sname = sd.name.as_str();
+
+        if as_.alignment != bs.alignment {
+            if bs.alignment != Alignment::Neutral && as_.alignment == Alignment::Neutral {
+                out.push(format!("Unflagged {}", sname));
+            } else if bs.alignment == Alignment::Neutral && as_.alignment != Alignment::Neutral {
+                if sd.category == SpaceCategory::Fort {
+                    out.push(format!("Built Fort at {} ({:?})", sname, as_.alignment));
+                } else {
+                    out.push(format!("Flagged {} ({:?})", sname, as_.alignment));
+                }
+            } else {
+                out.push(format!(
+                    "Shifted {} ({:?} → {:?})",
+                    sname, bs.alignment, as_.alignment
+                ));
+            }
+        }
+        if as_.conflict_markers > bs.conflict_markers {
+            out.push(format!("Placed Conflict Marker at {}", sname));
+        } else if as_.conflict_markers < bs.conflict_markers {
+            out.push(format!("Removed Conflict Marker at {}", sname));
+        }
+        if !bs.fort_damaged && as_.fort_damaged {
+            out.push(format!("Damaged Fort at {}", sname));
+        } else if bs.fort_damaged && !as_.fort_damaged {
+            out.push(format!("Repaired Fort at {}", sname));
+        }
+        if bs.squadron != as_.squadron {
+            match (bs.squadron, as_.squadron) {
+                (Some(prev), None) => {
+                    out.push(format!("Retired {:?} Squadron from {}", prev, sname));
+                }
+                (None, Some(next)) => {
+                    out.push(format!("Deployed {:?} Squadron to {}", next, sname));
+                }
+                (Some(prev), Some(next)) => {
+                    out.push(format!(
+                        "Displaced {:?} Squadron & Deployed {:?} Squadron at {}",
+                        prev, next, sname
+                    ));
+                }
+                (None, None) => {}
+            }
+        }
+        if !bs.huguenot_marker && as_.huguenot_marker {
+            out.push(format!("Placed Huguenots at {}", sname));
+        }
+    }
+    out
+}
+
     let step_no = (round.steps.len() as u32) + 1;
     let (action_label, cost_breakdown) = match action {
         Action::PlayEventCard { card_idx, pay_tp, .. } => {
@@ -6054,6 +6127,48 @@ pub fn record_ap_audit_action(
             } else {
                 notes.push("Free via Tile/Ministry".into());
             }
+
+            let board_targets = describe_resolved_board_targets(before, after, data);
+            let mut effect_notes = board_targets.clone();
+
+            if after.tracks(actor).unbuilt_squadrons < before.tracks(actor).unbuilt_squadrons {
+                let built = before.tracks(actor).unbuilt_squadrons - after.tracks(actor).unbuilt_squadrons;
+                effect_notes.push(if built == 1 {
+                    "Constructed 1 Squadron".into()
+                } else {
+                    format!("Constructed {} Squadrons", built)
+                });
+            }
+            if after.ar_squadron_cost_discount > before.ar_squadron_cost_discount {
+                let disc = after.ar_squadron_cost_discount - before.ar_squadron_cost_discount;
+                effect_notes.push(format!("-{} MP Squadron discount this AR", disc));
+            }
+            if after.pending_bonus_war_tile.is_some() && before.pending_bonus_war_tile.is_none() {
+                effect_notes.push("Drew Hidden Bonus War Tile".into());
+            }
+            if after.vp != before.vp {
+                effect_notes.push(format!("VP {} → {}", before.vp, after.vp));
+            }
+            for f in [Faction::Britain, Faction::France] {
+                let fnm = if f == Faction::Britain { "Britain" } else { "France" };
+                let bd = before.tracks(f).debt;
+                let ad = after.tracks(f).debt;
+                if ad != bd {
+                    effect_notes.push(format!("{} Debt {} → {}", fnm, bd, ad));
+                }
+                let bdl = before.tracks(f).debt_limit;
+                let adl = after.tracks(f).debt_limit;
+                if adl != bdl {
+                    effect_notes.push(format!("{} Debt Limit {} → {}", fnm, bdl, adl));
+                }
+                let btp = before.tracks(f).treaty_points;
+                let atp = after.tracks(f).treaty_points;
+                let expected_btp = if f == actor && *pay_tp { btp.saturating_sub(1) } else { btp };
+                if atp != expected_btp {
+                    effect_notes.push(format!("{} TP {} → {}", fnm, expected_btp, atp));
+                }
+            }
+
             if delta_dip != 0 || delta_mil != 0 || delta_econ != 0 {
                 let mut gains = Vec::new();
                 if delta_dip != 0 {
@@ -6069,7 +6184,18 @@ pub fn record_ap_audit_action(
                 notes.push(format!("Event/Ministry AP: {}", gain_str));
                 round.accrued_summary.push_str(&format!(" | Event [{}]: {}", title, gain_str));
             }
-            (format!("Play Event [{}]", title), notes.join(" • "))
+            if !effect_notes.is_empty() {
+                notes.push(effect_notes.join("; "));
+            }
+
+            let label = if !board_targets.is_empty() {
+                format!("Event: {} → {}", title, board_targets.join("; "))
+            } else if !effect_notes.is_empty() {
+                format!("Event: {} → {}", title, effect_notes.join("; "))
+            } else {
+                format!("Event: {}", title)
+            };
+            (label, notes.join(" • "))
         }
         Action::SkipEvent => ("Skip Event".into(), "0 AP".into()),
         Action::ShiftSpace { space_idx, ap_type } => {
@@ -6256,21 +6382,9 @@ pub fn record_ap_audit_action(
             if after.ar_na_unflag_discount > before.ar_na_unflag_discount {
                 notes.push("-1 EP unflag NA Markets this AR".into());
             }
-            if let Some(s_idx) = data.map_space_indices.iter().copied().find(|&idx| {
-                after.spaces[idx].conflict_markers > before.spaces[idx].conflict_markers
-            }) {
-                notes.push(format!("Conflict on {}", data.spaces[s_idx].name));
-            }
-            if let Some(s_idx) = data.map_space_indices.iter().copied().find(|&idx| {
-                before.spaces[idx].alignment != Alignment::Neutral
-                    && after.spaces[idx].alignment == Alignment::Neutral
-            }) {
-                notes.push(format!("Unflagged {}", data.spaces[s_idx].name));
-            }
-            if let Some(s_idx) = data.map_space_indices.iter().copied().find(|&idx| {
-                before.spaces[idx].squadron.is_some() && after.spaces[idx].squadron.is_none()
-            }) {
-                notes.push(format!("Returned Squadron from {}", data.spaces[s_idx].name));
+            let board_targets = describe_resolved_board_targets(before, after, data);
+            if !board_targets.is_empty() {
+                notes.push(board_targets.join("; "));
             }
             if after.tracks(actor).unbuilt_squadrons < before.tracks(actor).unbuilt_squadrons {
                 notes.push("Constructed 1 Squadron".into());
@@ -6291,7 +6405,12 @@ pub fn record_ap_audit_action(
             } else {
                 notes.join(" • ")
             };
-            (format!("Activate Advantage [{}]", aname), note_str)
+            let label = if !board_targets.is_empty() {
+                format!("Advantage: {} → {}", aname, board_targets.join("; "))
+            } else {
+                format!("Advantage: {}", aname)
+            };
+            (label, note_str)
         }
         Action::ActivateMinistry { slot_idx } => {
             let mtitle = before
@@ -6302,6 +6421,7 @@ pub fn record_ap_audit_action(
                 .and_then(|s| data.ministry_cards.get(s.ministry_idx))
                 .map_or("Ministry", |m| m.title.as_str());
             let mut notes = Vec::new();
+            let mut target_notes = describe_resolved_board_targets(before, after, data);
             if after.tracks(actor).debt_limit > before.tracks(actor).debt_limit {
                 notes.push(format!(
                     "Debt Limit {} -> {}",
@@ -6332,13 +6452,24 @@ pub fn record_ap_audit_action(
             if after.ar_ch_williams_discount && !before.ar_ch_williams_discount {
                 notes.push("-1 DP unflag PR/DE/RU this AR".into());
             }
-            if after.turn_townshend_commodity.is_some() && before.turn_townshend_commodity.is_none() {
-                notes.push("Marked GD commodity (-1 EP unflag)".into());
+            if let Some(comm) = after.turn_townshend_commodity {
+                if before.turn_townshend_commodity.is_none() {
+                    let msg = format!("Marked Global Demand {:?} (-1 EP unflag)", comm);
+                    target_notes.push(msg);
+                }
+            }
+            if !target_notes.is_empty() {
+                notes.push(target_notes.join("; "));
             }
             if notes.is_empty() {
                 notes.push("Once-per-turn ability (0 AP)".into());
             }
-            (format!("Activate Ministry [{}]", mtitle), notes.join(" • "))
+            let label = if !target_notes.is_empty() {
+                format!("Ministry: {} → {}", mtitle, target_notes.join("; "))
+            } else {
+                format!("Ministry: {}", mtitle)
+            };
+            (label, notes.join(" • "))
         }
         Action::EndActionRound => (
             format!("End Action Round {}", before.action_round),

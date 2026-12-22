@@ -5537,3 +5537,120 @@ fn test_vp_sign_direction_britain_0_france_30_and_interest_payments() {
         "Higher VP (toward 30) must strictly increase France's heuristic score!"
     );
 }
+
+#[test]
+fn test_ai_ap_audit_ledger_logs_resolved_targets_for_events_advantages_and_ministries() {
+    use crate::rules::{record_ap_audit_action, ApAuditRound};
+
+    let data = load_repo_data();
+    let ev16_idx = data
+        .event_cards
+        .iter()
+        .find(|c| c.id == "EV_16")
+        .expect("EV_16 Caribbean Slave Unrest must exist")
+        .idx;
+    let martinique = data.space_idx("Space_087").unwrap(); // Martinique (Caribbean Sugar Market)
+    let algonquin_adv = *data.advantage_by_name.get("Algonquin Raids").unwrap();
+    let m9_idx = data.ministry_cards.iter().find(|m| m.id == "M-9").unwrap().idx;
+    let acadia = data.space_idx("Space_017").unwrap(); // NA Territory (France)
+
+    let mut state = GameState::new(&data, 9970);
+    state.turn = 3;
+    state.era = Era::Empire;
+    apply_action(&mut state, &data, &Action::SetupTurn).unwrap();
+    state.active_player = Faction::France;
+    state.action_round = 1;
+    state.phase = Phase::ActionRoundSelectTile;
+
+    // Put EV_16 in France's hand and give France M-9 (New World Huguenots) + Algonquin Raids
+    state.card_zones[ev16_idx] = CardZone::InFranceHand;
+    state.tracks_mut(Faction::France).active_ministries[0] = Some(ActiveMinistrySlot {
+        ministry_idx: m9_idx,
+        is_revealed: false,
+    });
+    state.tracks_mut(Faction::France).ministry_used_this_turn = [false, false];
+    state.spaces[acadia].alignment = Alignment::France;
+    state.spaces[acadia].huguenot_marker = false;
+    state.spaces[martinique].conflict_markers = 0;
+
+    // Ensure France drafts a tile that allows Event play (major_event == true)
+    let event_tile_idx = state
+        .available_tiles
+        .iter()
+        .copied()
+        .find(|&tid| data.investment_tiles[tid].major_event)
+        .unwrap_or(state.available_tiles[0]);
+
+    let mut ledger: Vec<ApAuditRound> = Vec::new();
+    let mut step = |st: &mut GameState, act: &Action| {
+        let before = st.clone();
+        apply_action(st, &data, act).unwrap();
+        record_ap_audit_action(&mut ledger, &before, st, act, &data);
+    };
+
+    // 1. Draft Investment Tile
+    step(&mut state, &Action::DraftInvestmentTile { tile_idx: event_tile_idx });
+    assert_eq!(state.phase, Phase::ActionRoundPlayEvent);
+
+    // 2. France plays Caribbean Slave Unrest (EV_16) selecting Martinique
+    step(
+        &mut state,
+        &Action::PlayEventCard {
+            card_idx: ev16_idx,
+            pay_tp: false,
+            target_space_idx: Some(martinique),
+        },
+    );
+    assert_eq!(state.spaces[martinique].conflict_markers, 1);
+
+    // 3. France activates Algonquin Raids Advantage (places Conflict on a Fur Market)
+    state.advantages[algonquin_adv].owner = Some(Faction::France);
+    state.advantages[algonquin_adv].is_face_up = true;
+    state.advantages[algonquin_adv].acquired_this_turn = false;
+    state.advantages[algonquin_adv].is_exhausted = false;
+    step(&mut state, &Action::ActivateAdvantage { advantage_idx: algonquin_adv });
+
+    // 4. France activates M-9 New World Huguenots (places Huguenots on a French NA/Caribbean Territory)
+    step(&mut state, &Action::ActivateMinistry { slot_idx: 0 });
+
+    assert_eq!(ledger.len(), 1);
+    let steps = &ledger[0].steps;
+
+    // Assert Event step explicitly logs BOTH "Caribbean Slave Unrest" AND "Martinique" (and "Placed Conflict Marker at Martinique")
+    let ev_step = steps
+        .iter()
+        .find(|s| s.action_label.contains("Caribbean Slave Unrest"))
+        .expect("AP Audit Ledger must contain Caribbean Slave Unrest step");
+    assert!(
+        ev_step.action_label.contains("Placed Conflict Marker at Martinique"),
+        "Event AP Audit action_label must record resolved target Martinique, got: '{}'",
+        ev_step.action_label
+    );
+    assert!(
+        ev_step.cost_breakdown.contains("Martinique"),
+        "Event AP Audit cost_breakdown must also mention Martinique, got: '{}'",
+        ev_step.cost_breakdown
+    );
+
+    // Assert Advantage step explicitly logs "Algonquin Raids" + resolved Conflict target
+    let adv_step = steps
+        .iter()
+        .find(|s| s.action_label.contains("Algonquin Raids"))
+        .expect("AP Audit Ledger must contain Algonquin Raids step");
+    assert!(
+        adv_step.action_label.contains("Placed Conflict Marker at "),
+        "Advantage AP Audit action_label must record resolved Conflict target, got: '{}'",
+        adv_step.action_label
+    );
+
+    // Assert Ministry step explicitly logs "New World Huguenots" + resolved Huguenots target Territory
+    let min_step = steps
+        .iter()
+        .find(|s| s.action_label.contains("New World Huguenots"))
+        .expect("AP Audit Ledger must contain New World Huguenots step");
+    assert!(
+        min_step.action_label.contains("Placed Huguenots at "),
+        "Ministry AP Audit action_label must record resolved Huguenots target, got: '{}'",
+        min_step.action_label
+    );
+}
