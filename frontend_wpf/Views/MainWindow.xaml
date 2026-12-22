@@ -670,13 +670,224 @@
             </Border>
         </Border>
 
-        <!-- Modal Overlay: Rule 5.6.1 Bonus War Tile Draw, Inspection & Theater Placement -->
+        <!-- Modal Overlay: Rule 7.6 Blind Sequential Basic War Tile Setup -->
+        <Border Grid.RowSpan="2"
+                Visibility="{Binding IsBasicWarTileSetupOpen, Converter={StaticResource BoolToVis}}"
+                Background="#D8160619"
+                Panel.ZIndex="545">
+            <Border Width="860"
+                    MaxHeight="680"
+                    Background="#401449"
+                    BorderBrush="#FFD700"
+                    BorderThickness="2"
+                    CornerRadius="8"
+                    Padding="20"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center">
+                <DockPanel>
+                    <!-- Header -->
+                    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                        <TextBlock Text="{Binding BasicWarSetupTitle}"
+                                   FontSize="17"
+                                   FontWeight="Bold"
+                                   Foreground="#FFD700" />
+                        <TextBlock Text="{Binding BasicWarSetupSubtitle}"
+                                   FontSize="11.5"
+                                   Foreground="#DEC9E8"
+                                   TextWrapping="Wrap"
+                                   Margin="0,4,0,0" />
+                        <Border Background="#290E2D"
+                                BorderBrush="#C8A96B"
+                                BorderThickness="1"
+                                CornerRadius="5"
+                                Padding="10,5"
+                                Margin="0,8,0,0">
+                            <TextBlock Text="{Binding BasicWarSetupProgressText}"
+                                       FontSize="12"
+                                       FontWeight="Bold"
+                                       Foreground="#FFF3CC" />
+                        </Border>
+                    </StackPanel>
+
+                    <!-- Footer: Continue button (visible only after all 4/3 Basic War Tiles are placed & revealed privately) -->
+                    <DockPanel DockPanel.Dock="Bottom"
+                               Visibility="{Binding BasicWarSetupIsComplete, Converter={StaticResource BoolToVis}}"
+                               Margin="0,14,0,0">
+                        <Button DockPanel.Dock="Right"
+                                Content="Continue"
+                                Command="{Binding ConfirmBasicWarTileSetupCommand}"
+                                Style="{StaticResource RoyalButtonStyle}"
+                                FontSize="13"
+                                FontWeight="Bold"
+                                Padding="24,8">
+                            <Button.Background>
+                                <SolidColorBrush Color="#215B3E" />
+                            </Button.Background>
+                            <Button.BorderBrush>
+                                <SolidColorBrush Color="#FFD700" />
+                            </Button.BorderBrush>
+                        </Button>
+                        <TextBlock Text="Only you can see these Basic War Tiles. You may inspect them anytime from the Pending War box."
+                                   FontSize="11"
+                                   Foreground="#DEC9E8"
+                                   VerticalAlignment="Center"
+                                   TextWrapping="Wrap"
+                                   Margin="0,0,12,0" />
+                    </DockPanel>
+
+                    <StackPanel>
+                        <!-- Theater Assignment Strip (Theater 1 -> 2 -> 3 -> 4, or 1 -> 2 -> 3 in AWI) -->
+                        <ItemsControl ItemsSource="{Binding BasicWarSetupTheaters}" Margin="0,0,0,14">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <UniformGrid Rows="1" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:BasicWarTheaterProgressViewModel}">
+                                    <Border CornerRadius="7"
+                                            Padding="10,8"
+                                            Margin="4,0"
+                                            BorderThickness="1.5">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Background" Value="#290E2D" />
+                                                <Setter Property="BorderBrush" Value="#6F367E" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsNextTarget}" Value="True">
+                                                        <Setter Property="Background" Value="#481856" />
+                                                        <Setter Property="BorderBrush" Value="#FFD700" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding IsRevealed}" Value="True">
+                                                        <Setter Property="Background" Value="#2A1234" />
+                                                        <Setter Property="BorderBrush" Value="#5EE08D" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <StackPanel HorizontalAlignment="Center">
+                                            <TextBlock FontSize="11.5"
+                                                       FontWeight="Bold"
+                                                       Foreground="#FFD700"
+                                                       TextAlignment="Center">
+                                                <Run Text="Theater " />
+                                                <Run Text="{Binding Position, Mode=OneWay}" />
+                                            </TextBlock>
+                                            <TextBlock Text="{Binding TheaterName}"
+                                                       FontSize="11"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="#FFF2D6"
+                                                       TextAlignment="Center"
+                                                       TextWrapping="Wrap"
+                                                       Margin="0,1,0,8" />
+
+                                            <!-- Empty target slot -->
+                                            <Border Width="94"
+                                                    Height="94"
+                                                    CornerRadius="6"
+                                                    BorderBrush="#7A3C88"
+                                                    BorderThickness="1.5"
+                                                    Background="#1B0820"
+                                                    Visibility="{Binding ShowEmptyPlaceholder, Converter={StaticResource BoolToVis}}">
+                                                <TextBlock Text="?"
+                                                           FontSize="28"
+                                                           FontWeight="Bold"
+                                                           Foreground="#8A5598"
+                                                           HorizontalAlignment="Center"
+                                                           VerticalAlignment="Center" />
+                                            </Border>
+
+                                            <!-- Blindly placed (still face-down until all 4/3 are placed) -->
+                                            <Image Source="{Binding BackImage}"
+                                                   Width="94"
+                                                   Height="94"
+                                                   Stretch="Uniform"
+                                                   RenderOptions.BitmapScalingMode="HighQuality"
+                                                   Visibility="{Binding ShowFaceDown, Converter={StaticResource BoolToVis}}" />
+
+                                            <!-- Privately revealed front face after all 4/3 are placed -->
+                                            <Image Source="{Binding RevealedTile.TileImage}"
+                                                   Width="122"
+                                                   Height="122"
+                                                   Stretch="Uniform"
+                                                   RenderOptions.BitmapScalingMode="HighQuality"
+                                                   ToolTip="{Binding RevealedTile.ToolTipText}"
+                                                   Visibility="{Binding IsRevealed, Converter={StaticResource BoolToVis}}" />
+
+                                            <TextBlock Text="{Binding StatusLabel}"
+                                                       FontSize="10.5"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="#E8D8F2"
+                                                       TextAlignment="Center"
+                                                       TextWrapping="Wrap"
+                                                       Margin="0,6,0,0" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <!-- Shuffled Face-Down Basic War Tile Pool (visible while picking 1..4 / 1..3) -->
+                        <Border Visibility="{Binding BasicWarSetupIsPicking, Converter={StaticResource BoolToVis}}"
+                                Background="#240A2A"
+                                BorderBrush="#8A489B"
+                                BorderThickness="1"
+                                CornerRadius="7"
+                                Padding="12">
+                            <ScrollViewer MaxHeight="310" VerticalScrollBarVisibility="Auto">
+                                <ItemsControl ItemsSource="{Binding BasicWarSetupFaceDownTiles}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel Orientation="Horizontal" HorizontalAlignment="Center" />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate DataType="{x:Type vm:FaceDownWarTileSlotViewModel}">
+                                            <Button Command="{Binding PickCommand}"
+                                                    ToolTip="{Binding ToolTipText}"
+                                                    Cursor="Hand"
+                                                    Margin="6"
+                                                    Padding="4">
+                                                <Button.Template>
+                                                    <ControlTemplate TargetType="Button">
+                                                        <Border x:Name="TileFrame"
+                                                                Background="#32113B"
+                                                                BorderBrush="#7A3C88"
+                                                                BorderThickness="2"
+                                                                CornerRadius="8"
+                                                                Padding="{TemplateBinding Padding}">
+                                                            <Image Source="{Binding BackImage}"
+                                                                   Width="80"
+                                                                   Height="80"
+                                                                   Stretch="Uniform"
+                                                                   RenderOptions.BitmapScalingMode="HighQuality" />
+                                                        </Border>
+                                                        <ControlTemplate.Triggers>
+                                                            <Trigger Property="IsMouseOver" Value="True">
+                                                                <Setter TargetName="TileFrame" Property="BorderBrush" Value="#FFD700" />
+                                                                <Setter TargetName="TileFrame" Property="Background" Value="#542060" />
+                                                            </Trigger>
+                                                        </ControlTemplate.Triggers>
+                                                    </ControlTemplate>
+                                                </Button.Template>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </Border>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+        </Border>
+
+        <!-- Modal Overlay: Rule 5.6.1 Bonus War Tile Draw (Face-Down Pick -> Private Flip & Theater Placement) -->
         <Border Grid.RowSpan="2"
                 Visibility="{Binding IsBonusWarTilePlacementOpen, Converter={StaticResource BoolToVis}}"
                 Background="#D4160619"
                 Panel.ZIndex="540">
-            <Border Width="760"
-                    MaxHeight="640"
+            <Border Width="780"
+                    MaxHeight="660"
                     Background="#401449"
                     BorderBrush="#FFD700"
                     BorderThickness="2"
@@ -694,11 +905,64 @@
                         <TextBlock Text="{Binding PendingBonusWarTileSubtitle}"
                                    FontSize="11.5"
                                    Foreground="#DEC9E8"
+                                   TextWrapping="Wrap"
                                    Margin="0,3,0,0" />
                     </StackPanel>
 
-                    <!-- Body: Left Drawn Tile Preview + Right Theater Selection & Bump Panel -->
+                    <!-- Body container (single DockPanel last child so both Step 1 and Step 2 fill full width) -->
                     <Grid>
+                    <!-- Step 1 (Unpicked): Shuffled Face-Down Bonus War Tile Pool -->
+                    <Border Visibility="{Binding IsBonusWarTileUnpicked, Converter={StaticResource BoolToVis}}"
+                            Background="#240A2A"
+                            BorderBrush="#C8A96B"
+                            BorderThickness="1.5"
+                            CornerRadius="7"
+                            Padding="14">
+                        <ScrollViewer MaxHeight="440" VerticalScrollBarVisibility="Auto">
+                            <ItemsControl ItemsSource="{Binding BonusWarFaceDownPool}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel Orientation="Horizontal" HorizontalAlignment="Center" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:FaceDownWarTileSlotViewModel}">
+                                        <Button Command="{Binding PickCommand}"
+                                                ToolTip="{Binding ToolTipText}"
+                                                Cursor="Hand"
+                                                Margin="8"
+                                                Padding="6">
+                                            <Button.Template>
+                                                <ControlTemplate TargetType="Button">
+                                                    <Border x:Name="BonusBackFrame"
+                                                            Background="#32113B"
+                                                            BorderBrush="#8A489B"
+                                                            BorderThickness="2"
+                                                            CornerRadius="8"
+                                                            Padding="{TemplateBinding Padding}">
+                                                        <Image Source="{Binding BackImage}"
+                                                               Width="106"
+                                                               Height="106"
+                                                               Stretch="Uniform"
+                                                               RenderOptions.BitmapScalingMode="HighQuality" />
+                                                    </Border>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter TargetName="BonusBackFrame" Property="BorderBrush" Value="#FFD700" />
+                                                            <Setter TargetName="BonusBackFrame" Property="Background" Value="#542060" />
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Button.Template>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </Border>
+
+                    <!-- Step 2 (Picked): Left Drawn Tile Preview + Right Theater Selection & Bump Panel -->
+                    <Grid Visibility="{Binding IsBonusWarTilePicked, Converter={StaticResource BoolToVis}}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="220" />
                             <ColumnDefinition Width="*" />
@@ -990,6 +1254,7 @@
                                 </Border>
                             </StackPanel>
                         </ScrollViewer>
+                    </Grid>
                     </Grid>
                 </DockPanel>
             </Border>

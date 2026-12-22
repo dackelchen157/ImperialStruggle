@@ -1519,16 +1519,21 @@ fn test_public_action_log_zero_leakage() {
     state.mil_ap = state.mil_ap.max(2);
     step(&mut state, &mut public_log, &Action::BuyBonusWarTile);
     assert!(state.pending_bonus_war_tile.is_some());
+    let pick_act = get_legal_actions(&state, &data)
+        .into_iter()
+        .find(|a| matches!(a, Action::PickBonusWarTile { .. }))
+        .expect("Expected legal PickBonusWarTile after buying Bonus War Tile");
+    step(&mut state, &mut public_log, &pick_act);
     let place_act = get_legal_actions(&state, &data)
         .into_iter()
         .find(|a| matches!(a, Action::PlaceBonusWarTile { .. }))
-        .expect("Expected legal PlaceBonusWarTile after drawing Bonus War Tile");
+        .expect("Expected legal PlaceBonusWarTile after picking Bonus War Tile");
     step(&mut state, &mut public_log, &place_act);
 
     assert!(
         public_log
             .iter()
-            .any(|l| l.starts_with("France places a hidden War Tile in ")),
+            .any(|l| l.starts_with("France assigns 1 Bonus War Tile to Theater ")),
         "Expected sanitized War Tile placement entry in public_log: {:?}",
         public_log
     );
@@ -2014,6 +2019,7 @@ fn test_rule_5_6_1_bonus_war_tile_cost_and_event_cards_audit() {
     apply_action(&mut state, &data, &Action::BuyBonusWarTile).unwrap();
     assert_eq!(state.mil_ap, 0, "Buying Bonus War Tile must deduct exactly 2 MP");
     assert!(state.pending_bonus_war_tile.is_some());
+    apply_action(&mut state, &data, &Action::PickBonusWarTile { pool_slot_idx: 0 }).unwrap();
     apply_action(
         &mut state,
         &data,
@@ -2035,6 +2041,7 @@ fn test_rule_5_6_1_bonus_war_tile_cost_and_event_cards_audit() {
     assert!(get_legal_actions(&state, &data).contains(&Action::BuyBonusWarTile));
     apply_action(&mut state, &data, &Action::BuyBonusWarTile).unwrap();
     assert!(!state.can_mil_upgrade);
+    apply_action(&mut state, &data, &Action::PickBonusWarTile { pool_slot_idx: 0 }).unwrap();
     apply_action(
         &mut state,
         &data,
@@ -3027,7 +3034,7 @@ fn test_rule_5_6_1_bonus_war_tile_draw_inspect_place_and_bump() {
         eng.state.mil_ap = 6;
         eng.state.can_mil_upgrade = false;
 
-        // 1. Draw 1st Bonus War Tile -> populates pending_bonus_war_tile and exposes full details in UiStateSnapshot!
+        // 1. Buy 1st Bonus War Tile -> opens face-down pool (is_picked == false), then PickBonusWarTile reveals it privately!
         let buy_json = CString::new(r#"{"type":"BuyBonusWarTile"}"#).unwrap();
         let ui_ptr = apply_action_json(h, buy_json.as_ptr());
         assert!(!ui_ptr.is_null());
@@ -3035,17 +3042,37 @@ fn test_rule_5_6_1_bonus_war_tile_draw_inspect_place_and_bump() {
         free_string(ui_ptr);
 
         let ui_val: serde_json::Value = serde_json::from_str(&ui_str).unwrap();
-        let pending_view = &ui_val["pending_bonus_war_tile"];
-        assert!(!pending_view.is_null(), "UiStateSnapshot must expose pending_bonus_war_tile to drawer");
+        let pending_unpicked = &ui_val["pending_bonus_war_tile"];
+        assert!(!pending_unpicked.is_null(), "UiStateSnapshot must expose face-down Bonus War Tile draw");
+        assert_eq!(pending_unpicked["faction"], "Britain");
+        assert_eq!(pending_unpicked["is_picked"], false);
+        assert_eq!(pending_unpicked["face_down_count"], 12);
+        assert_eq!(pending_unpicked["name"], "", "Face-down Bonus pool must not leak tile names before pick");
+
+        // While face-down pick is pending, PlaceBonusWarTile and EndActionRound must be rejected!
+        assert!(apply_action(&mut eng.state, &eng.data, &Action::EndActionRound).is_err());
+
+        // Pick face-down slot 0 -> flips tile face-up privately in UiStateSnapshot!
+        let pick_json = CString::new(r#"{"type":"PickBonusWarTile","pool_slot_idx":0}"#).unwrap();
+        let ui_ptr_p = apply_action_json(h, pick_json.as_ptr());
+        assert!(!ui_ptr_p.is_null());
+        let ui_str_p = CStr::from_ptr(ui_ptr_p).to_str().unwrap().to_string();
+        free_string(ui_ptr_p);
+
+        let ui_val_p: serde_json::Value = serde_json::from_str(&ui_str_p).unwrap();
+        let pending_view = &ui_val_p["pending_bonus_war_tile"];
+        assert!(!pending_view.is_null(), "UiStateSnapshot must expose picked pending_bonus_war_tile to drawer");
         assert_eq!(pending_view["faction"], "Britain");
+        assert_eq!(pending_view["is_picked"], true);
         assert!(!pending_view["tile_id"].as_str().unwrap().is_empty());
         assert!(!pending_view["name"].as_str().unwrap().is_empty());
         assert!(!pending_view["image_path"].as_str().unwrap().is_empty());
 
         let first_drawn_tid = eng.state.pending_bonus_war_tile.as_ref().unwrap().tile_idx;
 
-        // While pending, non-PlaceBonusWarTile actions must be rejected!
+        // While pending placement, non-PlaceBonusWarTile actions must be rejected!
         assert!(apply_action(&mut eng.state, &eng.data, &Action::EndActionRound).is_err());
+        assert!(apply_action(&mut eng.state, &eng.data, &Action::PickBonusWarTile { pool_slot_idx: 0 }).is_err());
 
         // Zero-leakage check: France AI's determinize must NOT keep Britain's true pending tile_idx deterministically!
         let tracker_fr = CardTracker::from_state(&eng.state, Faction::France, &eng.data);
@@ -3079,8 +3106,9 @@ fn test_rule_5_6_1_bonus_war_tile_draw_inspect_place_and_bump() {
         assert!(eng.state.pending_bonus_war_tile.is_none());
         assert_eq!(eng.state.theater_bonus_tile_count(Faction::Britain, 0, &eng.data), 1);
 
-        // 2. Draw 2nd Bonus War Tile and place into Theater 0 (1/2 -> 2/2 Full!)
+        // 2. Draw 2nd Bonus War Tile, pick slot 0, and place into Theater 0 (1/2 -> 2/2 Full!)
         apply_action(&mut eng.state, &eng.data, &Action::BuyBonusWarTile).unwrap();
+        apply_action(&mut eng.state, &eng.data, &Action::PickBonusWarTile { pool_slot_idx: 0 }).unwrap();
         let second_drawn_tid = eng.state.pending_bonus_war_tile.as_ref().unwrap().tile_idx;
         apply_action(
             &mut eng.state,
@@ -3095,8 +3123,9 @@ fn test_rule_5_6_1_bonus_war_tile_draw_inspect_place_and_bump() {
         assert_eq!(eng.state.theater_bonus_tile_count(Faction::Britain, 0, &eng.data), 2);
         assert_eq!(eng.state.upcoming_war.as_ref().unwrap().theaters[0].britain_tile_count, 3);
 
-        // 3. Draw 3rd Bonus War Tile -> direct placement into 2/2 Theater 0 MUST fail!
+        // 3. Draw 3rd Bonus War Tile, pick slot 0 -> direct placement into 2/2 Theater 0 MUST fail!
         apply_action(&mut eng.state, &eng.data, &Action::BuyBonusWarTile).unwrap();
+        apply_action(&mut eng.state, &eng.data, &Action::PickBonusWarTile { pool_slot_idx: 0 }).unwrap();
         let third_drawn_tid = eng.state.pending_bonus_war_tile.as_ref().unwrap().tile_idx;
         assert!(
             apply_action(
@@ -3408,9 +3437,31 @@ fn test_compute_ai_move_never_returns_null_across_full_ai_turns() {
             let _ = eng.state.assign_bonus_war_tile(Faction::France, Some(0));
             assert_eq!(eng.state.theater_bonus_tile_count(Faction::France, 0, &eng.data), 2);
 
-            // Trigger BuyBonusWarTile -> enters pending_bonus_war_tile state for France AI
+            // Trigger BuyBonusWarTile -> enters face-down pending_bonus_war_tile state for France AI
             apply_action(&mut eng.state, &eng.data, &Action::BuyBonusWarTile).unwrap();
             assert!(eng.state.pending_bonus_war_tile.is_some());
+            assert!(!eng.state.pending_bonus_war_tile.as_ref().unwrap().is_picked);
+        }
+
+        // Step 1: AI must return PickBonusWarTile in O(1)
+        let ptr_pick = compute_ai_move_json(h, 1);
+        assert!(
+            !ptr_pick.is_null(),
+            "compute_ai_move_json(1) returned NULL on face-down pending_bonus_war_tile!"
+        );
+        let pick_json = CStr::from_ptr(ptr_pick).to_str().unwrap().to_string();
+        assert!(
+            pick_json.contains("PickBonusWarTile"),
+            "Expected PickBonusWarTile, got {}",
+            pick_json
+        );
+        let after_pick_ptr = apply_action_json(h, ptr_pick);
+        free_string(ptr_pick);
+        assert!(!after_pick_ptr.is_null());
+        free_string(after_pick_ptr);
+
+        {
+            let eng = &*h;
             assert!(
                 get_legal_actions(&eng.state, &eng.data)
                     .iter()
@@ -3419,7 +3470,7 @@ fn test_compute_ai_move_never_returns_null_across_full_ai_turns() {
             );
         }
 
-        // Must return a valid PlaceBonusWarTile JSON (non-null) at Normal difficulty (1)
+        // Step 2: Must return a valid PlaceBonusWarTile JSON (non-null) at Normal difficulty (1)
         let ptr_place = compute_ai_move_json(h, 1);
         assert!(
             !ptr_place.is_null(),
@@ -3460,7 +3511,9 @@ fn test_compute_ai_move_never_returns_null_across_full_ai_turns() {
                 .unwrap();
             eng.state.pending_bonus_war_tile = Some(PendingWarTileDraw {
                 faction: Faction::France,
+                is_picked: true,
                 tile_idx: stray_tid,
+                face_down_pool: Vec::new(),
                 forced_theater_idx: None,
                 remaining_draws_after: 0,
                 return_phase: Phase::ActionRoundSpendAp,
@@ -5864,4 +5917,212 @@ fn test_fruit_advantage_unflag_spanish_santiago_and_min_1_floor() {
         bd_floor.total_cost, 1,
         "Section 5.4.2: Fruit discount on a 1 EP Spanish space must enforce the 1 EP minimum floor!"
     );
+}
+
+#[test]
+fn test_rule_7_6_blind_basic_and_rule_5_6_1_face_down_bonus_war_tiles_fog_of_war() {
+    use crate::data::WarCode;
+    use crate::{apply_action_json, free_game, free_string, get_ui_state_json, init_game, set_human_faction};
+    use std::ffi::{CStr, CString};
+
+    let data_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../data");
+    let c_dir = CString::new(data_dir.to_str().unwrap()).unwrap();
+    unsafe {
+        let h = init_game(c_dir.as_ptr(), 76561);
+        assert!(!h.is_null());
+
+        // Enable interactive Rule 7.6 blind Basic War Tile setup for Britain (0)
+        assert_eq!(set_human_faction(h, 0), 1);
+
+        // France (AI) must ALREADY have all 4 Basic War Tiles placed (+ 1 Living Playbook Bonus tile in WSS1 = 2 tiles in Central Europe)
+        {
+            let eng = &*h;
+            let uw = eng.state.upcoming_war.as_ref().unwrap();
+            assert_eq!(uw.theaters[0].france_tile_count, 2, "AI France starts WSS1 with Basic + Living Playbook Bonus tile");
+            assert_eq!(uw.theaters[1].france_tile_count, 1);
+            assert_eq!(uw.theaters[2].france_tile_count, 1);
+            assert_eq!(uw.theaters[3].france_tile_count, 1);
+            assert_eq!(uw.theaters[0].britain_tile_count, 0, "Human Britain must start WSS with 0 Basic tiles placed until blind setup");
+            assert!(eng.state.pending_basic_war_setup.is_some());
+        }
+
+        // Run SetupTurn first -> deals Turn 1 cards/tiles and pauses on pending_basic_war_setup before MinistrySelection!
+        let setup_json = CString::new(r#"{"type":"SetupTurn"}"#).unwrap();
+        let ptr0 = apply_action_json(h, setup_json.as_ptr());
+        assert!(!ptr0.is_null());
+        let snap0: serde_json::Value = serde_json::from_str(CStr::from_ptr(ptr0).to_str().unwrap()).unwrap();
+        free_string(ptr0);
+
+        let pb0 = &snap0["pending_basic_war_setup"];
+        assert!(!pb0.is_null(), "Rule 7.6: Turn 1 WSS must expose pending_basic_war_setup after SetupTurn");
+        assert_eq!(pb0["faction"], "Britain");
+        assert_eq!(pb0["required_count"], 4);
+        assert_eq!(pb0["face_down_count"], 16);
+        assert_eq!(pb0["placed_count"], 0);
+        assert_eq!(pb0["is_complete"], false);
+        assert_eq!(pb0["revealed_placed_tiles"].as_array().unwrap().len(), 0, "Basic tiles must remain unrevealed before all 4 are placed");
+
+        // Blindly click 4 face-down Basic War Tiles into Theater 1 -> 2 -> 3 -> 4
+        let mut basic_picked_ids: Vec<usize> = Vec::new();
+        for pick_i in 0..4usize {
+            let pick_act = CString::new(format!(r#"{{"type":"PickBasicWarTile","pool_slot_idx":{}}}"#, pick_i)).unwrap();
+            let ptr = apply_action_json(h, pick_act.as_ptr());
+            assert!(!ptr.is_null());
+            let snap: serde_json::Value = serde_json::from_str(CStr::from_ptr(ptr).to_str().unwrap()).unwrap();
+            free_string(ptr);
+
+            let pb = &snap["pending_basic_war_setup"];
+            assert_eq!(pb["placed_count"], pick_i + 1);
+            assert_eq!(pb["face_down_count"], 16 - (pick_i + 1));
+            if pick_i < 3 {
+                assert_eq!(pb["is_complete"], false);
+                assert_eq!(
+                    pb["revealed_placed_tiles"].as_array().unwrap().len(),
+                    0,
+                    "Rule 7.6: Placed Basic tiles must NOT be revealed until all 4 are placed (pick {})",
+                    pick_i + 1
+                );
+            } else {
+                // After 4th pick: all 4 placed Basic War Tiles are revealed privately to Britain!
+                assert_eq!(pb["is_complete"], true);
+                let revealed = pb["revealed_placed_tiles"].as_array().unwrap();
+                assert_eq!(revealed.len(), 4, "All 4 placed Basic War Tiles must now be revealed privately");
+                for item in revealed {
+                    basic_picked_ids.push(item["tile_idx"].as_u64().unwrap() as usize);
+                }
+            }
+        }
+
+        // Confirm Basic War Tile setup -> closes modal and leaves 12 Basic tiles in remaining_basic_pool
+        let confirm_json = CString::new(r#"{"type":"ConfirmBasicWarSetup"}"#).unwrap();
+        let ptr_conf = apply_action_json(h, confirm_json.as_ptr());
+        assert!(!ptr_conf.is_null());
+        let snap_conf: serde_json::Value = serde_json::from_str(CStr::from_ptr(ptr_conf).to_str().unwrap()).unwrap();
+        free_string(ptr_conf);
+        assert!(snap_conf["pending_basic_war_setup"].is_null());
+
+        {
+            let eng = &*h;
+            let uw = eng.state.upcoming_war.as_ref().unwrap();
+            for i in 0..4 {
+                assert_eq!(uw.theaters[i].britain_tile_count, 1);
+                assert_eq!(uw.theaters[i].britain_tiles[0], basic_picked_ids[i]);
+            }
+            assert_eq!(uw.remaining_basic_pool[0].len(), 12);
+        }
+
+        // Now test Rule 5.6.1 Bonus War Tile face-down draw -> reveal -> theater assignment -> 2-tile overflow
+        {
+            let eng = &mut *h;
+            eng.state.phase = Phase::ActionRoundSpendAp;
+            eng.state.active_player = Faction::Britain;
+            eng.state.action_round = 1;
+            eng.state.major_ap_type = Some(crate::data::ApType::Military);
+            eng.state.major_ap_remaining = 6;
+            eng.state.mil_ap = 6;
+            // Record a starting AP audit round for AR 1
+            let tile_idx = 0;
+            eng.ap_audit_rounds.push(crate::rules::ApAuditRound {
+                turn: 1,
+                action_round: 1,
+                faction: Faction::Britain,
+                tile_summary: format!("Tile {}", tile_idx),
+                accrued_summary: "Major: 6 MP".into(),
+                start_dip: 0,
+                start_mil: 6,
+                start_econ: 0,
+                steps: Vec::new(),
+            });
+        }
+
+        let mut bonus_picked_ids: Vec<usize> = Vec::new();
+        for draw_i in 0..3usize {
+            let buy_c = CString::new(r#"{"type":"BuyBonusWarTile"}"#).unwrap();
+            let p_buy = apply_action_json(h, buy_c.as_ptr());
+            assert!(!p_buy.is_null());
+            let v_buy: serde_json::Value = serde_json::from_str(CStr::from_ptr(p_buy).to_str().unwrap()).unwrap();
+            free_string(p_buy);
+            assert_eq!(v_buy["pending_bonus_war_tile"]["is_picked"], false);
+            assert_eq!(v_buy["pending_bonus_war_tile"]["face_down_count"], 12 - draw_i);
+            assert_eq!(v_buy["pending_bonus_war_tile"]["name"], "");
+
+            let pick_c = CString::new(r#"{"type":"PickBonusWarTile","pool_slot_idx":1}"#).unwrap();
+            let p_pick = apply_action_json(h, pick_c.as_ptr());
+            assert!(!p_pick.is_null());
+            let v_pick: serde_json::Value = serde_json::from_str(CStr::from_ptr(p_pick).to_str().unwrap()).unwrap();
+            free_string(p_pick);
+            assert_eq!(v_pick["pending_bonus_war_tile"]["is_picked"], true);
+            let tid = v_pick["pending_bonus_war_tile"]["tile_idx"].as_u64().unwrap() as usize;
+            bonus_picked_ids.push(tid);
+
+            let place_json = if draw_i < 2 {
+                r#"{"type":"PlaceBonusWarTile","theater_idx":0}"#.to_string()
+            } else {
+                // 3rd draw into 2/2 Theater 0 bumps the 1st Bonus tile to Theater 2!
+                format!(
+                    r#"{{"type":"PlaceBonusWarTile","theater_idx":0,"bump_tile_idx":{},"relocate_theater_idx":2}}"#,
+                    bonus_picked_ids[0]
+                )
+            };
+            let place_c = CString::new(place_json).unwrap();
+            let p_place = apply_action_json(h, place_c.as_ptr());
+            assert!(!p_place.is_null());
+            free_string(p_place);
+        }
+
+        // STRICT FOG OF WAR AUDIT: Zero drawn Basic or Bonus War Tile names (or strength prefixes like "(+2)")
+        // may appear anywhere in public_log OR ap_audit_rounds!
+        {
+            let eng = &*h;
+            let all_logs = eng.public_log.join("\n");
+            let all_audit = serde_json::to_string(&eng.ap_audit_rounds).unwrap();
+            assert!(all_logs.contains("Britain draws a Basic War Tile into Theater 1"));
+            assert!(all_logs.contains("Britain draws a Basic War Tile into Theater 4"));
+            assert!(all_logs.contains("Britain assigns 1 Bonus War Tile to Theater 1"));
+            assert!(all_logs.contains("relocating 1 Bonus War Tile to Theater 3"));
+
+            for &tid in basic_picked_ids.iter().chain(bonus_picked_ids.iter()) {
+                let wt = &eng.data.war_tiles[tid];
+                assert!(
+                    !all_logs.contains(&wt.name),
+                    "FOG OF WAR VIOLATION: War Tile name '{}' leaked into public_log:\n{}",
+                    wt.name,
+                    all_logs
+                );
+                assert!(
+                    !all_audit.contains(&wt.name),
+                    "FOG OF WAR VIOLATION: War Tile name '{}' leaked into ap_audit_rounds:\n{}",
+                    wt.name,
+                    all_audit
+                );
+            }
+        }
+
+        // Also verify AWI (3 theaters) requires exactly 3 blind Basic War Tile picks!
+        {
+            let eng = &mut *h;
+            eng.state.turn = 5;
+            eng.state.phase = Phase::MinistrySelection;
+            eng.state.setup_upcoming_war(WarCode::Awi, &eng.data);
+        }
+        let ui_awi_ptr = get_ui_state_json(h);
+        let ui_awi: serde_json::Value = serde_json::from_str(CStr::from_ptr(ui_awi_ptr).to_str().unwrap()).unwrap();
+        free_string(ui_awi_ptr);
+        assert_eq!(ui_awi["pending_basic_war_setup"]["required_count"], 3);
+        assert_eq!(ui_awi["pending_basic_war_setup"]["theater_names"].as_array().unwrap().len(), 3);
+
+        for _ in 0..3 {
+            let pick_c = CString::new(r#"{"type":"PickBasicWarTile","pool_slot_idx":0}"#).unwrap();
+            let p = apply_action_json(h, pick_c.as_ptr());
+            assert!(!p.is_null());
+            free_string(p);
+        }
+        let ui_awi2_ptr = get_ui_state_json(h);
+        let ui_awi2: serde_json::Value = serde_json::from_str(CStr::from_ptr(ui_awi2_ptr).to_str().unwrap()).unwrap();
+        free_string(ui_awi2_ptr);
+        assert_eq!(ui_awi2["pending_basic_war_setup"]["is_complete"], true);
+        assert_eq!(ui_awi2["pending_basic_war_setup"]["revealed_placed_tiles"].as_array().unwrap().len(), 3);
+
+        free_game(h);
+    }
 }

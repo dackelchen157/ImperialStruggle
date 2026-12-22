@@ -249,6 +249,22 @@ public partial class App : Application
             var liveAwardBoxes = vm.BoardSpaces.Where(s => s.IsAwardBox).ToList();
             if (liveAwardBoxes.Count != 4 || liveAwardBoxes.Any(b => !b.HasTopAwardImage || !b.HasBottomAwardImage || !b.BottomAwardToolTip.Contains("Face-Down")))
                 throw new Exception("Expected 4 Region Award boxes on Turn 1 with revealed Top tile and face-down Bottom Award_Back tile.");
+            // Rule 7.6: Complete Turn 1 WSS interactive blind Basic War Tile setup (4 blind picks -> private reveal -> Continue)
+            if (!vm.IsBasicWarTileSetupOpen || vm.BasicWarSetupIsComplete || vm.BasicWarSetupFaceDownTiles.Count != 16 || vm.BasicWarSetupTheaters.Count != 4)
+                throw new Exception($"Expected Turn 1 WSS blind Basic War Tile setup modal (16 face-down, 4 theaters), got open={vm.IsBasicWarTileSetupOpen}, complete={vm.BasicWarSetupIsComplete}, pool={vm.BasicWarSetupFaceDownTiles.Count}");
+            for (int pick = 0; pick < 4; pick++)
+            {
+                if (vm.BasicWarSetupTheaters.Any(t => t.IsRevealed))
+                    throw new Exception($"Rule 7.6 violation: Basic War Tile revealed before all 4 were placed (pick {pick})!");
+                await vm.ExecuteHumanActionAsync(new ActionDto { Type = "PickBasicWarTile", PoolSlotIdx = 0 });
+            }
+            if (!vm.IsBasicWarTileSetupOpen || !vm.BasicWarSetupIsComplete || vm.BasicWarSetupTheaters.Count(t => t.IsRevealed && t.RevealedTile?.HasTileImage == true) != 4)
+                throw new Exception("Rule 7.6: After 4 blind picks, all 4 placed Basic War Tiles must be revealed privately with decoded artwork!");
+            await vm.ExecuteHumanActionAsync(new ActionDto { Type = "ConfirmBasicWarSetup" });
+            if (vm.IsBasicWarTileSetupOpen)
+                throw new Exception("ConfirmBasicWarSetup failed to close Basic War Tile setup modal.");
+            Console.WriteLine("[SmokeTest] Verified Rule 7.6 blind Basic War Tile setup (4 face-down picks -> private reveal -> Continue)!");
+
             if (!vm.HasPendingWarBox || vm.PendingWarAbbreviation != "WSS" || vm.PendingWarTheaters.Count != 4 ||
                 vm.PendingWarTheaters[0].Name != "Central Europe" ||
                 vm.PendingWarTheaters[0].BritainTileCount != 1 || vm.PendingWarTheaters[0].FranceTileCount != 2)
@@ -316,7 +332,11 @@ public partial class App : Application
                 throw new Exception($"Expected 5+4 Investment Tile grid, got {vm.TurnTilesTopRow.Count}+{vm.TurnTilesBottomRow.Count}");
             if (vm.Phase == "ActionRoundSelectTile" && vm.ActivePlayer == "Britain")
             {
-                var tile = vm.AvailableTiles.FirstOrDefault(t => t.IsAvailable)
+                var tile = vm.AvailableTiles.FirstOrDefault(t =>
+                        t.IsAvailable
+                        && t.Name.Contains("Military", StringComparison.OrdinalIgnoreCase)
+                        && t.Name.Contains("Diplomacy", StringComparison.OrdinalIgnoreCase))
+                    ?? vm.AvailableTiles.FirstOrDefault(t => t.IsAvailable)
                     ?? throw new Exception("No draftable Investment Tile available.");
                 await vm.ExecuteHumanActionAsync(new ActionDto { Type = "DraftInvestmentTile", TileIdx = tile.TileIndex });
                 var activeTileVm = vm.TurnTilesTopRow.Concat(vm.TurnTilesBottomRow).FirstOrDefault(t => t.IsActiveTile);
@@ -366,19 +386,27 @@ public partial class App : Application
                     throw new Exception($"Expected invalid space click feedback in StatusBanner mentioning '{legalPolitical.Name}', got: '{vm.StatusBanner}'");
                 Console.WriteLine($"[SmokeTest] Verified invalid click feedback: '{vm.StatusBanner}'");
 
-                // Verify Rule 5.6.1 two-step Bonus War Tile draw -> Royal Purple Placement Modal -> Theater Placement!
+                // Verify Rule 5.6.1 two-step Bonus War Tile draw:
+                // Step 1 (face-down shuffled pool) -> Step 2 (private flip + theater placement) -> Fog-of-War Action Log!
                 if (vm.CanBuyBonusWarTile)
                 {
                     await vm.ExecuteHumanActionAsync(new ActionDto { Type = "BuyBonusWarTile" });
-                    if (!vm.IsBonusWarTilePlacementOpen || !vm.HasPendingBonusWarTileImage || vm.BonusWarTheaterOptions.Count == 0)
-                        throw new Exception($"Expected Rule 5.6.1 Placement Modal to open with face-up artwork after BuyBonusWarTile (Open={vm.IsBonusWarTilePlacementOpen}, Img={vm.HasPendingBonusWarTileImage}, Theaters={vm.BonusWarTheaterOptions.Count}).");
+                    if (!vm.IsBonusWarTilePlacementOpen || !vm.IsBonusWarTileUnpicked || vm.BonusWarFaceDownPool.Count == 0 || !vm.BonusWarFaceDownPool[0].HasBackImage)
+                        throw new Exception($"Expected Rule 5.6.1 Step 1 face-down Bonus War Tile pool after BuyBonusWarTile (Open={vm.IsBonusWarTilePlacementOpen}, Unpicked={vm.IsBonusWarTileUnpicked}, Pool={vm.BonusWarFaceDownPool.Count}).");
+
+                    await vm.ExecuteHumanActionAsync(new ActionDto { Type = "PickBonusWarTile", PoolSlotIdx = 0 });
+                    if (!vm.IsBonusWarTilePlacementOpen || !vm.IsBonusWarTilePicked || !vm.HasPendingBonusWarTileImage || vm.BonusWarTheaterOptions.Count == 0)
+                        throw new Exception($"Expected Rule 5.6.1 Step 2 private flip & Theater selector after PickBonusWarTile (Open={vm.IsBonusWarTilePlacementOpen}, Picked={vm.IsBonusWarTilePicked}, Img={vm.HasPendingBonusWarTileImage}, Theaters={vm.BonusWarTheaterOptions.Count}).");
+
                     string drawnName = vm.PendingBonusWarTileName;
                     var targetTheater = vm.BonusWarTheaterOptions.First(t => !t.IsFull && t.CanSelect);
                     targetTheater.SelectCommand?.Execute(null);
                     await Task.Delay(80);
                     if (vm.IsBonusWarTilePlacementOpen)
                         throw new Exception("Placement Modal did not close after placing Bonus War Tile.");
-                    Console.WriteLine($"[SmokeTest] Verified Rule 5.6.1 Bonus War Tile Modal: drew '{drawnName}' -> placed in '{targetTheater.Name}'!");
+                    if (!string.IsNullOrWhiteSpace(drawnName) && vm.ActionLog.Any(l => l.Contains(drawnName, StringComparison.OrdinalIgnoreCase)))
+                        throw new Exception($"Fog of War violation: drawn Bonus War Tile name '{drawnName}' leaked into ActionLog!");
+                    Console.WriteLine($"[SmokeTest] Verified Rule 5.6.1 Bonus War Tile Modal (face-down pool -> private flip -> placed in '{targetTheater.Name}', zero ActionLog leakage)!");
                 }
 
                 await vm.ExecuteHumanActionAsync(new ActionDto { Type = "EndActionRound" });
@@ -531,6 +559,13 @@ public partial class App : Application
         {
             if (!string.IsNullOrWhiteSpace(wt.ImageFile) && seenWarImg.Add(wt.ImageFile))
                 AssertLoads($"WarTile/{wt.Id}", wt.ImageFile);
+        }
+        // Verify all 10 official face-down Basic & Bonus War Tile backs via AssetImageLoader.ResolveWarTileBackPath
+        foreach (string fac in new[] { "Britain", "France" })
+        {
+            AssertLoads($"WarTileBack/Basic/{fac}", AssetImageLoader.ResolveWarTileBackPath("Wss", fac, isBonus: false));
+            foreach (string wc in new[] { "Wss", "Was", "SevenYears", "Awi" })
+                AssertLoads($"WarTileBack/{wc}/{fac}", AssetImageLoader.ResolveWarTileBackPath(wc, fac, isBonus: true));
         }
 
         // 3. Core Counters + Jacobite Markers + All Vassal Conflict Counters + 22 Advantage Tiles

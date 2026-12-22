@@ -28,6 +28,45 @@ public sealed class WarTileVisualViewModel : ViewModelBase
 }
 
 /// <summary>
+/// Represents a single clickable face-down Basic or Bonus War Tile inside the Rule 7.6 / Rule 5.6.1
+/// interactive tile draw modals. Each slot maps to a live shuffled tile in the Rust pool.
+/// </summary>
+public sealed class FaceDownWarTileSlotViewModel : ViewModelBase
+{
+    public int SlotIndex { get; init; }
+    public string SlotNumberText => $"#{SlotIndex + 1}";
+    public BitmapImage? BackImage { get; init; }
+    public bool HasBackImage => BackImage is not null;
+    public string ToolTipText { get; init; } = string.Empty;
+    public ICommand? PickCommand { get; init; }
+}
+
+/// <summary>
+/// Represents one Theater slot (`1..4`, or `1..3` in AWI) inside the Rule 7.6 Basic War Tile
+/// blind setup modal: shows waiting / next target / face-down placed / private post-placement reveal.
+/// </summary>
+public sealed class BasicWarTheaterProgressViewModel : ViewModelBase
+{
+    public int Position { get; init; }
+    public string TheaterName { get; init; } = string.Empty;
+    public bool IsPlaced { get; init; }
+    public bool IsNextTarget { get; init; }
+    public bool IsRevealed { get; init; }
+    public bool ShowFaceDown => IsPlaced && !IsRevealed;
+    public bool ShowEmptyPlaceholder => !IsPlaced;
+    public BitmapImage? BackImage { get; init; }
+    public WarTileVisualViewModel? RevealedTile { get; init; }
+
+    public string StatusLabel => IsRevealed && RevealedTile is not null
+        ? $"{RevealedTile.Name} ({RevealedTile.StrengthText})"
+        : IsPlaced
+            ? "Placed (Face-Down)"
+            : IsNextTarget
+                ? "Next Assignment"
+                : "Awaiting Tile";
+}
+
+/// <summary>
 /// Represents one of the 4 stacked regional conflict rows inside the Left Sidebar's
 /// Pending War Theater Box (Positions 1..4).
 /// </summary>

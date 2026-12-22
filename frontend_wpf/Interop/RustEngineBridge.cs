@@ -52,6 +52,21 @@ public sealed class RustEngineBridge : IDisposable
     }
 
     /// <summary>
+    /// Configures which faction (<c>"Britain"</c> or <c>"France"</c>) uses interactive Rule 7.6
+    /// blind Basic War Tile setup.
+    /// </summary>
+    public void SetHumanFaction(string faction)
+    {
+        uint factionIdx = string.Equals(faction, "France", StringComparison.OrdinalIgnoreCase) ? 1u : 0u;
+        lock (GlobalFfiLock)
+        {
+            ThrowIfDisposed();
+            _ = NativeMethods.set_human_faction(_handle.DangerousGetHandle(), factionIdx);
+            GC.KeepAlive(this);
+        }
+    }
+
+    /// <summary>
     /// Returns the full JSON snapshot containing <c>state</c> and <c>legal_actions</c>.
     /// </summary>
     public string GetUiStateJson()
@@ -261,6 +276,9 @@ public sealed class RustEngineBridge : IDisposable
         internal static extern IntPtr init_game(
             [MarshalAs(UnmanagedType.LPUTF8Str)] string dataDirPath,
             ulong seed);
+
+        [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int set_human_faction(IntPtr handle, uint factionIdx);
 
         [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         internal static extern IntPtr get_ui_state_json(IntPtr handle);

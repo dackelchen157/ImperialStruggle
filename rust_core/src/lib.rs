@@ -126,8 +126,29 @@ pub fn import_engine_save_json(engine: &mut EngineHandle, json_str: &str) -> Res
 }
 
 #[derive(Serialize)]
+struct PendingBasicWarSetupView {
+    war_code: data::WarCode,
+    abbreviation: String,
+    full_name: String,
+    faction: data::Faction,
+    face_down_count: usize,
+    placed_count: usize,
+    required_count: u8,
+    is_complete: bool,
+    theater_names: Vec<String>,
+    /// Populated ONLY once `is_complete == true` (all 4, or 3 for AWI, Basic War Tiles placed)
+    /// so the owning player sees all placed Basic War Tiles privately before closing.
+    revealed_placed_tiles: Vec<RevealedWarTileView>,
+}
+
+#[derive(Serialize)]
 struct PendingWarTileView {
     faction: data::Faction,
+    war_code: data::WarCode,
+    war_abbreviation: String,
+    war_full_name: String,
+    is_picked: bool,
+    face_down_count: usize,
     tile_idx: usize,
     tile_id: String,
     name: String,
@@ -241,12 +262,34 @@ struct UiStateSnapshot<'a> {
     eligible_debt_ap_types: Vec<ApType>,
     /// Rule 9.1: Eligible AP types the active player may convert Treaty Points (1 TP -> +1 AP) into this AR.
     eligible_tp_ap_types: Vec<ApType>,
-    /// Rule 5.6.1: Drawn Bonus War Tile details exposed to the drawing player for theater placement.
+    /// Rule 7.6: Interactive blind sequential Basic War Tile setup view.
+    pending_basic_war_setup: Option<PendingBasicWarSetupView>,
+    /// Rule 5.6.1: Drawn Bonus War Tile details exposed to the drawing player for face-down pick & theater placement.
     pending_bonus_war_tile: Option<PendingWarTileView>,
     /// Interactive theater-by-theater War Resolution view (populated during `Phase::WarResolution`).
     war_resolution: Option<WarResolutionView>,
     /// Interactive Peace Turn Scoring (Rule 4.1.12) breakdown (populated while `Phase::Scoring`).
     scoring_summary: Option<PeaceScoringSummary>,
+}
+
+/// Configures which faction (`0 = Britain`, `1 = France`) uses interactive Rule 7.6
+/// blind Basic War Tile setup. Returns `1` on success, `0` on invalid handle/faction.
+#[no_mangle]
+pub unsafe extern "C" fn set_human_faction(handle: *mut EngineHandle, faction_idx: u32) -> i32 {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        if handle.is_null() {
+            return 0;
+        }
+        let faction = match faction_idx {
+            0 => data::Faction::Britain,
+            1 => data::Faction::France,
+            _ => return 0,
+        };
+        let engine = &mut *handle;
+        engine.state.enable_interactive_basic_war_setup(faction, &engine.data);
+        1
+    }))
+    .unwrap_or(0)
 }
 
 /// Initializes a new Imperial Struggle game engine from the JSON `data/` directory.
@@ -295,7 +338,78 @@ fn build_ui_state_json_inner(engine: &EngineHandle) -> *mut c_char {
     }
     let eligible_debt_ap_types = eligible_debt_ap_types(&engine.state, &engine.data);
     let eligible_tp_ap_types = eligible_tp_ap_types(&engine.state, &engine.data);
+    let pending_basic_war_setup = engine.state.pending_basic_war_setup.as_ref().map(|pb| {
+        let is_complete =
+            (pb.placed_tiles.len() as u8) >= pb.required_count || pb.face_down_pool.is_empty();
+        let theater_names: Vec<String> = pb
+            .war_code
+            .theater_names()
+            .into_iter()
+            .take(pb.required_count as usize)
+            .map(|s| s.to_string())
+            .collect();
+        let revealed_placed_tiles = if is_complete {
+            pb.placed_tiles
+                .iter()
+                .filter_map(|&tid| {
+                    let wt = engine.data.war_tiles.get(tid)?;
+                    Some(RevealedWarTileView {
+                        tile_idx: tid,
+                        tile_id: wt.id.clone(),
+                        name: wt.name.clone(),
+                        strength: wt.strength,
+                        is_basic: wt.is_basic,
+                        effect: if wt.bonus_effects_text.is_empty() {
+                            String::new()
+                        } else {
+                            wt.bonus_effects_text.join(" • ")
+                        },
+                        image_path: wt.image_file.clone(),
+                    })
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        PendingBasicWarSetupView {
+            war_code: pb.war_code,
+            abbreviation: pb.war_code.display_abbr().to_string(),
+            full_name: pb.war_code.full_name().to_string(),
+            faction: pb.faction,
+            face_down_count: pb.face_down_pool.len(),
+            placed_count: pb.placed_tiles.len(),
+            required_count: pb.required_count,
+            is_complete,
+            theater_names,
+            revealed_placed_tiles,
+        }
+    });
     let pending_bonus_war_tile = engine.state.pending_bonus_war_tile.as_ref().and_then(|p| {
+        let war_code = engine
+            .state
+            .upcoming_war
+            .as_ref()
+            .map_or(data::WarCode::Wss, |uw| uw.war_code);
+        let war_abbreviation = war_code.display_abbr().to_string();
+        let war_full_name = war_code.full_name().to_string();
+        if !p.is_picked {
+            return Some(PendingWarTileView {
+                faction: p.faction,
+                war_code,
+                war_abbreviation,
+                war_full_name,
+                is_picked: false,
+                face_down_count: p.face_down_pool.len(),
+                tile_idx: 0,
+                tile_id: String::new(),
+                name: String::new(),
+                strength: 0,
+                effect: String::new(),
+                image_path: String::new(),
+                remaining_draws_after: p.remaining_draws_after,
+                forced_theater_idx: p.forced_theater_idx,
+            });
+        }
         let wt = engine.data.war_tiles.get(p.tile_idx)?;
         let eff_text = if wt.bonus_effects_text.is_empty() {
             String::new()
@@ -304,6 +418,11 @@ fn build_ui_state_json_inner(engine: &EngineHandle) -> *mut c_char {
         };
         Some(PendingWarTileView {
             faction: p.faction,
+            war_code,
+            war_abbreviation,
+            war_full_name,
+            is_picked: true,
+            face_down_count: 0,
             tile_idx: p.tile_idx,
             tile_id: wt.id.clone(),
             name: wt.name.clone(),
@@ -502,6 +621,7 @@ fn build_ui_state_json_inner(engine: &EngineHandle) -> *mut c_char {
         event_card_targets,
         eligible_debt_ap_types,
         eligible_tp_ap_types,
+        pending_basic_war_setup,
         pending_bonus_war_tile,
         war_resolution,
         scoring_summary,
@@ -614,6 +734,7 @@ pub unsafe extern "C" fn compute_ai_move_json(
             .pending_bonus_war_tile
             .as_ref()
             .map(|p| p.faction)
+            .or_else(|| engine.state.pending_basic_war_setup.as_ref().map(|pb| pb.faction))
             .or_else(|| {
                 engine.state.active_war_resolution.as_ref().and_then(|a| {
                     if a.phase_step == state::WarResolutionStep::SelectingWarTileCasualty {
@@ -684,6 +805,7 @@ pub unsafe extern "C" fn compute_ai_move_ms_json(
             .pending_bonus_war_tile
             .as_ref()
             .map(|p| p.faction)
+            .or_else(|| engine.state.pending_basic_war_setup.as_ref().map(|pb| pb.faction))
             .or_else(|| {
                 engine.state.active_war_resolution.as_ref().and_then(|a| {
                     if a.phase_step == state::WarResolutionStep::SelectingWarTileCasualty {

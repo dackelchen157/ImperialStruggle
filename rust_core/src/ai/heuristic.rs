@@ -214,6 +214,9 @@ pub fn score_action_prior(
     let opp_align = Alignment::from_faction(faction.opponent());
     match action {
         Action::SetupTurn
+        | Action::PickBasicWarTile { .. }
+        | Action::ConfirmBasicWarSetup
+        | Action::PickBonusWarTile { .. }
         | Action::ResolveScoring
         | Action::ResolveWar
         | Action::ResolveNextWarTheater
@@ -446,6 +449,9 @@ pub fn score_action_prior(
             let Some(pending) = &state.pending_bonus_war_tile else {
                 return 1.0;
             };
+            if !pending.is_picked {
+                return 1.0;
+            }
             let Some(drawn_wt) = data.war_tiles.get(pending.tile_idx) else {
                 return 1.0;
             };

@@ -107,7 +107,13 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     private bool _isWarTileModalOpen;
     private string _warTileModalTitle = string.Empty;
     private string _warTileModalSubtitle = string.Empty;
+    private bool _isBasicWarTileSetupOpen;
+    private string _basicWarSetupTitle = "BASIC WAR TILE SETUP";
+    private string _basicWarSetupSubtitle = string.Empty;
+    private string _basicWarSetupProgressText = string.Empty;
+    private bool _basicWarSetupIsComplete;
     private bool _isBonusWarTilePlacementOpen;
+    private bool _isBonusWarTilePicked = true;
     private string _pendingBonusWarTileTitle = "PLACE BONUS WAR TILE";
     private string _pendingBonusWarTileSubtitle = "Choose a regional conflict (max 2 Bonus War Tiles per theater)";
     private string _pendingBonusWarTileName = string.Empty;
@@ -193,6 +199,9 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         OpenRemovedPileCommand = new RelayCommand(() => OpenPileModal("Removed From Game", RemovedPileCards));
         ClosePileModalCommand = new RelayCommand(() => IsPileModalOpen = false);
         CloseWarTileModalCommand = new RelayCommand(() => IsWarTileModalOpen = false);
+        ConfirmBasicWarTileSetupCommand = new AsyncRelayCommand(
+            () => ExecuteHumanActionAsync(new ActionDto { Type = "ConfirmBasicWarSetup" }),
+            () => IsBasicWarTileSetupOpen && BasicWarSetupIsComplete && !_isAiThinking);
         ConfirmBumpPlacementCommand = new AsyncRelayCommand(ConfirmBumpPlacementAsync, () => CanConfirmBumpPlacement);
         CancelBumpSelectionCommand = new RelayCommand(ClearBumpSelection);
         AdvanceWarTheaterCommand = new AsyncRelayCommand(
@@ -887,7 +896,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     public int ActionRound { get => _actionRound; private set => SetProperty(ref _actionRound, value); }
     public string? Winner { get => _winner; private set => SetProperty(ref _winner, value); }
 
-    public bool IsEventHandDiscardPhase => _phase == "EventHandDiscard" && _activePlayer == _selectedHumanFaction && !_isAiThinking;
+    public bool IsEventHandDiscardPhase => _phase == "EventHandDiscard" && _activePlayer == _selectedHumanFaction && !_isAiThinking && !_isBasicWarTileSetupOpen;
     public string EventHandDiscardBannerText
     {
         get
@@ -897,7 +906,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             return $"Section 4.1.2 — Excess Event Cards ({count} / 3): Inspect your hand below (pan/zoom map freely) and click '✕ DISCARD' on {excess} card{(excess == 1 ? "" : "s")}.";
         }
     }
-    public bool IsMinistrySelectionPhase => _phase == "MinistrySelection" && _activePlayer == _selectedHumanFaction && !_isAiThinking;
+    public bool IsMinistrySelectionPhase => _phase == "MinistrySelection" && _activePlayer == _selectedHumanFaction && !_isAiThinking && !_isBasicWarTileSetupOpen;
     public bool IsPlayEventPhase => _phase == "ActionRoundPlayEvent" && _activePlayer == _selectedHumanFaction && !_isAiThinking;
     public bool IsSpendApPhase => _phase == "ActionRoundSpendAp" && _activePlayer == _selectedHumanFaction && !_isAiThinking;
 
@@ -983,11 +992,68 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     public string WarTileModalTitle { get => _warTileModalTitle; private set => SetProperty(ref _warTileModalTitle, value); }
     public string WarTileModalSubtitle { get => _warTileModalSubtitle; private set => SetProperty(ref _warTileModalSubtitle, value); }
 
+    public bool IsBasicWarTileSetupOpen
+    {
+        get => _isBasicWarTileSetupOpen;
+        private set
+        {
+            if (SetProperty(ref _isBasicWarTileSetupOpen, value))
+            {
+                OnPropertyChanged(nameof(IsMinistrySelectionPhase));
+                OnPropertyChanged(nameof(IsMinistryModalVisible));
+                OnPropertyChanged(nameof(IsMinistryModalMinimizedBannerVisible));
+                OnPropertyChanged(nameof(IsEventHandDiscardPhase));
+            }
+        }
+    }
+
+    public string BasicWarSetupTitle
+    {
+        get => _basicWarSetupTitle;
+        private set => SetProperty(ref _basicWarSetupTitle, value);
+    }
+
+    public string BasicWarSetupSubtitle
+    {
+        get => _basicWarSetupSubtitle;
+        private set => SetProperty(ref _basicWarSetupSubtitle, value);
+    }
+
+    public string BasicWarSetupProgressText
+    {
+        get => _basicWarSetupProgressText;
+        private set => SetProperty(ref _basicWarSetupProgressText, value);
+    }
+
+    public bool BasicWarSetupIsComplete
+    {
+        get => _basicWarSetupIsComplete;
+        private set
+        {
+            if (SetProperty(ref _basicWarSetupIsComplete, value))
+                OnPropertyChanged(nameof(BasicWarSetupIsPicking));
+        }
+    }
+
+    public bool BasicWarSetupIsPicking => !BasicWarSetupIsComplete;
+
     public bool IsBonusWarTilePlacementOpen
     {
         get => _isBonusWarTilePlacementOpen;
         private set => SetProperty(ref _isBonusWarTilePlacementOpen, value);
     }
+
+    public bool IsBonusWarTilePicked
+    {
+        get => _isBonusWarTilePicked;
+        private set
+        {
+            if (SetProperty(ref _isBonusWarTilePicked, value))
+                OnPropertyChanged(nameof(IsBonusWarTileUnpicked));
+        }
+    }
+
+    public bool IsBonusWarTileUnpicked => !IsBonusWarTilePicked;
 
     public string PendingBonusWarTileTitle
     {
@@ -1362,6 +1428,9 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     public ObservableCollection<CardViewModel> PileModalCards { get; } = new();
     public ObservableCollection<WarTheaterSlotViewModel> PendingWarTheaters { get; } = new();
     public ObservableCollection<WarTileVisualViewModel> WarTileModalItems { get; } = new();
+    public ObservableCollection<FaceDownWarTileSlotViewModel> BasicWarSetupFaceDownTiles { get; } = new();
+    public ObservableCollection<BasicWarTheaterProgressViewModel> BasicWarSetupTheaters { get; } = new();
+    public ObservableCollection<FaceDownWarTileSlotViewModel> BonusWarFaceDownPool { get; } = new();
     public ObservableCollection<BonusWarTheaterOptionViewModel> BonusWarTheaterOptions { get; } = new();
     public ObservableCollection<BumpIncumbentTileOptionViewModel> BumpIncumbentTiles { get; } = new();
     public ObservableCollection<RelocateDestinationOptionViewModel> BumpRelocateDestinations { get; } = new();
@@ -1396,6 +1465,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     public RelayCommand OpenRemovedPileCommand { get; }
     public RelayCommand ClosePileModalCommand { get; }
     public RelayCommand CloseWarTileModalCommand { get; }
+    public AsyncRelayCommand ConfirmBasicWarTileSetupCommand { get; }
     public AsyncRelayCommand ConfirmBumpPlacementCommand { get; }
     public RelayCommand CancelBumpSelectionCommand { get; }
     public AsyncRelayCommand AdvanceWarTheaterCommand { get; }
@@ -1797,6 +1867,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         _bridge?.Dispose();
         ulong seed = seedOverride ?? (ulong)DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         _bridge = new RustEngineBridge(_dataDir, seed);
+        _bridge.SetHumanFaction(SelectedHumanFaction);
 
         ActionLog.Clear();
         CancelAiEventPreview();
@@ -1908,6 +1979,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                 ActionLog.Add(line);
         }
 
+        _bridge.SetHumanFaction(SelectedHumanFaction);
         string uiJson = _bridge.GetUiStateJson();
         ApplySnapshot(uiJson);
 
@@ -2371,7 +2443,14 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                     continue;
                 }
 
-                // If a Bonus War Tile placement is pending for the human player, stop and let the modal handle it
+                // Rule 7.6: If blind Basic War Tile setup is pending for the human player, stop and let the modal handle it
+                if (_snapshot.PendingBasicWarSetup is { } pbws && pbws.Faction == _selectedHumanFaction)
+                {
+                    StatusBanner = BuildHumanPromptBanner();
+                    break;
+                }
+
+                // Rule 5.6.1: If a Bonus War Tile draw/placement is pending for the human player, stop and let the modal handle it
                 if (_snapshot.PendingBonusWarTile is { } pbwt && pbwt.Faction == _selectedHumanFaction)
                 {
                     StatusBanner = BuildHumanPromptBanner();
@@ -2379,6 +2458,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                 }
 
                 if (_snapshot.State.ActivePlayer == _selectedHumanFaction
+                    && (_snapshot.PendingBasicWarSetup is null || _snapshot.PendingBasicWarSetup.Faction == _selectedHumanFaction)
                     && (_snapshot.PendingBonusWarTile is null || _snapshot.PendingBonusWarTile.Faction == _selectedHumanFaction))
                 {
                     WriteRollingAutosaveSafe();
@@ -2389,6 +2469,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                 // AI's turn -> execute IS-MCTS asynchronously on a dedicated 4 MB-stack worker thread
                 IsAiThinking = true;
                 string aiFaction = _snapshot.PendingBonusWarTile?.Faction
+                    ?? _snapshot.PendingBasicWarSetup?.Faction
                     ?? _snapshot.WarResolution?.PendingCasualty?.AffectedFaction
                     ?? _snapshot.WarResolution?.ConquestWinner
                     ?? _snapshot.State.ActivePlayer;
@@ -2732,6 +2813,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         UpdateTurnTrackJacobiteMarkers(jacobiteVictories: 1, jacobiteDefeated: false);
         UpdateRegionalAwardTiles(st);
         RebuildPendingWarTheaters(st);
+        RebuildPendingBasicWarSetupModal(snap);
         RebuildPendingBonusWarTileModal(snap, isHumanTurn);
         RebuildWarResolutionModal(snap);
         RebuildScoringModal(snap);
@@ -3990,8 +4072,15 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         if (HasActiveWarResolution)
             return WarResPhaseStatus;
 
+        if (IsBasicWarTileSetupOpen)
+            return BasicWarSetupIsComplete
+                ? $"Rule 7.6 — Review your privately revealed {BasicWarSetupTitle} tiles and click Continue."
+                : $"Rule 7.6 — {BasicWarSetupProgressText}";
+
         if (IsBonusWarTilePlacementOpen)
-            return $"Rule 5.6.1 — Place your drawn Bonus War Tile [{PendingBonusWarTileName} ({PendingBonusWarTileStrengthText})] into a {PendingWarAbbreviation} theater.";
+            return IsBonusWarTileUnpicked
+                ? $"Rule 5.6.1 — Click a face-down {PendingWarAbbreviation} Bonus War Tile to draw and inspect it privately."
+                : $"Rule 5.6.1 — Assign your drawn Bonus War Tile into a {PendingWarAbbreviation} theater.";
 
         return _phase switch
         {
@@ -4011,18 +4100,25 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             AppendEnginePublicLogDelta(beforeSnap, afterSnap);
             return;
         }
+        if (act.Type == "PickBasicWarTile")
+        {
+            int pos = afterSnap.PendingBasicWarSetup?.PlacedCount ?? 1;
+            AddLog($"{SelectedHumanFaction} draws a Basic War Tile into Theater {pos}");
+            return;
+        }
+        if (act.Type == "ConfirmBasicWarSetup")
+        {
+            return;
+        }
         if (act.Type == "BuyBonusWarTile")
         {
-            var p = afterSnap.PendingBonusWarTile;
-            if (p is not null && p.Faction == SelectedHumanFaction)
-            {
-                string s = p.Strength > 0 ? $"+{p.Strength}" : p.Strength.ToString();
-                AddLog($"{SelectedHumanFaction}: Drew Bonus War Tile [{p.Name} ({s})]");
-            }
-            else
-            {
-                AddLog($"{SelectedHumanFaction}: Drew a Bonus War Tile");
-            }
+            AddLog($"{SelectedHumanFaction} draws 1 Bonus War Tile");
+            return;
+        }
+        if (act.Type == "PickBonusWarTile")
+        {
+            // Strict Fog of War: never log drawn Bonus War Tile name or strength;
+            // theater assignment is logged cleanly upon PlaceBonusWarTile.
             return;
         }
         if (act.Type == "PlaceBonusWarTile")
@@ -4146,25 +4242,18 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     private void LogHumanPlacedBonusWarTile(ActionDto act, UiStateSnapshotDto beforeSnap, UiStateSnapshotDto afterSnap)
     {
         var uw = afterSnap.State.UpcomingWar;
+        int theaterPos = (act.TheaterIdx ?? 0) + 1;
         string tName = (uw is not null && act.TheaterIdx is int ti && ti >= 0 && ti < uw.Theaters.Count)
             ? uw.Theaters[ti].Name
             : "War Theater";
-        string tileLabel = "Bonus War Tile";
-        if (beforeSnap.PendingBonusWarTile is { } p)
+        // Strict Fog of War: NEVER log any War Tile name or strength value in the Action Log!
+        if (act.BumpTileIdx.HasValue && act.RelocateTheaterIdx is int dIdx && uw is not null && dIdx >= 0 && dIdx < uw.Theaters.Count)
         {
-            string s = p.Strength > 0 ? $"+{p.Strength}" : p.Strength.ToString();
-            tileLabel = $"{p.Name} ({s})";
-        }
-        if (act.BumpTileIdx is int bIdx && act.RelocateTheaterIdx is int dIdx && uw is not null && dIdx >= 0 && dIdx < uw.Theaters.Count)
-        {
-            string bumpedName = (_catalog is not null && bIdx >= 0 && bIdx < _catalog.Tiles.WarTiles.Count)
-                ? _catalog.Tiles.WarTiles[bIdx].Name
-                : $"Tile #{bIdx}";
-            AddLog($"{SelectedHumanFaction}: Placed [{tileLabel}] in {tName} (bumped [{bumpedName}] -> {uw.Theaters[dIdx].Name})");
+            AddLog($"{SelectedHumanFaction} assigns 1 Bonus War Tile to Theater {theaterPos} ({tName}) (relocating 1 Bonus War Tile to Theater {dIdx + 1} ({uw.Theaters[dIdx].Name}))");
         }
         else
         {
-            AddLog($"{SelectedHumanFaction}: Placed [{tileLabel}] in {tName}");
+            AddLog($"{SelectedHumanFaction} assigns 1 Bonus War Tile to Theater {theaterPos} ({tName})");
         }
     }
 
@@ -4360,16 +4449,8 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
             for (int k = bList.Count; k < aList.Count; k++)
             {
-                if (revealDetails && _catalog is not null && aList[k] >= 0 && aList[k] < _catalog.Tiles.WarTiles.Count)
-                {
-                    var wt = _catalog.Tiles.WarTiles[aList[k]];
-                    string strTxt = wt.Strength > 0 ? $"+{wt.Strength}" : wt.Strength.ToString();
-                    AddLog($"{faction}: Placed War Tile [{wt.Name} ({strTxt})] in {ath.Name}");
-                }
-                else
-                {
-                    AddLog($"{faction} places a hidden War Tile in {ath.Name}");
-                }
+                // Strict Fog of War: NEVER log drawn/placed War Tile names or strength values!
+                AddLog($"{faction} assigns 1 hidden War Tile to Theater {i + 1} ({ath.Name})");
             }
         }
     }
@@ -4576,6 +4657,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         SpendTpDipCommand.RaiseCanExecuteChanged();
         SpendTpEconCommand.RaiseCanExecuteChanged();
         SpendTpMilCommand.RaiseCanExecuteChanged();
+        ConfirmBasicWarTileSetupCommand.RaiseCanExecuteChanged();
         ConfirmBumpPlacementCommand.RaiseCanExecuteChanged();
         AdvanceWarTheaterCommand.RaiseCanExecuteChanged();
         FinishWarConquestCommand.RaiseCanExecuteChanged();
@@ -4854,15 +4936,151 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         HasActiveWarResolution = true;
     }
 
+    private void RebuildPendingBasicWarSetupModal(UiStateSnapshotDto snap)
+    {
+        var pb = snap.PendingBasicWarSetup;
+        if (pb is null || pb.Faction != _selectedHumanFaction)
+        {
+            IsBasicWarTileSetupOpen = false;
+            BasicWarSetupIsComplete = false;
+            BasicWarSetupFaceDownTiles.Clear();
+            BasicWarSetupTheaters.Clear();
+            return;
+        }
+
+        string backPath = AssetImageLoader.ResolveWarTileBackPath(pb.WarCode, pb.Faction, isBonus: false);
+        var backImg = AssetImageLoader.TryLoad(backPath);
+
+        BasicWarSetupTitle = $"{pb.Abbreviation} Basic War Tile Setup ({pb.FullName})";
+        BasicWarSetupIsComplete = pb.IsComplete;
+
+        if (pb.IsComplete)
+        {
+            BasicWarSetupSubtitle = "All Basic War Tiles have been placed blindly! Review your privately revealed Basic War Tiles below, then click Continue.";
+            BasicWarSetupProgressText = $"Complete: {pb.PlacedCount} / {pb.RequiredCount} Basic War Tiles Placed";
+        }
+        else
+        {
+            int nextPos = pb.PlacedCount + 1;
+            string nextName = (pb.PlacedCount >= 0 && pb.PlacedCount < pb.TheaterNames.Count)
+                ? pb.TheaterNames[pb.PlacedCount]
+                : $"Theater {nextPos}";
+            BasicWarSetupSubtitle = $"Rule 7.6 — Click a face-down Basic War Tile below to assign it blindly to Theater {nextPos} ({nextName}). Tiles stay hidden until all {pb.RequiredCount} are placed.";
+            BasicWarSetupProgressText = $"Pick {nextPos} of {pb.RequiredCount} → Assigning to Theater {nextPos}: {nextName}";
+        }
+
+        BasicWarSetupTheaters.Clear();
+        for (int i = 0; i < pb.RequiredCount; i++)
+        {
+            string tName = i < pb.TheaterNames.Count ? pb.TheaterNames[i] : $"Theater {i + 1}";
+            bool isPlaced = i < pb.PlacedCount;
+            bool isNext = !pb.IsComplete && i == pb.PlacedCount;
+            WarTileVisualViewModel? revealedVm = null;
+            if (pb.IsComplete && i < pb.RevealedPlacedTiles.Count)
+            {
+                var rt = pb.RevealedPlacedTiles[i];
+                revealedVm = new WarTileVisualViewModel
+                {
+                    Id = rt.TileId,
+                    Name = rt.Name,
+                    TileClass = "Basic",
+                    Strength = rt.Strength,
+                    EffectText = rt.Effect,
+                    ImageFile = rt.ImagePath,
+                    TileImage = AssetImageLoader.TryLoad(rt.ImagePath)
+                };
+            }
+
+            BasicWarSetupTheaters.Add(new BasicWarTheaterProgressViewModel
+            {
+                Position = i + 1,
+                TheaterName = tName,
+                IsPlaced = isPlaced,
+                IsNextTarget = isNext,
+                IsRevealed = revealedVm is not null,
+                BackImage = backImg,
+                RevealedTile = revealedVm
+            });
+        }
+
+        BasicWarSetupFaceDownTiles.Clear();
+        if (!pb.IsComplete)
+        {
+            for (int slot = 0; slot < pb.FaceDownCount; slot++)
+            {
+                int capturedSlot = slot;
+                int nextPos = pb.PlacedCount + 1;
+                string nextName = (pb.PlacedCount >= 0 && pb.PlacedCount < pb.TheaterNames.Count)
+                    ? pb.TheaterNames[pb.PlacedCount]
+                    : $"Theater {nextPos}";
+                BasicWarSetupFaceDownTiles.Add(new FaceDownWarTileSlotViewModel
+                {
+                    SlotIndex = slot,
+                    BackImage = backImg,
+                    ToolTipText = $"Click to blindly place face-down Basic War Tile #{slot + 1} into Theater {nextPos} ({nextName})",
+                    PickCommand = new AsyncRelayCommand(() => ExecuteHumanActionAsync(new ActionDto
+                    {
+                        Type = "PickBasicWarTile",
+                        PoolSlotIdx = capturedSlot
+                    }))
+                });
+            }
+        }
+
+        IsBasicWarTileSetupOpen = true;
+        ConfirmBasicWarTileSetupCommand.RaiseCanExecuteChanged();
+    }
+
     private void RebuildPendingBonusWarTileModal(UiStateSnapshotDto snap, bool isHumanTurn)
     {
         var pending = snap.PendingBonusWarTile;
         var uw = snap.State.UpcomingWar;
-        if (!isHumanTurn || pending is null || pending.Faction != _selectedHumanFaction || uw is null || _catalog is null)
+        if (pending is null || pending.Faction != _selectedHumanFaction || uw is null || _catalog is null)
         {
             IsBonusWarTilePlacementOpen = false;
+            IsBonusWarTilePicked = true;
+            BonusWarFaceDownPool.Clear();
             ClearBumpSelection();
             BonusWarTheaterOptions.Clear();
+            return;
+        }
+
+        IsBonusWarTilePicked = pending.IsPicked;
+        BonusWarFaceDownPool.Clear();
+
+        if (!pending.IsPicked)
+        {
+            string backPath = AssetImageLoader.ResolveWarTileBackPath(pending.WarCode, pending.Faction, isBonus: true);
+            var backImg = AssetImageLoader.TryLoad(backPath);
+
+            PendingBonusWarTileTitle = $"Draw Bonus War Tile — {uw.Abbreviation} ({uw.FullName})";
+            PendingBonusWarTileSubtitle = pending.RemainingDrawsAfter > 0
+                ? $"Rule 5.6.1 — Click 1 face-down Bonus War Tile below to inspect it privately (your pick is final) • +{pending.RemainingDrawsAfter} more draw(s) queued"
+                : $"Rule 5.6.1 — Click 1 of the {pending.FaceDownCount} remaining face-down Bonus War Tiles below to inspect it privately (your pick is final)";
+            PendingBonusWarTileName = string.Empty;
+            PendingBonusWarTileStrengthText = string.Empty;
+            PendingBonusWarTileEffectText = string.Empty;
+            PendingBonusWarTileImage = null;
+            ClearBumpSelection();
+            BonusWarTheaterOptions.Clear();
+
+            for (int slot = 0; slot < pending.FaceDownCount; slot++)
+            {
+                int capturedSlot = slot;
+                BonusWarFaceDownPool.Add(new FaceDownWarTileSlotViewModel
+                {
+                    SlotIndex = slot,
+                    BackImage = backImg,
+                    ToolTipText = $"Click to draw face-down {uw.Abbreviation} Bonus War Tile #{slot + 1} (final pick — flips face-up privately)",
+                    PickCommand = new AsyncRelayCommand(() => ExecuteHumanActionAsync(new ActionDto
+                    {
+                        Type = "PickBonusWarTile",
+                        PoolSlotIdx = capturedSlot
+                    }))
+                });
+            }
+
+            IsBonusWarTilePlacementOpen = true;
             return;
         }
 

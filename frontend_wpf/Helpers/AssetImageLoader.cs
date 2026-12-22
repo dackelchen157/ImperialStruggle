@@ -72,6 +72,33 @@ public static class AssetImageLoader
             : "Assets/Counters/Markers_Conflict.png";
     }
 
+    /// <summary>
+    /// Resolves the authentic Vassal face-down War Tile back counter image path in <c>Assets/Counters/</c>:
+    /// - Basic War Tiles (shared across all 4 Wars): <c>Assets/Counters/WarTile_Basic_{BR|FR}-Back.png</c>
+    /// - Bonus War Tiles (per War × Faction): <c>Assets/Counters/WarTile_{WSS|WAS|7YW|AWI}_{BR|FR}-Bonus-Back.png</c>
+    /// </summary>
+    public static string ResolveWarTileBackPath(string? warCodeOrEra, string? faction, bool isBonus)
+    {
+        string fac = string.Equals(faction, "France", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(faction, "FR", StringComparison.OrdinalIgnoreCase)
+            ? "FR"
+            : "BR";
+
+        if (!isBonus)
+            return $"Assets/Counters/WarTile_Basic_{fac}-Back.png";
+
+        string normalizedWar = (warCodeOrEra ?? string.Empty).Trim().ToUpperInvariant() switch
+        {
+            "WSS" => "WSS",
+            "WAS" => "WAS",
+            "SEVENYEARS" or "SYW" or "7YW" => "7YW",
+            "AWI" => "AWI",
+            _ => "WSS"
+        };
+
+        return $"Assets/Counters/WarTile_{normalizedWar}_{fac}-Bonus-Back.png";
+    }
+
     public static BitmapImage? TryLoad(string? relativeAssetPath)
     {
         if (string.IsNullOrWhiteSpace(relativeAssetPath))

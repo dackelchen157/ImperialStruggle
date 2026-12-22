@@ -185,12 +185,43 @@ pub struct UpcomingWarState {
     pub remaining_bonus_pool: [Vec<usize>; 2],
 }
 
-/// Rule 5.6.1: A drawn Bonus War Tile awaiting theater placement (and optional bump/relocation)
-/// by `faction`. Exposed to the drawing player only (masked from the opponent by `CardTracker`).
+/// Rule 7.6: Interactive blind sequential Basic War Tile setup for a faction at the start of a War.
+/// Player clicks face-down tiles one-by-one into Theater 1 -> 2 -> 3 -> 4 (or 1 -> 2 -> 3 in AWI)
+/// without seeing their front faces until all Basic tiles for that War are placed, then sees all
+/// placed Basic tiles privately before closing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PendingBasicWarSetup {
+    pub war_code: WarCode,
+    pub faction: Faction,
+    /// Shuffled face-down Basic War Tile pool (each slot maps to an actual remaining Basic War Tile idx).
+    pub face_down_pool: Vec<usize>,
+    /// Basic War Tile indices placed so far in sequential Theater order (index 0 = Theater 1, ...).
+    pub placed_tiles: Vec<usize>,
+    /// Number of Basic War Tiles to place for this War (4 for WSS/WAS/7YW; 3 for AWI).
+    pub required_count: u8,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+/// Rule 5.6.1: A Bonus War Tile draw awaiting (1) face-down pick from the remaining pool
+/// (`is_picked == false`), then (2) private reveal & theater placement / optional bump-relocation
+/// (`is_picked == true`). Exposed to the drawing player only (masked from opponent by `CardTracker`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PendingWarTileDraw {
     pub faction: Faction,
+    /// `false` while the player is choosing 1 face-down Bonus War Tile from `face_down_pool`;
+    /// `true` once picked & flipped face-up privately (final pick — ready for `PlaceBonusWarTile`).
+    /// Defaults to `true` for backwards compatibility with pre-update save files.
+    #[serde(default = "default_true")]
+    pub is_picked: bool,
+    /// Drawn Bonus War Tile index (valid when `is_picked == true`).
+    #[serde(default)]
     pub tile_idx: usize,
+    /// Shuffled remaining un-drawn Bonus War Tile pool for this War & faction (when `is_picked == false`).
+    #[serde(default)]
+    pub face_down_pool: Vec<usize>,
     /// Optional theater restriction (None = player may pick any active theater).
     #[serde(default)]
     pub forced_theater_idx: Option<usize>,
@@ -353,6 +384,25 @@ impl FastRng {
             slice.swap(i, j);
         }
     }
+
+    /// Mixes OS/wall-clock entropy into the PRNG state so interactive face-down War Tile draws
+    /// never repeat identical orderings when a save file is reloaded.
+    pub fn mix_os_entropy(&mut self) {
+        use std::collections::hash_map::RandomState;
+        use std::hash::{BuildHasher, Hasher};
+        use std::time::{SystemTime, UNIX_EPOCH};
+
+        let rs = RandomState::new();
+        let mut hasher = rs.build_hasher();
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0u128, |d| d.as_nanos());
+        hasher.write_u128(nanos);
+        hasher.write_u64(self.state);
+        let mixed = hasher.finish();
+        self.state ^= mixed.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        let _ = self.next_u64();
+    }
 }
 
 /// Complete, lightweight, Clone-able Imperial Struggle game state.
@@ -514,7 +564,13 @@ pub struct GameState {
     /// Pre-dealt War Tiles & public theater counts for the upcoming War Phase (WSS, WAS, SYW, AWI).
     #[serde(default)]
     pub upcoming_war: Option<UpcomingWarState>,
-    /// Rule 5.6.1: Drawn Bonus War Tile awaiting theater placement by the drawing faction.
+    /// Optional faction using interactive Rule 7.6 blind Basic War Tile setup (set for human player).
+    #[serde(default)]
+    pub interactive_basic_war_faction: Option<Faction>,
+    /// Rule 7.6: Interactive blind sequential Basic War Tile setup awaiting picks / reveal confirmation.
+    #[serde(default)]
+    pub pending_basic_war_setup: Option<PendingBasicWarSetup>,
+    /// Rule 5.6.1: Drawn Bonus War Tile awaiting face-down pick & theater placement by the drawing faction.
     #[serde(default)]
     pub pending_bonus_war_tile: Option<PendingWarTileDraw>,
     /// Interactive theater-by-theater War Resolution state (populated while resolving a War).
@@ -646,6 +702,8 @@ impl GameState {
             ministry_slot_exchanged: [[false, false], [false, false]],
             pending_war: None,
             upcoming_war: None,
+            interactive_basic_war_faction: None,
+            pending_basic_war_setup: None,
             pending_bonus_war_tile: None,
             active_war_resolution: None,
             last_war_vp_swing: 0,
@@ -658,9 +716,13 @@ impl GameState {
     }
 
     /// Initializes the upcoming War Display (`WSS`, `WAS`, `SYW`, or `AWI`):
-    /// - Deals 1 random Basic War Tile per player into each active regional conflict (4 for WSS/WAS/SYW; 3 for AWI).
-    /// - Per the Living Playbook, deals 1 random WSS Bonus War Tile to France in WSS Position 1 (Central Europe)
-    ///   so France starts WSS Position 1 with 2 tiles.
+    /// - For non-interactive (AI) factions: auto-deals 1 random Basic War Tile per active regional
+    ///   conflict sequentially (4 for WSS/WAS/SYW; 3 for AWI) without pausing.
+    /// - For `self.interactive_basic_war_faction` (human player, Rule 7.6): shuffles all 16 Basic War
+    ///   Tiles with OS entropy into `pending_basic_war_setup` so the player picks them blindly into
+    ///   Theater 1 -> 2 -> 3 -> 4 (or 1 -> 2 -> 3 for AWI) and views them privately once all are placed.
+    /// - Per the Living Playbook, deals 1 random WSS Bonus War Tile to France in WSS Position 1
+    ///   (Central Europe) so France starts WSS Position 1 with 1 Bonus War Tile (+ its Basic tile).
     pub fn setup_upcoming_war(&mut self, war: WarCode, data: &GameData) {
         let mut br_basic: Vec<usize> = data
             .war_tiles
@@ -687,13 +749,23 @@ impl GameState {
             .map(|t| t.idx)
             .collect();
 
-        self.rng.shuffle(&mut br_basic);
-        self.rng.shuffle(&mut fr_basic);
-        self.rng.shuffle(&mut br_bonus);
-        self.rng.shuffle(&mut fr_bonus);
+        if self.interactive_basic_war_faction.is_some() {
+            let mut war_rng = FastRng::new(self.rng.next_u64());
+            war_rng.mix_os_entropy();
+            war_rng.shuffle(&mut br_basic);
+            war_rng.shuffle(&mut fr_basic);
+            war_rng.shuffle(&mut br_bonus);
+            war_rng.shuffle(&mut fr_bonus);
+        } else {
+            self.rng.shuffle(&mut br_basic);
+            self.rng.shuffle(&mut fr_basic);
+            self.rng.shuffle(&mut br_bonus);
+            self.rng.shuffle(&mut fr_bonus);
+        }
 
         let names = war.theater_names();
         let active_count = war.theater_count();
+        let interactive_f = self.interactive_basic_war_faction;
         let mut theaters: [WarTheaterSlot; 4] = Default::default();
 
         for i in 0..4 {
@@ -701,11 +773,15 @@ impl GameState {
             let mut br_t = Vec::new();
             let mut fr_t = Vec::new();
             if is_used {
-                if let Some(tid) = br_basic.pop() {
-                    br_t.push(tid);
+                if interactive_f != Some(Faction::Britain) {
+                    if let Some(tid) = br_basic.pop() {
+                        br_t.push(tid);
+                    }
                 }
-                if let Some(tid) = fr_basic.pop() {
-                    fr_t.push(tid);
+                if interactive_f != Some(Faction::France) {
+                    if let Some(tid) = fr_basic.pop() {
+                        fr_t.push(tid);
+                    }
                 }
             }
             theaters[i] = WarTheaterSlot {
@@ -731,6 +807,30 @@ impl GameState {
             }
         }
 
+        self.pending_basic_war_setup = match interactive_f {
+            Some(Faction::Britain) => {
+                let pool = std::mem::take(&mut br_basic);
+                Some(PendingBasicWarSetup {
+                    war_code: war,
+                    faction: Faction::Britain,
+                    face_down_pool: pool,
+                    placed_tiles: Vec::new(),
+                    required_count: active_count as u8,
+                })
+            }
+            Some(Faction::France) => {
+                let pool = std::mem::take(&mut fr_basic);
+                Some(PendingBasicWarSetup {
+                    war_code: war,
+                    faction: Faction::France,
+                    face_down_pool: pool,
+                    placed_tiles: Vec::new(),
+                    required_count: active_count as u8,
+                })
+            }
+            None => None,
+        };
+
         self.upcoming_war = Some(UpcomingWarState {
             war_code: war,
             abbreviation: war.display_abbr().to_string(),
@@ -739,6 +839,17 @@ impl GameState {
             remaining_basic_pool: [br_basic, fr_basic],
             remaining_bonus_pool: [br_bonus, fr_bonus],
         });
+    }
+
+    /// Enables interactive Rule 7.6 blind Basic War Tile setup for `human_faction`.
+    /// When called at Turn 1 `TurnSetup` (right after `init_game`), re-opens `human_faction`'s
+    /// WSS Basic War Tile pool into `pending_basic_war_setup` (shuffled with OS entropy) while
+    /// keeping the AI's Basic tiles placed (and France's WSS Living Playbook Bonus tile intact).
+    pub fn enable_interactive_basic_war_setup(&mut self, human_faction: Faction, data: &GameData) {
+        self.interactive_basic_war_faction = Some(human_faction);
+        if self.turn == 1 && self.phase == Phase::TurnSetup && self.pending_basic_war_setup.is_none() {
+            self.setup_upcoming_war(WarCode::Wss, data);
+        }
     }
 
     /// Assigns 1 random Bonus War Tile for `faction` into an active theater with `< 3` tiles
@@ -823,10 +934,13 @@ impl GameState {
         self.theater_bonus_tiles(faction, theater_idx, data).len()
     }
 
-    /// Rule 5.6.1: Draws 1 random Bonus War Tile from `faction`'s upcoming War pool into
-    /// `pending_bonus_war_tile` so the player (or AI) can inspect it and choose its theater.
+    /// Rule 5.6.1: Opens an interactive face-down Bonus War Tile draw from `faction`'s remaining
+    /// upcoming War Bonus pool (shuffled with OS entropy so reloaded saves never repeat identical draws).
+    /// Step 1 (`is_picked == false`): player picks 1 face-down tile (`Action::PickBonusWarTile`).
+    /// Step 2 (`is_picked == true`): tile flips face-up privately and player chooses its theater
+    /// (`Action::PlaceBonusWarTile`, enforcing the 2-Bonus-tile overflow rule).
     /// If a pending draw for `faction` is already active (e.g. multi-draw Event), queues it
-    /// in `remaining_draws_after`. Returns `true` if drawn/queued.
+    /// in `remaining_draws_after`. Returns `true` if started/queued.
     pub fn draw_pending_bonus_war_tile(
         &mut self,
         faction: Faction,
@@ -847,15 +961,23 @@ impl GameState {
                 return true;
             }
         }
-        let Some(uw) = &mut self.upcoming_war else {
-            return false;
+        let mut pool = {
+            let Some(uw) = &mut self.upcoming_war else {
+                return false;
+            };
+            if uw.remaining_bonus_pool[faction.idx()].is_empty() {
+                return false;
+            }
+            std::mem::take(&mut uw.remaining_bonus_pool[faction.idx()])
         };
-        let Some(tile_idx) = uw.remaining_bonus_pool[faction.idx()].pop() else {
-            return false;
-        };
+        let mut war_rng = FastRng::new(self.rng.next_u64());
+        war_rng.mix_os_entropy();
+        war_rng.shuffle(&mut pool);
         self.pending_bonus_war_tile = Some(PendingWarTileDraw {
             faction,
-            tile_idx,
+            is_picked: false,
+            tile_idx: 0,
+            face_down_pool: pool,
             forced_theater_idx,
             remaining_draws_after: extra_draws,
             return_phase,
@@ -870,7 +992,16 @@ impl GameState {
             return false;
         };
         let f_idx = faction.idx();
-        if uw.remaining_bonus_pool[f_idx].is_empty() {
+        let has_pool_tile = if !uw.remaining_bonus_pool[f_idx].is_empty() {
+            true
+        } else if let Some(ref pending) = self.pending_bonus_war_tile {
+            pending.faction == faction
+                && !pending.is_picked
+                && pending.face_down_pool.len() > 1 + pending.remaining_draws_after as usize
+        } else {
+            false
+        };
+        if !has_pool_tile {
             return false;
         }
         (0..4).any(|i| uw.theaters[i].is_used && self.theater_bonus_tile_count(faction, i, data) < 2)

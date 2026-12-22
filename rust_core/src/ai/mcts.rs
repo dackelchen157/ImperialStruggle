@@ -155,6 +155,19 @@ pub fn run_ismcts_search(
             elapsed_ms: 0,
         };
     }
+    // Face-down War Tile blind picks are uniformly shuffled with OS entropy; pick slot 0 in O(1).
+    if matches!(
+        root_legal[0],
+        Action::PickBonusWarTile { .. } | Action::PickBasicWarTile { .. }
+    ) {
+        return SearchStats {
+            iterations: 1,
+            tree_nodes: 1,
+            best_action: Some(root_legal[0].clone()),
+            estimated_win_prob: evaluate_state(state, faction, data),
+            elapsed_ms: 0,
+        };
+    }
 
     // Build zero-leak CardTracker once at root; every iteration samples a fresh hidden world
     let tracker = CardTracker::from_state(state, faction, data);

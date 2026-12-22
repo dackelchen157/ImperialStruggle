@@ -32,6 +32,9 @@ public sealed class UiStateSnapshotDto
     [JsonPropertyName("eligible_tp_ap_types")]
     public List<string> EligibleTpApTypes { get; set; } = new();
 
+    [JsonPropertyName("pending_basic_war_setup")]
+    public PendingBasicWarSetupViewDto? PendingBasicWarSetup { get; set; }
+
     [JsonPropertyName("pending_bonus_war_tile")]
     public PendingWarTileViewDto? PendingBonusWarTile { get; set; }
 
@@ -42,10 +45,58 @@ public sealed class UiStateSnapshotDto
     public PeaceScoringSummaryDto? ScoringSummary { get; set; }
 }
 
+public sealed class PendingBasicWarSetupViewDto
+{
+    [JsonPropertyName("war_code")]
+    public string WarCode { get; set; } = string.Empty;
+
+    [JsonPropertyName("abbreviation")]
+    public string Abbreviation { get; set; } = string.Empty;
+
+    [JsonPropertyName("full_name")]
+    public string FullName { get; set; } = string.Empty;
+
+    [JsonPropertyName("faction")]
+    public string Faction { get; set; } = string.Empty;
+
+    [JsonPropertyName("face_down_count")]
+    public int FaceDownCount { get; set; }
+
+    [JsonPropertyName("placed_count")]
+    public int PlacedCount { get; set; }
+
+    [JsonPropertyName("required_count")]
+    public int RequiredCount { get; set; }
+
+    [JsonPropertyName("is_complete")]
+    public bool IsComplete { get; set; }
+
+    [JsonPropertyName("theater_names")]
+    public List<string> TheaterNames { get; set; } = new();
+
+    [JsonPropertyName("revealed_placed_tiles")]
+    public List<RevealedWarTileViewDto> RevealedPlacedTiles { get; set; } = new();
+}
+
 public sealed class PendingWarTileViewDto
 {
     [JsonPropertyName("faction")]
     public string Faction { get; set; } = string.Empty;
+
+    [JsonPropertyName("war_code")]
+    public string WarCode { get; set; } = string.Empty;
+
+    [JsonPropertyName("war_abbreviation")]
+    public string WarAbbreviation { get; set; } = string.Empty;
+
+    [JsonPropertyName("war_full_name")]
+    public string WarFullName { get; set; } = string.Empty;
+
+    [JsonPropertyName("is_picked")]
+    public bool IsPicked { get; set; } = true;
+
+    [JsonPropertyName("face_down_count")]
+    public int FaceDownCount { get; set; }
 
     [JsonPropertyName("tile_idx")]
     public int TileIdx { get; set; }
@@ -956,6 +1007,10 @@ public sealed class ActionDto
     [JsonPropertyName("relocate_theater_idx")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? RelocateTheaterIdx { get; set; }
+
+    [JsonPropertyName("pool_slot_idx")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? PoolSlotIdx { get; set; }
 }
 
 // ---------------------------------------------------------------------------

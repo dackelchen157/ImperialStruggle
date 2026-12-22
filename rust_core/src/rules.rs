@@ -55,8 +55,17 @@ pub enum Action {
         #[serde(default)]
         ap_type: Option<ApType>,
     },
+    /// Rule 7.6: Blindly draws the face-down Basic War Tile at `pool_slot_idx` and assigns it
+    /// to the next Theater in sequence (Theater 1 -> 2 -> 3 -> 4, or 1 -> 2 -> 3 in AWI)
+    /// without revealing its front face until all Basic tiles for the War are placed.
+    PickBasicWarTile { pool_slot_idx: usize },
+    /// Rule 7.6: Acknowledges the private reveal of all placed Basic War Tiles and closes setup.
+    ConfirmBasicWarSetup,
     /// Buys/draws 1 Bonus War Tile for the next War (Rule 5.6.1: 2 Military AP, or free with Military Upgrade icon).
     BuyBonusWarTile,
+    /// Rule 5.6.1 Step 1: Picks 1 face-down Bonus War Tile at `pool_slot_idx` from the shuffled
+    /// remaining Bonus War Tile pool and flips it face-up privately (final pick).
+    PickBonusWarTile { pool_slot_idx: usize },
     /// Rule 5.6.1: Places the drawn `pending_bonus_war_tile` into `theater_idx`.
     /// If `theater_idx` already holds 2 Bonus War Tiles for this faction, `bump_tile_idx`
     /// (an incumbent Bonus War Tile in `theater_idx`) and `relocate_theater_idx`
@@ -975,8 +984,20 @@ pub fn get_legal_actions(state: &GameState, data: &GameData) -> Vec<Action> {
         return actions;
     }
 
-    // Rule 5.6.1: If a drawn Bonus War Tile is awaiting theater assignment, ONLY PlaceBonusWarTile is legal.
+    // Rule 5.6.1: If a Bonus War Tile draw is pending, ONLY PickBonusWarTile (step 1) or
+    // PlaceBonusWarTile (step 2) is legal.
     if let Some(pending) = &state.pending_bonus_war_tile {
+        if !pending.is_picked {
+            if pending.face_down_pool.is_empty() {
+                // Defensive release if pool is unexpectedly empty
+                actions.push(Action::PickBonusWarTile { pool_slot_idx: 0 });
+            } else {
+                for slot in 0..pending.face_down_pool.len() {
+                    actions.push(Action::PickBonusWarTile { pool_slot_idx: slot });
+                }
+            }
+            return actions;
+        }
         if let Some(uw) = &state.upcoming_war {
             let p = pending.faction;
             let mut open_theaters = Vec::new();
@@ -1049,6 +1070,20 @@ pub fn get_legal_actions(state: &GameState, data: &GameData) -> Vec<Action> {
             });
         }
         return actions;
+    }
+
+    // Rule 7.6: After TurnSetup deals the turn's board/cards, pause for blind sequential Basic War Tile setup.
+    if state.phase != Phase::TurnSetup {
+        if let Some(pb) = &state.pending_basic_war_setup {
+            if (pb.placed_tiles.len() as u8) < pb.required_count && !pb.face_down_pool.is_empty() {
+                for slot in 0..pb.face_down_pool.len() {
+                    actions.push(Action::PickBasicWarTile { pool_slot_idx: slot });
+                }
+            } else {
+                actions.push(Action::ConfirmBasicWarSetup);
+            }
+            return actions;
+        }
     }
 
     match state.phase {
@@ -1390,10 +1425,22 @@ pub fn apply_action(
     if state.phase == Phase::GameOver {
         return Err("Cannot apply action: game is already over.".into());
     }
-    if state.pending_bonus_war_tile.is_some()
-        && !matches!(action, Action::PlaceBonusWarTile { .. })
+    if let Some(ref pending) = state.pending_bonus_war_tile {
+        if !pending.is_picked && !matches!(action, Action::PickBonusWarTile { .. }) {
+            return Err("Must pick a face-down Bonus War Tile before taking other actions.".into());
+        }
+        if pending.is_picked && !matches!(action, Action::PlaceBonusWarTile { .. }) {
+            return Err("Must place pending Bonus War Tile before taking other actions.".into());
+        }
+    }
+    if state.phase != Phase::TurnSetup
+        && state.pending_basic_war_setup.is_some()
+        && !matches!(
+            action,
+            Action::PickBasicWarTile { .. } | Action::ConfirmBasicWarSetup
+        )
     {
-        return Err("Must place pending Bonus War Tile before taking other actions.".into());
+        return Err("Must complete Basic War Tile setup before taking other actions.".into());
     }
 
     match action {
@@ -1892,6 +1939,51 @@ pub fn apply_action(
             state.spaces[*space_idx].conflict_source = None;
             state.recompute_advantage_owners(data);
         }
+        Action::PickBasicWarTile { pool_slot_idx } => {
+            let pb = state
+                .pending_basic_war_setup
+                .as_mut()
+                .ok_or("No Basic War Tile setup is currently active.")?;
+            if (pb.placed_tiles.len() as u8) >= pb.required_count {
+                return Err("All Basic War Tiles for this War have already been placed.".into());
+            }
+            if *pool_slot_idx >= pb.face_down_pool.len() {
+                return Err("Invalid Basic War Tile face-down slot index.".into());
+            }
+            let tile_idx = pb.face_down_pool.remove(*pool_slot_idx);
+            let theater_idx = pb.placed_tiles.len();
+            let faction = pb.faction;
+            pb.placed_tiles.push(tile_idx);
+            if let Some(uw) = &mut state.upcoming_war {
+                if theater_idx < 4 && uw.theaters[theater_idx].is_used {
+                    match faction {
+                        Faction::Britain => {
+                            uw.theaters[theater_idx].britain_tiles.insert(0, tile_idx);
+                            uw.theaters[theater_idx].britain_tile_count =
+                                uw.theaters[theater_idx].britain_tiles.len() as u8;
+                        }
+                        Faction::France => {
+                            uw.theaters[theater_idx].france_tiles.insert(0, tile_idx);
+                            uw.theaters[theater_idx].france_tile_count =
+                                uw.theaters[theater_idx].france_tiles.len() as u8;
+                        }
+                    }
+                }
+            }
+        }
+        Action::ConfirmBasicWarSetup => {
+            let pb = state
+                .pending_basic_war_setup
+                .take()
+                .ok_or("No Basic War Tile setup is currently active.")?;
+            if (pb.placed_tiles.len() as u8) < pb.required_count && !pb.face_down_pool.is_empty() {
+                state.pending_basic_war_setup = Some(pb);
+                return Err("Must place all Basic War Tiles before confirming setup.".into());
+            }
+            if let Some(uw) = &mut state.upcoming_war {
+                uw.remaining_basic_pool[pb.faction.idx()] = pb.face_down_pool;
+            }
+        }
         Action::BuyBonusWarTile => {
             if state.phase != Phase::ActionRoundSpendAp {
                 return Err("BuyBonusWarTile only valid in ActionRoundSpendAp.".into());
@@ -1909,6 +2001,34 @@ pub fn apply_action(
                 return Err("Failed to draw Bonus War Tile from pool.".into());
             }
         }
+        Action::PickBonusWarTile { pool_slot_idx } => {
+            let mut pending = state
+                .pending_bonus_war_tile
+                .take()
+                .ok_or("No pending Bonus War Tile draw awaiting selection.")?;
+            if pending.is_picked {
+                state.pending_bonus_war_tile = Some(pending);
+                return Err("Bonus War Tile has already been picked and cannot be put back.".into());
+            }
+            if pending.face_down_pool.is_empty() {
+                if state.phase != Phase::GameOver {
+                    state.phase = pending.return_phase;
+                }
+                return Ok(());
+            }
+            if *pool_slot_idx >= pending.face_down_pool.len() {
+                state.pending_bonus_war_tile = Some(pending);
+                return Err("Invalid Bonus War Tile face-down slot index.".into());
+            }
+            let chosen_tid = pending.face_down_pool.remove(*pool_slot_idx);
+            let remaining = std::mem::take(&mut pending.face_down_pool);
+            if let Some(uw) = &mut state.upcoming_war {
+                uw.remaining_bonus_pool[pending.faction.idx()] = remaining;
+            }
+            pending.is_picked = true;
+            pending.tile_idx = chosen_tid;
+            state.pending_bonus_war_tile = Some(pending);
+        }
         Action::PlaceBonusWarTile {
             theater_idx,
             bump_tile_idx,
@@ -1918,6 +2038,9 @@ pub fn apply_action(
                 .pending_bonus_war_tile
                 .clone()
                 .ok_or("No pending Bonus War Tile awaiting placement.")?;
+            if !pending.is_picked {
+                return Err("Must pick a face-down Bonus War Tile before placing it.".into());
+            }
             let p = pending.faction;
 
             // Defensive release if no upcoming War exists or every active theater is already at 2/2 Bonus tiles
@@ -4473,6 +4596,33 @@ fn init_active_war_resolution(state: &mut GameState, data: &GameData) -> Option<
     if !matches_war {
         state.setup_upcoming_war(war, data);
     }
+    // Defensive flush: if an interactive Basic War Tile setup was somehow left uncompleted, finish placing blindly
+    if let Some(mut pb) = state.pending_basic_war_setup.take() {
+        if let Some(uw) = &mut state.upcoming_war {
+            while (pb.placed_tiles.len() as u8) < pb.required_count {
+                let Some(tid) = pb.face_down_pool.pop() else {
+                    break;
+                };
+                let t_idx = pb.placed_tiles.len();
+                pb.placed_tiles.push(tid);
+                if t_idx < 4 && uw.theaters[t_idx].is_used {
+                    match pb.faction {
+                        Faction::Britain => {
+                            uw.theaters[t_idx].britain_tiles.insert(0, tid);
+                            uw.theaters[t_idx].britain_tile_count =
+                                uw.theaters[t_idx].britain_tiles.len() as u8;
+                        }
+                        Faction::France => {
+                            uw.theaters[t_idx].france_tiles.insert(0, tid);
+                            uw.theaters[t_idx].france_tile_count =
+                                uw.theaters[t_idx].france_tiles.len() as u8;
+                        }
+                    }
+                }
+            }
+            uw.remaining_basic_pool[pb.faction.idx()] = pb.face_down_pool;
+        }
+    }
     let war_snapshot = state.upcoming_war.take()?;
 
     // WAS Special: count each faction's Bonus War Tiles used in WAS (up to 3) for free SYW carryover
@@ -5585,14 +5735,45 @@ pub fn collect_public_action_logs(
                 entries.push(format!("{} removes Conflict marker at {}", actor_name, s.name));
             }
         }
+        Action::PickBasicWarTile { .. } => {
+            let actor_f = before
+                .pending_basic_war_setup
+                .as_ref()
+                .map_or(before.active_player, |pb| pb.faction);
+            let fname = match actor_f {
+                Faction::Britain => "Britain",
+                Faction::France => "France",
+            };
+            let theater_num = after
+                .pending_basic_war_setup
+                .as_ref()
+                .map_or(1, |pb| pb.placed_tiles.len());
+            entries.push(format!(
+                "{} draws a Basic War Tile into Theater {}",
+                fname, theater_num
+            ));
+        }
+        Action::ConfirmBasicWarSetup => {}
         Action::BuyBonusWarTile => {
-            entries.push(format!("{} draws a hidden Bonus War Tile", actor_name));
+            entries.push(format!("{} draws 1 Bonus War Tile", actor_name));
+        }
+        Action::PickBonusWarTile { .. } => {
+            // Strict Fog of War: never log drawn Bonus War Tile name or strength;
+            // theater assignment is logged when PlaceBonusWarTile completes.
         }
         Action::PlaceBonusWarTile {
             theater_idx,
             relocate_theater_idx,
             ..
         } => {
+            let p_actor = before
+                .pending_bonus_war_tile
+                .as_ref()
+                .map_or(actor, |p| p.faction);
+            let p_name = match p_actor {
+                Faction::Britain => "Britain",
+                Faction::France => "France",
+            };
             if let Some(uw) = &after.upcoming_war {
                 let tname = uw
                     .theaters
@@ -5604,13 +5785,19 @@ pub fn collect_public_action_logs(
                         .get(*dest)
                         .map_or("War Theater", |t| t.name.as_str());
                     entries.push(format!(
-                        "{} places a hidden War Tile in {} (relocating 1 hidden tile to {})",
-                        actor_name, tname, dname
+                        "{} assigns 1 Bonus War Tile to Theater {} ({}) (relocating 1 Bonus War Tile to Theater {} ({}))",
+                        p_name,
+                        theater_idx + 1,
+                        tname,
+                        dest + 1,
+                        dname
                     ));
                 } else {
                     entries.push(format!(
-                        "{} places a hidden War Tile in {}",
-                        actor_name, tname
+                        "{} assigns 1 Bonus War Tile to Theater {} ({})",
+                        p_name,
+                        theater_idx + 1,
+                        tname
                     ));
                 }
             }
@@ -5913,8 +6100,13 @@ pub fn collect_public_action_logs(
         }
     }
 
-    // Detect any hidden War Tiles newly placed in a theater (from non-PlaceBonusWarTile effects)
-    if !matches!(action, Action::PlaceBonusWarTile { .. }) {
+    // Detect any hidden War Tiles newly placed in a theater (from non-PlaceBonusWarTile / non-BasicSetup effects)
+    if !matches!(
+        action,
+        Action::PlaceBonusWarTile { .. }
+            | Action::PickBasicWarTile { .. }
+            | Action::ConfirmBasicWarSetup
+    ) {
         if let (Some(buw), Some(auw)) = (&before.upcoming_war, &after.upcoming_war) {
             if buw.war_code == auw.war_code {
                 for i in 0..4 {
@@ -6085,6 +6277,9 @@ pub fn record_ap_audit_action(
             return;
         }
         Action::SetupTurn
+        | Action::PickBasicWarTile { .. }
+        | Action::ConfirmBasicWarSetup
+        | Action::PickBonusWarTile { .. }
         | Action::DiscardEventCard { .. }
         | Action::SelectMinistry { .. }
         | Action::ExchangeMinistry { .. }
@@ -6382,12 +6577,18 @@ fn describe_resolved_board_targets(
                     .and_then(|u| u.theaters.get(*dest))
                     .map_or("War Theater", |t| t.name.as_str());
                 (
-                    format!("Place Hidden War Tile -> {} (Bump -> {})", tname, dname),
+                    format!(
+                        "Assign 1 Bonus War Tile -> Theater {} ({}) (Relocate -> Theater {} ({}))",
+                        theater_idx + 1,
+                        tname,
+                        dest + 1,
+                        dname
+                    ),
                     "0 AP (Rule 5.6.1)".into(),
                 )
             } else {
                 (
-                    format!("Place Hidden War Tile -> {}", tname),
+                    format!("Assign 1 Bonus War Tile -> Theater {} ({})", theater_idx + 1, tname),
                     "0 AP (Rule 5.6.1)".into(),
                 )
             }
