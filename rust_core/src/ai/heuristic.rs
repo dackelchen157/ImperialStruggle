@@ -523,7 +523,6 @@ pub fn score_action_prior(
             let Some(adv_def) = data.advantages.get(*advantage_idx) else {
                 return -5.0;
             };
-            let opp_align = Alignment::from_faction(faction.opponent());
             match adv_def.name.as_str() {
                 // Regional Market Unflag Discount Advantages (-1 EP, min 1 EP):
                 // NEVER waste them unless the AI has BOTH (a) a connected opponent Market in that
@@ -543,7 +542,7 @@ pub fn score_action_prior(
                         let sd = &data.spaces[s_idx];
                         if sd.region != target_region
                             || sd.category != SpaceCategory::Market
-                            || state.spaces[s_idx].alignment != opp_align
+                            || !crate::rules::is_non_friendly_flag(state.spaces[s_idx].alignment, faction)
                             || !crate::rules::is_space_unlocked(state, s_idx, data)
                             || !crate::rules::has_valid_market_connection(state, faction, s_idx, data)
                         {
@@ -586,7 +585,7 @@ pub fn score_action_prior(
                         && data.map_space_indices.iter().any(|&idx| {
                             data.spaces[idx].region == Region::NorthAmerica
                                 && data.spaces[idx].category == SpaceCategory::Market
-                                && state.spaces[idx].alignment == opp_align
+                                && crate::rules::is_non_friendly_flag(state.spaces[idx].alignment, faction)
                         })
                     {
                         4.2

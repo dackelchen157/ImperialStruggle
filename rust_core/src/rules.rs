@@ -460,6 +460,13 @@ pub fn matching_ap_for_space(sdef: &crate::data::SpaceDef) -> ApType {
     }
 }
 
+/// Returns `true` if `alignment` is flagged by ANY non-friendly faction
+/// (opponent Britain/France, Spain, or future USA flag) — i.e., shifting it is an unflag action.
+#[inline]
+pub fn is_non_friendly_flag(alignment: Alignment, actor: Faction) -> bool {
+    alignment != Alignment::Neutral && alignment != Alignment::from_faction(actor)
+}
+
 /// Computes the full AP cost breakdown for `faction` to shift/flag/unflag `space_idx`,
 /// enforcing Conflicted (base 1 AP), Start-of-AR Isolation BFS (base 1 AP),
 /// 1-hop `solid_black_line` Fort/Squadron Protection (+1 AP even if Conflicted or Isolated),
@@ -531,7 +538,7 @@ pub fn compute_shift_cost_breakdown(
         // M-21 Townshend Acts: Markets of the marked Global Demand commodity cost -1 Econ AP to unflag this turn
         if let Some(marked_comm) = state.turn_townshend_commodity {
             if sdef.category == SpaceCategory::Market
-                && sstate.alignment == Alignment::France
+                && is_non_friendly_flag(sstate.alignment, faction)
                 && sdef.commodity == Some(marked_comm)
             {
                 cost = cost.saturating_sub(1).max(1);
@@ -540,9 +547,10 @@ pub fn compute_shift_cost_breakdown(
         }
     }
 
-    // Regional Market unflag discounts from Advantage Tiles (Silk/Textiles, Fruit/Rum, Wheat) — min 1 AP
+    // Regional Market unflag discounts from Advantage Tiles (Silk/Textiles, Fruit/Rum, Wheat) — min 1 AP.
+    // Triggers on ANY non-friendly flag (France, Britain, Spain, or USA), NOT only `faction.opponent()`!
     let mut advantage_discount: u8 = 0;
-    if sdef.category == SpaceCategory::Market && sstate.alignment == opp_align {
+    if sdef.category == SpaceCategory::Market && is_non_friendly_flag(sstate.alignment, faction) {
         let adv_disc = match sdef.region {
             Region::India => state.ar_india_unflag_discount,
             Region::Caribbean => state.ar_caribbean_unflag_discount,
@@ -772,12 +780,11 @@ pub fn can_activate_advantage(
         return false;
     };
     let opp = p.opponent();
-    let opp_align = Alignment::from_faction(opp);
     let has_enemy_matching = |pred: &dyn Fn(&crate::data::SpaceDef) -> bool| -> bool {
         data.map_space_indices.iter().any(|&idx| {
             let sd = &data.spaces[idx];
             is_space_unlocked(state, idx, data)
-                && state.spaces[idx].alignment == opp_align
+                && is_non_friendly_flag(state.spaces[idx].alignment, p)
                 && pred(sd)
         })
     };
@@ -1772,14 +1779,15 @@ pub fn apply_action(
 
             let own_align = Alignment::from_faction(p);
             let sstate = &mut state.spaces[*space_idx];
-            if sstate.alignment == Alignment::Neutral || sstate.alignment == Alignment::Spain {
+            if sstate.alignment == Alignment::Neutral {
                 sstate.alignment = own_align;
                 sstate.fort_damaged = false;
                 // Rule 3.8.2: Any change in control status removes the Conflict marker
                 sstate.conflict_markers = 0;
                 sstate.conflict_source = None;
             } else if sstate.alignment != own_align {
-                // Unflag opponent's space (returns to Neutral; removes Huguenot & Conflict markers per Rule 3.8.2)
+                // Unflag any non-friendly flag (opponent Britain/France, Spain, or USA -> Neutral;
+                // removes Huguenot & Conflict markers per Rule 3.8.2 and Rule 12.1 Spanish flags)
                 sstate.alignment = Alignment::Neutral;
                 sstate.huguenot_marker = false;
                 sstate.conflict_markers = 0;
@@ -2755,7 +2763,6 @@ fn unflag_best_enemy_space<F>(
 where
     F: Fn(&crate::data::SpaceDef) -> bool,
 {
-    let opp_align = Alignment::from_faction(actor.opponent());
     let best = data
         .map_space_indices
         .iter()
@@ -2763,7 +2770,7 @@ where
         .filter(|&idx| {
             let sd = &data.spaces[idx];
             is_space_unlocked(state, idx, data)
-                && state.spaces[idx].alignment == opp_align
+                && is_non_friendly_flag(state.spaces[idx].alignment, actor)
                 && predicate(sd)
         })
         .max_by_key(|&idx| {
@@ -2798,7 +2805,6 @@ where
     F: Fn(&GameState, &crate::data::SpaceDef) -> bool,
 {
     let own_align = Alignment::from_faction(actor);
-    let opp_align = Alignment::from_faction(actor.opponent());
 
     let best = data
         .map_space_indices
@@ -2815,7 +2821,7 @@ where
         .max_by_key(|&idx| {
             let sd = &data.spaces[idx];
             let st = state.spaces[idx];
-            let is_enemy: u8 = u8::from(st.alignment == opp_align);
+            let is_enemy: u8 = u8::from(is_non_friendly_flag(st.alignment, actor));
             let gd_hit: u8 = sd
                 .commodity
                 .map_or(0, |c| u8::from(state.global_demand.contains(&c)));
@@ -5540,11 +5546,11 @@ pub fn collect_public_action_logs(
         }
         Action::ShiftSpace { space_idx, ap_type } => {
             if let Some(s) = data.spaces.get(*space_idx) {
-                let was_enemy = before
+                let was_non_friendly = before
                     .spaces
                     .get(*space_idx)
-                    .map_or(false, |st| st.alignment == Alignment::from_faction(actor.opponent()));
-                let verb = if was_enemy { "unflags" } else { "flags" };
+                    .map_or(false, |st| is_non_friendly_flag(st.alignment, actor));
+                let verb = if was_non_friendly { "unflags" } else { "flags" };
                 let bd = compute_shift_cost_breakdown(before, actor, *space_idx, data);
                 let short = ap_short(*ap_type);
                 if bd.advantage_discount > 0 {
@@ -6252,11 +6258,11 @@ fn describe_resolved_board_targets(
         Action::ShiftSpace { space_idx, ap_type } => {
             let sdef = data.spaces.get(*space_idx);
             let sname = sdef.map_or("Space", |s| s.name.as_str());
-            let was_enemy = before
+            let was_non_friendly = before
                 .spaces
                 .get(*space_idx)
-                .map_or(false, |s| s.alignment == Alignment::from_faction(actor.opponent()));
-            let verb = if was_enemy { "Unflag" } else { "Flag" };
+                .map_or(false, |s| is_non_friendly_flag(s.alignment, actor));
+            let verb = if was_non_friendly { "Unflag" } else { "Flag" };
             let bd = compute_shift_cost_breakdown(before, actor, *space_idx, data);
             let adv_src = if bd.advantage_discount > 0 {
                 sdef.and_then(|s| active_advantage_discount_source(before, s.region))

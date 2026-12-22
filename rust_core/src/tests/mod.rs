@@ -5754,3 +5754,114 @@ fn test_section_4_1_2_interactive_event_hand_discard_turn_4_and_ai_smart_discard
         strong_prior
     );
 }
+
+#[test]
+fn test_fruit_advantage_unflag_spanish_santiago_and_min_1_floor() {
+    use crate::data::{ApType, SpaceCategory};
+    use crate::rules::{
+        capture_ar_start_snapshot, collect_public_action_logs, compute_shift_cost_breakdown,
+        record_ap_audit_action, ApAuditRound,
+    };
+
+    let data = load_repo_data();
+    let fruit_adv = *data.advantage_by_name.get("Fruit").unwrap();
+    let santiago = data.space_idx("Space_081").unwrap(); // Santiago (Caribbean Market, cost 2, starting Spain)
+    let havana = data.space_idx("Space_075").unwrap();   // Havana (Caribbean Market, cost 2, starting Spain)
+    let santiago_anchor = data.spaces[santiago]
+        .adjacent
+        .iter()
+        .copied()
+        .find(|&nb| matches!(data.spaces[nb].category, SpaceCategory::Naval | SpaceCategory::Territory | SpaceCategory::Fort))
+        .unwrap_or(data.spaces[santiago].adjacent[0]);
+
+    let mut state = GameState::new(&data, 9990);
+    state.turn = 4;
+    state.era = Era::Empire;
+    apply_action(&mut state, &data, &Action::SetupTurn).unwrap();
+    state.active_player = Faction::Britain;
+    state.action_round = 1;
+    state.phase = Phase::ActionRoundSelectTile;
+
+    // Ensure Santiago and Havana are Spanish-flagged and Britain has a valid Market connection to Santiago
+    state.spaces[santiago].alignment = Alignment::Spain;
+    state.spaces[santiago].conflict_markers = 0;
+    state.spaces[havana].alignment = Alignment::Spain;
+    state.spaces[havana].conflict_markers = 0;
+    if data.spaces[santiago_anchor].category == SpaceCategory::Naval {
+        state.spaces[santiago_anchor].squadron = Some(Faction::Britain);
+    } else {
+        state.spaces[santiago_anchor].alignment = Alignment::Britain;
+        state.spaces[santiago_anchor].conflict_markers = 0;
+    }
+
+    // Give Britain Fruit Advantage ready to activate
+    state.advantages[fruit_adv].owner = Some(Faction::Britain);
+    state.advantages[fruit_adv].is_face_up = true;
+    state.advantages[fruit_adv].acquired_this_turn = false;
+    state.advantages[fruit_adv].is_exhausted = false;
+
+    let mut ledger: Vec<ApAuditRound> = Vec::new();
+    let tile_idx = state.available_tiles[0];
+    let before_draft = state.clone();
+    apply_action(&mut state, &data, &Action::DraftInvestmentTile { tile_idx }).unwrap();
+    record_ap_audit_action(&mut ledger, &before_draft, &state, &Action::DraftInvestmentTile { tile_idx }, &data);
+    if state.phase == Phase::ActionRoundPlayEvent {
+        apply_action(&mut state, &data, &Action::SkipEvent).unwrap();
+    }
+    state.major_ap_type = Some(ApType::Economic);
+    state.major_ap_remaining = 3;
+    state.minor_ap_type = Some(ApType::Diplomacy);
+    state.minor_ap_remaining = 0;
+    state.bonus_economic = 0;
+    state.sync_ap_totals();
+    capture_ar_start_snapshot(&mut state, &data);
+
+    // 1. Before activating Fruit: unflagging Spanish Santiago costs its printed 2 EP
+    let bd_before = compute_shift_cost_breakdown(&state, Faction::Britain, santiago, &data);
+    assert_eq!(bd_before.total_cost, 2);
+    assert_eq!(bd_before.advantage_discount, 0);
+
+    // 2. Activate Fruit (-1 EP to unflag in Caribbean) -> Spanish Santiago drops from 2 EP -> 1 EP!
+    let before_fruit = state.clone();
+    apply_action(&mut state, &data, &Action::ActivateAdvantage { advantage_idx: fruit_adv }).unwrap();
+    record_ap_audit_action(&mut ledger, &before_fruit, &state, &Action::ActivateAdvantage { advantage_idx: fruit_adv }, &data);
+
+    let bd_after = compute_shift_cost_breakdown(&state, Faction::Britain, santiago, &data);
+    assert_eq!(bd_after.advantage_discount, 1, "Fruit MUST grant -1 EP discount on Spanish-flagged Santiago!");
+    assert_eq!(bd_after.total_cost, 1, "Unflagging Spanish Santiago with Fruit MUST cost 1 EP (not 2 EP)!");
+
+    // 3. Unflag Spanish Santiago -> spends exactly 1 EP (3 -> 2), turns Neutral, logs Fruit discount in Log & AP Audit!
+    let before_shift = state.clone();
+    let shift_act = Action::ShiftSpace { space_idx: santiago, ap_type: ApType::Economic };
+    apply_action(&mut state, &data, &shift_act).unwrap();
+    let logs = collect_public_action_logs(&before_shift, &state, &shift_act, &data);
+    record_ap_audit_action(&mut ledger, &before_shift, &state, &shift_act, &data);
+
+    assert_eq!(state.econ_ap, 2, "Unflagging Spanish Santiago with Fruit must deduct exactly 1 EP (3 -> 2)");
+    assert_eq!(state.spaces[santiago].alignment, Alignment::Neutral, "Rule 12.1: Unflagging Spanish Santiago removes the Spanish flag (Spain -> Neutral)");
+    assert!(
+        logs.iter().any(|l| l.contains("Britain unflags Santiago") && l.contains("1 EP") && l.contains("Fruit")),
+        "Public log must show unflagging Santiago with Fruit discount, got: {:?}",
+        logs
+    );
+    let shift_step = ledger[0]
+        .steps
+        .iter()
+        .find(|s| s.action_label == "Unflag Santiago")
+        .expect("AP Audit Ledger must log 'Unflag Santiago'");
+    assert!(
+        shift_step.cost_breakdown.contains("Fruit") && shift_step.delta_econ == -1,
+        "AP Audit breakdown must show Fruit -1 EP discount and delta_econ == -1, got: '{}' (delta={})",
+        shift_step.cost_breakdown,
+        shift_step.delta_econ
+    );
+
+    // 4. Section 5.4.2 minimum 1 EP floor: on a 1 EP Spanish Caribbean space (Conflicted Havana -> base 1 EP),
+    //    Fruit STILL enforces a minimum cost of 1 EP (never 0 EP)!
+    state.spaces[havana].conflict_markers = 1;
+    let bd_floor = compute_shift_cost_breakdown(&state, Faction::Britain, havana, &data);
+    assert_eq!(
+        bd_floor.total_cost, 1,
+        "Section 5.4.2: Fruit discount on a 1 EP Spanish space must enforce the 1 EP minimum floor!"
+    );
+}
