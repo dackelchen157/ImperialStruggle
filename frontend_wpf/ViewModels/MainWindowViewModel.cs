@@ -2703,6 +2703,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                     vm.IsLegalTarget = false;
                     vm.IsConquestEligible = false;
                     vm.LegalActionHint = string.Empty;
+                    vm.MultiRegionSurchargeNote = string.Empty;
                     vm.StatusBadge = string.Empty;
                     continue;
                 }
@@ -2756,10 +2757,15 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                     var ct = wr.EligibleConquestTargets.FirstOrDefault(t => t.SpaceIdx == sIdx);
                     vm.LegalActionHint = ct is not null ? ct.ActionLabel : "Conquer Territory (CP)";
                 }
+                else if (legal && snap.SpaceActionHints.TryGetValue(sIdx, out string? rustHint) && !string.IsNullOrWhiteSpace(rustHint))
+                {
+                    vm.LegalActionHint = rustHint;
+                }
                 else
                 {
                     vm.LegalActionHint = legal ? string.Join(" / ", acts!.Select(a => a.Type)) : string.Empty;
                 }
+                vm.MultiRegionSurchargeNote = ComputeMultiRegionSurchargeNote(vm, st, isHumanTurn);
                 // Only show text badge when counter art isn't loaded or for multi-conflict count
                 vm.StatusBadge = (vm.HasControlFlagImage || vm.HasSquadronImage)
                     ? (ss.ConflictMarkers > 1 ? $"!{ss.ConflictMarkers}" : string.Empty)
@@ -4157,6 +4163,23 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             }
             return;
         }
+        if (act.Type is "BuildOrRepairFort" or "DeploySquadron" or "RemoveConflict")
+        {
+            string prefix = act.Type switch
+            {
+                "BuildOrRepairFort" => $"{SelectedHumanFaction} builds/repairs Fort ",
+                "DeploySquadron" => $"{SelectedHumanFaction} deploys Squadron ",
+                _ => $"{SelectedHumanFaction} removes Conflict marker "
+            };
+            string? line = ExtractEnginePrefixLogLine(prefix, beforeSnap, afterSnap);
+            AddLog(line ?? $"{SelectedHumanFaction}: {DescribeAction(act)}");
+            if (afterSnap.State.LastDiscardedMinorAp > 0)
+            {
+                string mShort = FormatApShort(afterSnap.State.LastDiscardedMinorApType);
+                AddLog($"{SelectedHumanFaction}: Rule 5.3.2 discarded {afterSnap.State.LastDiscardedMinorAp} unspent Minor {mShort} remainder");
+            }
+            return;
+        }
         if (act.Type == "ActivateMinistry")
         {
             string? minLine = ExtractEnginePrefixLogLine($"{SelectedHumanFaction} activates Ministry ", beforeSnap, afterSnap);
@@ -4185,6 +4208,54 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         "Military" => "MP",
         _ => "AP"
     };
+
+    /// <summary>
+    /// Computes a concise Rule 5.3.4 tooltip note when hovering a map space in a 2nd/3rd/4th
+    /// distinct top-level Region for the matching AP type during the human player's Action Round.
+    /// </summary>
+    private static string ComputeMultiRegionSurchargeNote(BoardSpaceViewModel vm, GameStateDto st, bool isHumanTurn)
+    {
+        if (!isHumanTurn || st.Phase != "ActionRoundSpendAp" || st.ArVisitedRegionsByAp.Count < 3)
+            return string.Empty;
+
+        int regionBit = vm.Region switch
+        {
+            "North_America" or "North America" => 1 << 0,
+            "Europe" => 1 << 1,
+            "Caribbean" => 1 << 2,
+            "India" => 1 << 3,
+            _ => 0
+        };
+        if (regionBit == 0)
+            return string.Empty;
+
+        string prettyRegion = vm.Region.Replace('_', ' ');
+        var notes = new List<string>();
+
+        (int ApIdx, string ApShort)? primary = vm.Category switch
+        {
+            "Political" => (0, "DP"),
+            "Market" => (2, "EP"),
+            "Fort" or "Naval" => (1, "MP"),
+            _ => null
+        };
+        if (primary is { } p)
+        {
+            int mask = st.ArVisitedRegionsByAp[p.ApIdx];
+            if (mask != 0 && (mask & regionBit) == 0)
+                notes.Add($"+1 {p.ApShort} to enter {prettyRegion}");
+        }
+        if (vm.IsConflicted && primary?.ApIdx != 1)
+        {
+            int mpMask = st.ArVisitedRegionsByAp[1];
+            if (mpMask != 0 && (mpMask & regionBit) == 0)
+                notes.Add($"+1 MP to clear Conflict in {prettyRegion}");
+        }
+
+        return notes.Count > 0
+            ? $"Rule 5.3.4 Multi-Region Surcharge: {string.Join(" • ", notes)}"
+            : string.Empty;
+    }
 
     private void UpdateApPoolBreakdownDisplay(GameStateDto st)
     {

@@ -133,6 +133,31 @@ impl Region {
             _ => None,
         }
     }
+
+    /// Bitmask for Rule 5.3.4 per-AP-type visited region tracking (non-zero for the 4 map regions).
+    #[inline]
+    pub fn bit(self) -> u8 {
+        match self {
+            Region::NorthAmerica => 1 << 0,
+            Region::Europe => 1 << 1,
+            Region::Caribbean => 1 << 2,
+            Region::India => 1 << 3,
+            _ => 0,
+        }
+    }
+
+    #[inline]
+    pub fn display_name(self) -> &'static str {
+        match self {
+            Region::NorthAmerica => "North America",
+            Region::Europe => "Europe",
+            Region::Caribbean => "Caribbean",
+            Region::India => "India",
+            Region::TrackGeneralRecords => "General Records Track",
+            Region::TrackTurn => "Turn Track",
+            Region::TrackGlobalDemand => "Global Demand Track",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -310,6 +335,15 @@ impl ApType {
             "Military" => Some(ApType::Military),
             "Economic" => Some(ApType::Economic),
             _ => None,
+        }
+    }
+
+    #[inline]
+    pub fn idx(self) -> usize {
+        match self {
+            ApType::Diplomacy => 0,
+            ApType::Military => 1,
+            ApType::Economic => 2,
         }
     }
 }

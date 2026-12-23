@@ -18,7 +18,7 @@ use rules::{
 };
 use serde::{Deserialize, Serialize};
 use state::GameState;
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::ffi::{CStr, CString};
 use std::os::raw::c_char;
 use std::path::Path;
@@ -257,7 +257,9 @@ struct UiStateSnapshot<'a> {
     public_log: &'a [String],
     ap_audit_rounds: &'a [ApAuditRound],
     /// Maps each playable Event Card's `card_idx` -> list of valid selectable board `space_idx` targets.
-    event_card_targets: HashMap<usize, Vec<usize>>,
+    event_card_targets: BTreeMap<usize, Vec<usize>>,
+    /// Maps each legal map-space `space_idx` -> authoritative cost breakdown label (including Rule 5.3.4 Multi-Region surcharge).
+    space_action_hints: BTreeMap<usize, String>,
     /// Rule 6.1: Eligible AP types the active player may assign Taken Debt to during this Action Round.
     eligible_debt_ap_types: Vec<ApType>,
     /// Rule 9.1: Eligible AP types the active player may convert Treaty Points (1 TP -> +1 AP) into this AR.
@@ -320,7 +322,8 @@ pub unsafe extern "C" fn init_game(data_dir_path: *const c_char, seed: u64) -> *
 /// Internal safe helper that serializes `EngineHandle` to a heap-allocated UTF-8 CString.
 fn build_ui_state_json_inner(engine: &EngineHandle) -> *mut c_char {
     let legal_actions = get_legal_actions(&engine.state, &engine.data);
-    let mut event_card_targets: HashMap<usize, Vec<usize>> = HashMap::new();
+    let mut event_card_targets: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    let mut space_action_hints: BTreeMap<usize, String> = BTreeMap::new();
     for act in &legal_actions {
         if let Action::PlayEventCard { card_idx, .. } = act {
             if let Some(cdef) = engine.data.event_cards.get(*card_idx) {
@@ -333,6 +336,26 @@ fn build_ui_state_json_inner(engine: &EngineHandle) -> *mut c_char {
                 if !targets.is_empty() {
                     event_card_targets.insert(*card_idx, targets);
                 }
+            }
+        }
+        if let Some(hint) =
+            rules::format_space_action_hint(&engine.state, engine.state.active_player, act, &engine.data)
+        {
+            let sp_idx = match act {
+                Action::ShiftSpace { space_idx, .. }
+                | Action::BuildOrRepairFort { space_idx }
+                | Action::DeploySquadron { space_idx }
+                | Action::RemoveConflict { space_idx, .. } => Some(*space_idx),
+                _ => None,
+            };
+            if let Some(si) = sp_idx {
+                space_action_hints
+                    .entry(si)
+                    .and_modify(|existing| {
+                        existing.push_str("  |  ");
+                        existing.push_str(&hint);
+                    })
+                    .or_insert(hint);
             }
         }
     }
@@ -619,6 +642,7 @@ fn build_ui_state_json_inner(engine: &EngineHandle) -> *mut c_char {
         public_log: &engine.public_log,
         ap_audit_rounds: &engine.ap_audit_rounds,
         event_card_targets,
+        space_action_hints,
         eligible_debt_ap_types,
         eligible_tp_ap_types,
         pending_basic_war_setup,

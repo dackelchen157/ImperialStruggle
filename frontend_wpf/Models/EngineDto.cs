@@ -26,6 +26,9 @@ public sealed class UiStateSnapshotDto
     [JsonPropertyName("event_card_targets")]
     public Dictionary<int, List<int>> EventCardTargets { get; set; } = new();
 
+    [JsonPropertyName("space_action_hints")]
+    public Dictionary<int, string> SpaceActionHints { get; set; } = new();
+
     [JsonPropertyName("eligible_debt_ap_types")]
     public List<string> EligibleDebtApTypes { get; set; } = new();
 
@@ -684,6 +687,9 @@ public sealed class GameStateDto
 
     [JsonPropertyName("econ_ap")]
     public int EconAp { get; set; }
+
+    [JsonPropertyName("ar_visited_regions_by_ap")]
+    public List<int> ArVisitedRegionsByAp { get; set; } = new();
 
     [JsonPropertyName("active_major_action")]
     public string? ActiveMajorAction { get; set; }

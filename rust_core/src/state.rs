@@ -492,6 +492,11 @@ pub struct GameState {
     /// (eligible for Taking Debt in addition to the drafted Investment Tile's Major & Minor AP types).
     #[serde(default)]
     pub ar_event_ap_types: Vec<ApType>,
+    /// Rule 5.3.4: Top-level map Regions (`NorthAmerica`, `Europe`, `Caribbean`, `India`) visited
+    /// during the current Action Round, tracked **separately per AP type**:
+    /// `[0 = Diplomacy (DP), 1 = Military (MP), 2 = Economic (EP)]`.
+    #[serde(default)]
+    pub ar_visited_regions_by_ap: [u8; 3],
     /// Temporary AR-scoped Squadron construction discount (EV_04 South Sea Speculation Bonus: -2 MP).
     #[serde(default)]
     pub ar_squadron_cost_discount: u8,
@@ -677,6 +682,7 @@ impl GameState {
             advantage_used_this_ar: false,
             debt_taken_this_ar: 0,
             ar_event_ap_types: Vec::new(),
+            ar_visited_regions_by_ap: [0; 3],
             ar_squadron_cost_discount: 0,
             ar_spain_austria_unflag_discount: false,
             ar_india_unflag_discount: 0,
@@ -1082,6 +1088,35 @@ impl GameState {
         self.bonus_diplomacy = 0;
         self.bonus_economic = 0;
         self.bonus_military = 0;
+        self.ar_visited_regions_by_ap = [0; 3];
+    }
+
+    /// Rule 5.3.4: Returns `+1` if spending `ap_type` in `region` enters a 2nd, 3rd, or 4th
+    /// distinct top-level map Region for that AP type during the current Action Round;
+    /// returns `0` for the 1st Region, re-entering an already-visited Region of that AP type,
+    /// or non-map/non-regional actions.
+    #[inline]
+    pub fn multi_region_surcharge(&self, ap_type: ApType, region: Region) -> u8 {
+        let bit = region.bit();
+        if bit == 0 {
+            return 0;
+        }
+        let mask = self.ar_visited_regions_by_ap[ap_type.idx()];
+        if mask != 0 && (mask & bit) == 0 {
+            1
+        } else {
+            0
+        }
+    }
+
+    /// Rule 5.3.4: Marks `region` as visited for `ap_type` during the current Action Round
+    /// (never affects other AP types and ignores non-map regions).
+    #[inline]
+    pub fn record_ap_region_visit(&mut self, ap_type: ApType, region: Region) {
+        let bit = region.bit();
+        if bit != 0 {
+            self.ar_visited_regions_by_ap[ap_type.idx()] |= bit;
+        }
     }
 
     /// Adds splittable bonus/Event AP of `ap_type` into `bonus_*` (or directly into legacy totals

@@ -1829,13 +1829,14 @@ fn test_graph_connectivity_antichain_isolation_protection_conflict_and_conquest_
         "Newly deployed Naval Squadron must immediately provide Market connectivity in the same AR!"
     );
 
-    // Displacing enemy Squadron costs 2 MP globally (no adjacency required)
+    // Displacing enemy Squadron costs 2 MP base + 1 MP Rule 5.3.4 Multi-Region surcharge
+    // (Cabot Strait = North America -> Bay of Biscay = Europe in the same AR = 3 MP total)
     let biscay = data.space_idx("Space_044").unwrap();
     state.spaces[biscay].squadron = Some(Faction::France);
     assert_eq!(deploy_squadron_cost(&state, Faction::Britain, biscay), 2);
     let mil_before = state.mil_ap;
     apply_action(&mut state, &data, &Action::DeploySquadron { space_idx: biscay }).unwrap();
-    assert_eq!(mil_before - state.mil_ap, 2);
+    assert_eq!(mil_before - state.mil_ap, 3);
     assert_eq!(state.spaces[biscay].squadron, Some(Faction::Britain));
 
     // --- 2. Start-of-AR Isolation BFS + Protection (+1 AP even when Isolated or Conflicted) ---
@@ -3822,6 +3823,9 @@ fn test_rule_5_3_2_separate_major_minor_ap_pools_and_discard() {
             continue;
         }
         state.spaces[idx].alignment = Alignment::Neutral;
+        if data.spaces[idx].region != crate::data::Region::Europe {
+            continue;
+        }
         state.spaces[idx].conflict_markers = 0;
         if shift_space_cost(&state, Faction::Britain, idx, &data) == 2 {
             base2_pol.push(idx);
@@ -6125,4 +6129,188 @@ fn test_rule_7_6_blind_basic_and_rule_5_6_1_face_down_bonus_war_tiles_fog_of_war
 
         free_game(h);
     }
+}
+
+#[test]
+fn test_rule_5_3_4_multi_region_surcharge_per_ap_type_subregions_and_non_regional() {
+    use crate::data::{Alignment, ApType, Region, SpaceCategory};
+    use crate::rules::{
+        capture_ar_start_snapshot, collect_public_action_logs, compute_shift_cost_breakdown,
+        format_space_action_hint, record_ap_audit_action, ApAuditRound,
+    };
+
+    let data = load_repo_data();
+    let mut state = GameState::new(&data, 5340);
+    apply_action(&mut state, &data, &Action::SetupTurn).unwrap();
+    state.phase = Phase::ActionRoundSpendAp;
+    state.active_player = Faction::Britain;
+    state.action_round = 1;
+    state.major_ap_type = Some(ApType::Economic);
+    state.major_ap_remaining = 12;
+    state.minor_ap_type = Some(ApType::Diplomacy);
+    state.minor_ap_remaining = 4;
+    state.minor_ap_used = false;
+    state.bonus_military = 6;
+    state.sync_ap_totals();
+    state.tracks_mut(Faction::Britain).debt = 2;
+
+    // Pick concrete Markets across North America, Caribbean (2 markets), and India (2 sub-region markets),
+    // plus a European Political space, all connected via British Naval/Territory supply anchors!
+    let find_market = |region: Region, skip: usize| -> usize {
+        data.map_space_indices
+            .iter()
+            .copied()
+            .filter(|&i| {
+                data.spaces[i].category == SpaceCategory::Market
+                    && data.spaces[i].region == region
+                    && data.spaces[i].era_restriction.is_none()
+            })
+            .nth(skip)
+            .expect("Expected Market in region")
+    };
+    let na_mkt = find_market(Region::NorthAmerica, 0);
+    let car_mkt_1 = find_market(Region::Caribbean, 0);
+    let car_mkt_2 = find_market(Region::Caribbean, 1);
+    let ind_mkt_1 = find_market(Region::India, 0);
+    let ind_mkt_2 = find_market(Region::India, 4);
+    let eur_pol = data
+        .map_space_indices
+        .iter()
+        .copied()
+        .find(|&i| {
+            data.spaces[i].category == SpaceCategory::Political
+                && data.spaces[i].region == Region::Europe
+                && data.spaces[i].era_restriction.is_none()
+                && state.spaces[i].alignment == Alignment::Neutral
+        })
+        .expect("Expected neutral European Political space");
+
+    // Ensure every test Market is neutral, un-conflicted, and has a valid Start-of-AR British anchor
+    for m_idx in [na_mkt, car_mkt_1, car_mkt_2, ind_mkt_1, ind_mkt_2] {
+        state.spaces[m_idx].alignment = Alignment::Neutral;
+        state.spaces[m_idx].conflict_markers = 0;
+        let anchor = data.spaces[m_idx].adjacent.iter().copied().find(|&nb| {
+            matches!(
+                data.spaces[nb].category,
+                SpaceCategory::Territory | SpaceCategory::Fort | SpaceCategory::Naval | SpaceCategory::Market
+            )
+        }).expect("Market must have adjacent supply space");
+        match data.spaces[anchor].category {
+            SpaceCategory::Naval => state.spaces[anchor].squadron = Some(Faction::Britain),
+            _ => {
+                state.spaces[anchor].alignment = Alignment::Britain;
+                state.spaces[anchor].conflict_markers = 0;
+            }
+        }
+        // Make sure anchor is not isolated if it is a Market
+        if data.spaces[anchor].category == SpaceCategory::Market {
+            if let Some(&nav) = data.spaces[anchor].adjacent.iter().find(|&&n| {
+                matches!(data.spaces[n].category, SpaceCategory::Territory | SpaceCategory::Fort | SpaceCategory::Naval)
+            }) {
+                if data.spaces[nav].category == SpaceCategory::Naval {
+                    state.spaces[nav].squadron = Some(Faction::Britain);
+                } else {
+                    state.spaces[nav].alignment = Alignment::Britain;
+                }
+            }
+        }
+    }
+    capture_ar_start_snapshot(&mut state, &data);
+
+    let mut ledger = vec![ApAuditRound {
+        turn: 1,
+        action_round: 1,
+        faction: Faction::Britain,
+        tile_summary: "Rule 5.3.4 Test Tile".into(),
+        accrued_summary: "Major: 12 EP | Minor: 4 DP".into(),
+        start_dip: state.dip_ap,
+        start_mil: state.mil_ap,
+        start_econ: state.econ_ap,
+        steps: Vec::new(),
+    }];
+
+    // (a) 1st Region for EP (North America) -> +0 surcharge!
+    let bd_na = compute_shift_cost_breakdown(&state, Faction::Britain, na_mkt, &data);
+    assert_eq!(bd_na.multi_region_surcharge, 0, "1st Region for EP must incur +0 surcharge");
+    let ep_before = state.econ_ap;
+    apply_action(&mut state, &data, &Action::ShiftSpace { space_idx: na_mkt, ap_type: ApType::Economic }).unwrap();
+    assert_eq!(state.econ_ap, ep_before - bd_na.base_cost);
+    assert_eq!(state.ar_visited_regions_by_ap[ApType::Economic.idx()], Region::NorthAmerica.bit());
+    assert_eq!(state.ar_visited_regions_by_ap[ApType::Diplomacy.idx()], 0);
+    assert_eq!(state.ar_visited_regions_by_ap[ApType::Military.idx()], 0);
+
+    // (c) Switching Region with a DIFFERENT AP type (Minor DP in Europe after Major EP in NA) -> +0 surcharge!
+    let bd_eur_dp = compute_shift_cost_breakdown(&state, Faction::Britain, eur_pol, &data);
+    assert_eq!(
+        bd_eur_dp.multi_region_surcharge, 0,
+        "Rule 5.3.4 is tracked per AP type: 1st Region for DP (Europe) must incur +0 surcharge after EP in North America"
+    );
+    let dp_before = state.dip_ap;
+    apply_action(&mut state, &data, &Action::ShiftSpace { space_idx: eur_pol, ap_type: ApType::Diplomacy }).unwrap();
+    assert_eq!(state.ar_visited_regions_by_ap[ApType::Diplomacy.idx()], Region::Europe.bit());
+    // Note: Minor DP is single-expenditure (Rule 5.3.2), verify DP did not get blocked by a false surcharge
+    assert!(dp_before >= bd_eur_dp.base_cost);
+
+    // (e) Non-regional purchases (ReduceDebt 2 EP, BuyBonusWarTile 2 MP) must NOT incur surcharge or alter visited regions!
+    let visited_before_nonreg = state.ar_visited_regions_by_ap;
+    let ep_pre_debt = state.econ_ap;
+    apply_action(&mut state, &data, &Action::ReduceDebt { ap_type: ApType::Economic }).unwrap();
+    assert_eq!(state.econ_ap, ep_pre_debt - 2, "ReduceDebt (2 EP) must NOT incur multi-region surcharge");
+    assert_eq!(state.ar_visited_regions_by_ap, visited_before_nonreg, "ReduceDebt must NOT alter region tracker");
+
+    let mp_pre_bwt = state.mil_ap;
+    apply_action(&mut state, &data, &Action::BuyBonusWarTile).unwrap();
+    apply_action(&mut state, &data, &Action::PickBonusWarTile { pool_slot_idx: 0 }).unwrap();
+    apply_action(&mut state, &data, &Action::PlaceBonusWarTile { theater_idx: 0, bump_tile_idx: None, relocate_theater_idx: None }).unwrap();
+    assert_eq!(state.mil_ap, mp_pre_bwt - 2, "BuyBonusWarTile (2 MP) must NOT incur multi-region surcharge");
+    assert_eq!(state.ar_visited_regions_by_ap, visited_before_nonreg, "BuyBonusWarTile must NOT alter region tracker");
+
+    // (b) 2nd Region for EP (Caribbean) -> +1 surcharge on entry, +0 on 2nd action inside Caribbean!
+    let bd_car1 = compute_shift_cost_breakdown(&state, Faction::Britain, car_mkt_1, &data);
+    assert_eq!(bd_car1.multi_region_surcharge, 1, "Entering 2nd Region (Caribbean) with EP must charge +1 EP");
+    assert_eq!(bd_car1.total_cost, bd_car1.base_cost + 1);
+    let hint_car1 = format_space_action_hint(
+        &state,
+        Faction::Britain,
+        &Action::ShiftSpace { space_idx: car_mkt_1, ap_type: ApType::Economic },
+        &data,
+    )
+    .expect("Expected space action hint");
+    assert!(hint_car1.contains("Rule 5.3.4"), "Hover tooltip hint must show Rule 5.3.4 surcharge, got: {}", hint_car1);
+
+    let before_car1 = state.clone();
+    let act_car1 = Action::ShiftSpace { space_idx: car_mkt_1, ap_type: ApType::Economic };
+    apply_action(&mut state, &data, &act_car1).unwrap();
+    let car1_logs = collect_public_action_logs(&before_car1, &state, &act_car1, &data);
+    record_ap_audit_action(&mut ledger, &before_car1, &state, &act_car1, &data);
+    assert!(
+        car1_logs.iter().any(|l| l.contains("Multi-Region")),
+        "Public log must note +1 Multi-Region surcharge: {:?}",
+        car1_logs
+    );
+    assert!(
+        ledger[0].steps.last().unwrap().cost_breakdown.contains("Rule 5.3.4"),
+        "AP Audit Ledger must show Rule 5.3.4 breakdown: {}",
+        ledger[0].steps.last().unwrap().cost_breakdown
+    );
+
+    // 2nd EP action inside the ALREADY-ENTERED 2nd Region (Caribbean) -> +0 surcharge!
+    let bd_car2 = compute_shift_cost_breakdown(&state, Faction::Britain, car_mkt_2, &data);
+    assert_eq!(bd_car2.multi_region_surcharge, 0, "Additional EP action inside already-entered Caribbean must incur +0 surcharge");
+    apply_action(&mut state, &data, &Action::ShiftSpace { space_idx: car_mkt_2, ap_type: ApType::Economic }).unwrap();
+
+    // (d) 3rd Region (India) -> +1 on entry, then sub-region move inside India (ind_mkt_1 -> ind_mkt_2) -> +0 surcharge!
+    state.major_ap_remaining = 8;
+    state.sync_ap_totals();
+    let bd_ind1 = compute_shift_cost_breakdown(&state, Faction::Britain, ind_mkt_1, &data);
+    assert_eq!(bd_ind1.multi_region_surcharge, 1, "Entering 3rd Region (India) with EP must charge +1 EP");
+    apply_action(&mut state, &data, &Action::ShiftSpace { space_idx: ind_mkt_1, ap_type: ApType::Economic }).unwrap();
+
+    let bd_ind2 = compute_shift_cost_breakdown(&state, Faction::Britain, ind_mkt_2, &data);
+    assert_eq!(bd_ind2.multi_region_surcharge, 0, "Sub-region move inside top-level India must incur +0 surcharge");
+    apply_action(&mut state, &data, &Action::ShiftSpace { space_idx: ind_mkt_2, ap_type: ApType::Economic }).unwrap();
+
+    // (f) EndActionRound resets per-AP-type Region tracker completely
+    apply_action(&mut state, &data, &Action::EndActionRound).unwrap();
+    assert_eq!(state.ar_visited_regions_by_ap, [0, 0, 0], "EndActionRound must clear Rule 5.3.4 region tracker");
 }

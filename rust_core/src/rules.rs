@@ -119,6 +119,8 @@ pub struct ShiftCostBreakdown {
     pub huguenot_penalty: bool,
     pub ministry_discount: bool,
     pub advantage_discount: u8,
+    #[serde(default)]
+    pub multi_region_surcharge: u8,
     pub total_cost: u8,
 }
 
@@ -152,6 +154,12 @@ impl ShiftCostBreakdown {
             } else {
                 parts.push(format!("Advantage (-{} {})", self.advantage_discount, ap_label));
             }
+        }
+        if self.multi_region_surcharge > 0 {
+            parts.push(format!(
+                "Multi-Region (+{} {}, Rule 5.3.4)",
+                self.multi_region_surcharge, ap_label
+            ));
         }
         format!("{} = {} {}", parts.join(" • "), self.total_cost, ap_label)
     }
@@ -376,22 +384,23 @@ pub fn fort_action_cost(
     let own_align = Alignment::from_faction(faction);
     let opp_align = Alignment::from_faction(faction.opponent());
     let build_cost = sdef.control_cost.max(1);
+    let region_surcharge = state.multi_region_surcharge(ApType::Military, sdef.region);
 
     if sstate.alignment == Alignment::Neutral {
         if has_valid_fort_build_or_repair_connection(state, faction, space_idx, data) {
-            Some(build_cost)
+            Some(build_cost.saturating_add(region_surcharge))
         } else {
             None
         }
     } else if sstate.alignment == own_align && sstate.fort_damaged {
         if has_valid_fort_build_or_repair_connection(state, faction, space_idx, data) {
-            Some(1)
+            Some(1u8.saturating_add(region_surcharge))
         } else {
             None
         }
     } else if sstate.alignment == opp_align && sstate.fort_damaged {
         if has_valid_damaged_fort_seize_connection(state, faction, space_idx, data) {
-            Some(1u8.saturating_add(build_cost))
+            Some(1u8.saturating_add(build_cost).saturating_add(region_surcharge))
         } else {
             None
         }
@@ -400,7 +409,7 @@ pub fn fort_action_cost(
     }
 }
 
-/// Returns the Military AP cost to deploy a Squadron to `space_idx`
+/// Returns the base Military AP cost to deploy a Squadron to `space_idx`
 /// (base: 1 MP empty, 2 MP to displace opponent; reduced by EV_04 AR discount down to 0 MP).
 #[inline]
 pub fn deploy_squadron_cost(state: &GameState, faction: Faction, space_idx: usize) -> u8 {
@@ -409,6 +418,20 @@ pub fn deploy_squadron_cost(state: &GameState, faction: Faction, space_idx: usiz
         _ => 1,
     };
     base.saturating_sub(state.ar_squadron_cost_discount)
+}
+
+/// Returns the total Military AP cost to deploy a Squadron to `space_idx`,
+/// including any Rule 5.3.4 multi-region surcharge for entering a new Region with MP.
+#[inline]
+pub fn deploy_squadron_total_cost(
+    state: &GameState,
+    faction: Faction,
+    space_idx: usize,
+    data: &GameData,
+) -> u8 {
+    let base = deploy_squadron_cost(state, faction, space_idx);
+    let surcharge = state.multi_region_surcharge(ApType::Military, data.spaces[space_idx].region);
+    base.saturating_add(surcharge)
 }
 
 /// Returns `true` if `space_idx` is Protected by `faction` (directly adjacent via `solid_black_line`
@@ -452,11 +475,16 @@ pub fn remove_conflict_cost(
         .and_then(|s| s.conflict_source)
         .map_or(false, |src| src.is_plus_one_markup());
     let base: u8 = if is_plus_one { 3 } else { 2 };
-    if is_protected_by_player(state, remover, space_idx, data) {
+    let after_prot = if is_protected_by_player(state, remover, space_idx, data) {
         base.saturating_sub(1)
     } else {
         base
-    }
+    };
+    let region_surcharge = data
+        .spaces
+        .get(space_idx)
+        .map_or(0, |s| state.multi_region_surcharge(ApType::Military, s.region));
+    after_prot.saturating_add(region_surcharge)
 }
 
 /// Returns the matching AP type for clearing a Conflict Marker on `space_idx` (Rule 5.6.2: Military AP).
@@ -599,8 +627,11 @@ pub fn compute_shift_cost_breakdown(
         cost = cost.saturating_add(1);
     }
 
-    // 5. Final minimum floor of 1 AP
+    // 5. Final minimum floor of 1 AP for the space shift itself, THEN add Rule 5.3.4 Multi-Region Surcharge
     cost = cost.max(1);
+    let ap_type = matching_ap_for_space(sdef);
+    let multi_region_surcharge = state.multi_region_surcharge(ap_type, sdef.region);
+    cost = cost.saturating_add(multi_region_surcharge);
 
     ShiftCostBreakdown {
         base_cost,
@@ -610,7 +641,115 @@ pub fn compute_shift_cost_breakdown(
         huguenot_penalty,
         ministry_discount,
         advantage_discount,
+        multi_region_surcharge,
         total_cost: cost,
+    }
+}
+
+/// Formats a concise, authoritative hover-tooltip cost breakdown for a legal map-space action
+/// (including any Rule 5.3.4 `+1 Multi-Region` surcharge) for WPF `BoardSpaceViewModel`.
+pub fn format_space_action_hint(
+    state: &GameState,
+    faction: Faction,
+    action: &Action,
+    data: &GameData,
+) -> Option<String> {
+    match action {
+        Action::ShiftSpace { space_idx, ap_type } => {
+            let sdef = data.spaces.get(*space_idx)?;
+            let was_non_friendly = state
+                .spaces
+                .get(*space_idx)
+                .map_or(false, |s| is_non_friendly_flag(s.alignment, faction));
+            let verb = if was_non_friendly { "Unflag" } else { "Flag" };
+            let bd = compute_shift_cost_breakdown(state, faction, *space_idx, data);
+            let adv_src = if bd.advantage_discount > 0 {
+                active_advantage_discount_source(state, sdef.region)
+            } else {
+                None
+            };
+            let short = ap_short(*ap_type);
+            Some(format!(
+                "{} ({})",
+                verb,
+                bd.format_explanation_with_source(short, adv_src)
+            ))
+        }
+        Action::BuildOrRepairFort { space_idx } => {
+            let sdef = data.spaces.get(*space_idx)?;
+            let st = state.spaces.get(*space_idx)?;
+            let cost = fort_action_cost(state, faction, *space_idx, data)?;
+            let surcharge = state.multi_region_surcharge(ApType::Military, sdef.region);
+            let own_align = Alignment::from_faction(faction);
+            let (verb, base_desc) = if st.alignment == Alignment::Neutral {
+                ("Build Fort", format!("Base {}", sdef.control_cost.max(1)))
+            } else if st.alignment == own_align {
+                ("Repair Fort", "Repair 1".to_string())
+            } else {
+                (
+                    "Seize Damaged Fort",
+                    format!("1 Repair + {} Build", sdef.control_cost.max(1)),
+                )
+            };
+            if surcharge > 0 {
+                Some(format!(
+                    "{} ({} • Multi-Region (+1 MP, Rule 5.3.4) = {} MP)",
+                    verb, base_desc, cost
+                ))
+            } else {
+                Some(format!("{} ({} = {} MP)", verb, base_desc, cost))
+            }
+        }
+        Action::DeploySquadron { space_idx } => {
+            let sdef = data.spaces.get(*space_idx)?;
+            let st = state.spaces.get(*space_idx)?;
+            let cost = deploy_squadron_total_cost(state, faction, *space_idx, data);
+            let surcharge = state.multi_region_surcharge(ApType::Military, sdef.region);
+            let displaced = st.squadron.map_or(false, |sq| sq != faction);
+            let base_desc = if displaced {
+                "Displace Enemy 2"
+            } else {
+                "Empty Naval 1"
+            };
+            let mut parts = vec![base_desc.to_string()];
+            if state.ar_squadron_cost_discount > 0 {
+                parts.push(format!("-{} MP Discount", state.ar_squadron_cost_discount));
+            }
+            if surcharge > 0 {
+                parts.push("Multi-Region (+1 MP, Rule 5.3.4)".to_string());
+            }
+            Some(format!(
+                "Deploy Squadron ({} = {} MP)",
+                parts.join(" • "),
+                cost
+            ))
+        }
+        Action::RemoveConflict { space_idx, .. } => {
+            let sdef = data.spaces.get(*space_idx)?;
+            let cost = remove_conflict_cost(state, faction, *space_idx, data);
+            let surcharge = state.multi_region_surcharge(ApType::Military, sdef.region);
+            let plus_one = state.spaces[*space_idx]
+                .conflict_source
+                .map_or(false, |src| src.is_plus_one_markup());
+            let protected = is_protected_by_player(state, faction, *space_idx, data);
+            let mut parts = vec![if plus_one {
+                "+1 Markup 3".to_string()
+            } else {
+                "Standard 2".to_string()
+            }];
+            if protected {
+                parts.push("Protected (-1)".to_string());
+            }
+            if surcharge > 0 {
+                parts.push("Multi-Region (+1 MP, Rule 5.3.4)".to_string());
+            }
+            Some(format!(
+                "Remove Conflict ({} = {} MP)",
+                parts.join(" • "),
+                cost
+            ))
+        }
+        _ => None,
     }
 }
 
@@ -1313,7 +1452,7 @@ pub fn get_legal_actions(state: &GameState, data: &GameData) -> Vec<Action> {
                         // Territories are conquered via Conquest Points during War Turns (or Events), not Peace AP.
                     }
                     SpaceCategory::Naval => {
-                        let deploy_cost = deploy_squadron_cost(state, p, s_idx);
+                        let deploy_cost = deploy_squadron_total_cost(state, p, s_idx, data);
                         if state.tracks(p).navy_box_squadrons > 0
                             && state.mil_ap >= deploy_cost
                             && sstate.squadron != Some(p)
@@ -1640,6 +1779,7 @@ pub fn apply_action(
             state.advantage_used_this_ar = false;
             state.debt_taken_this_ar = 0;
             state.ar_event_ap_types.clear();
+            state.ar_visited_regions_by_ap = [0; 3];
             state.ar_squadron_cost_discount = 0;
             state.ar_spain_austria_unflag_discount = false;
             state.ar_india_unflag_discount = 0;
@@ -1807,6 +1947,7 @@ pub fn apply_action(
             }
             let cost = shift_space_cost(state, p, *space_idx, data);
             spend_ap(state, *ap_type, cost)?;
+            state.record_ap_region_visit(*ap_type, data.spaces[*space_idx].region);
 
             // Reveal Ministry if a shift cost discount applied on this space
             if p == Faction::Britain {
@@ -1856,6 +1997,7 @@ pub fn apply_action(
                     .to_string()
             })?;
             spend_ap(state, ApType::Military, cost)?;
+            state.record_ap_region_visit(ApType::Military, data.spaces[*space_idx].region);
             state.spaces[*space_idx].alignment = own_align;
             state.spaces[*space_idx].fort_damaged = false;
             state.recompute_advantage_owners(data);
@@ -1876,8 +2018,11 @@ pub fn apply_action(
             if state.spaces[*space_idx].squadron == Some(p) {
                 return Err("Naval space already holds a friendly Squadron.".into());
             }
-            let cost = deploy_squadron_cost(state, p, *space_idx);
+            let cost = deploy_squadron_total_cost(state, p, *space_idx, data);
             spend_ap(state, ApType::Military, cost)?;
+            if cost > 0 {
+                state.record_ap_region_visit(ApType::Military, data.spaces[*space_idx].region);
+            }
             if state.ar_squadron_cost_discount > 0 {
                 state.ar_squadron_cost_discount = 0;
             }
@@ -1935,6 +2080,7 @@ pub fn apply_action(
             let p = state.active_player;
             let req_mp = remove_conflict_cost(state, p, *space_idx, data);
             spend_ap(state, ApType::Military, req_mp)?;
+            state.record_ap_region_visit(ApType::Military, data.spaces[*space_idx].region);
             state.spaces[*space_idx].conflict_markers = 0;
             state.spaces[*space_idx].conflict_source = None;
             state.recompute_advantage_owners(data);
@@ -2381,6 +2527,7 @@ pub fn apply_action(
             state.can_play_event = false;
             state.can_mil_upgrade = false;
             state.ar_event_ap_types.clear();
+            state.ar_visited_regions_by_ap = [0; 3];
             state.ar_squadron_cost_discount = 0;
             state.ar_spain_austria_unflag_discount = false;
             state.ar_india_unflag_discount = 0;
@@ -5703,11 +5850,23 @@ pub fn collect_public_action_logs(
                 let verb = if was_non_friendly { "unflags" } else { "flags" };
                 let bd = compute_shift_cost_breakdown(before, actor, *space_idx, data);
                 let short = ap_short(*ap_type);
+                let mut modifiers = Vec::new();
                 if bd.advantage_discount > 0 {
                     let src = active_advantage_discount_source(before, s.region).unwrap_or("Advantage");
+                    modifiers.push(format!("-{} {} via {}", bd.advantage_discount, short, src));
+                }
+                if bd.multi_region_surcharge > 0 {
+                    modifiers.push(format!("+{} {} Multi-Region", bd.multi_region_surcharge, short));
+                }
+                if !modifiers.is_empty() {
                     entries.push(format!(
-                        "{} {} {} ({} {}, -{} {} via {})",
-                        actor_name, verb, s.name, bd.total_cost, short, bd.advantage_discount, short, src
+                        "{} {} {} ({} {}, {})",
+                        actor_name,
+                        verb,
+                        s.name,
+                        bd.total_cost,
+                        short,
+                        modifiers.join(", ")
                     ));
                 } else {
                     entries.push(format!(
@@ -5719,12 +5878,26 @@ pub fn collect_public_action_logs(
         }
         Action::BuildOrRepairFort { space_idx } => {
             if let Some(s) = data.spaces.get(*space_idx) {
-                entries.push(format!("{} builds/repairs Fort at {}", actor_name, s.name));
+                if before.multi_region_surcharge(ApType::Military, s.region) > 0 {
+                    entries.push(format!(
+                        "{} builds/repairs Fort at {} (+1 MP Multi-Region)",
+                        actor_name, s.name
+                    ));
+                } else {
+                    entries.push(format!("{} builds/repairs Fort at {}", actor_name, s.name));
+                }
             }
         }
         Action::DeploySquadron { space_idx } => {
             if let Some(s) = data.spaces.get(*space_idx) {
-                entries.push(format!("{} deploys Squadron to {}", actor_name, s.name));
+                if before.multi_region_surcharge(ApType::Military, s.region) > 0 {
+                    entries.push(format!(
+                        "{} deploys Squadron to {} (+1 MP Multi-Region)",
+                        actor_name, s.name
+                    ));
+                } else {
+                    entries.push(format!("{} deploys Squadron to {}", actor_name, s.name));
+                }
             }
         }
         Action::ConstructSquadron => {
@@ -5732,7 +5905,14 @@ pub fn collect_public_action_logs(
         }
         Action::RemoveConflict { space_idx, .. } => {
             if let Some(s) = data.spaces.get(*space_idx) {
-                entries.push(format!("{} removes Conflict marker at {}", actor_name, s.name));
+                if before.multi_region_surcharge(ApType::Military, s.region) > 0 {
+                    entries.push(format!(
+                        "{} removes Conflict marker at {} (+1 MP Multi-Region)",
+                        actor_name, s.name
+                    ));
+                } else {
+                    entries.push(format!("{} removes Conflict marker at {}", actor_name, s.name));
+                }
             }
         }
         Action::PickBasicWarTile { .. } => {
@@ -6473,22 +6653,28 @@ fn describe_resolved_board_targets(
             let sdef = &data.spaces[*space_idx];
             let bst = before.spaces[*space_idx];
             let own_align = Alignment::from_faction(actor);
+            let mr_note = if before.multi_region_surcharge(ApType::Military, sdef.region) > 0 {
+                " • Multi-Region (+1 MP, Rule 5.3.4)"
+            } else {
+                ""
+            };
             let (label, detail) = if bst.alignment == Alignment::Neutral {
                 (
                     format!("Build Fort: {}", sdef.name),
-                    format!("Base {} MP = {} MP", sdef.control_cost.max(1), -delta_mil),
+                    format!("Base {} MP{} = {} MP", sdef.control_cost.max(1), mr_note, -delta_mil),
                 )
             } else if bst.alignment == own_align {
                 (
                     format!("Repair Fort: {}", sdef.name),
-                    format!("Repair Friendly Fort = {} MP", -delta_mil),
+                    format!("Repair Friendly Fort{} = {} MP", mr_note, -delta_mil),
                 )
             } else {
                 (
                     format!("Seize Damaged Fort: {}", sdef.name),
                     format!(
-                        "1 MP Repair + {} MP Build = {} MP",
+                        "1 MP Repair + {} MP Build{} = {} MP",
                         sdef.control_cost.max(1),
+                        mr_note,
                         -delta_mil
                     ),
                 )
@@ -6496,27 +6682,30 @@ fn describe_resolved_board_targets(
             (label, detail)
         }
         Action::DeploySquadron { space_idx } => {
-            let sname = data
-                .spaces
-                .get(*space_idx)
-                .map_or("Naval", |s| s.name.as_str());
+            let sdef = &data.spaces[*space_idx];
+            let sname = sdef.name.as_str();
             let displaced = before
                 .spaces
                 .get(*space_idx)
                 .and_then(|s| s.squadron)
                 .map_or(false, |sq| sq != actor);
             let base = if displaced { 2 } else { 1 };
-            let cost = deploy_squadron_cost(before, actor, *space_idx);
+            let cost = deploy_squadron_total_cost(before, actor, *space_idx, data);
+            let mr_note = if before.multi_region_surcharge(ApType::Military, sdef.region) > 0 {
+                " • Multi-Region (+1 MP, Rule 5.3.4)"
+            } else {
+                ""
+            };
             let detail = if before.ar_squadron_cost_discount > 0 {
                 let kind = if displaced { "Displace Enemy" } else { "Empty Naval" };
                 format!(
-                    "{} ({} MP) - {} MP EV_04 Discount = {} MP",
-                    kind, base, before.ar_squadron_cost_discount, cost
+                    "{} ({} MP) - {} MP EV_04 Discount{} = {} MP",
+                    kind, base, before.ar_squadron_cost_discount, mr_note, cost
                 )
             } else if displaced {
-                "Displace Enemy Squadron = 2 MP".into()
+                format!("Displace Enemy Squadron (2 MP){} = {} MP", mr_note, cost)
             } else {
-                "Empty Naval Space = 1 MP".into()
+                format!("Empty Naval Space (1 MP){} = {} MP", mr_note, cost)
             };
             (format!("Deploy Squadron -> {}", sname), detail)
         }
@@ -6544,11 +6733,16 @@ fn describe_resolved_board_targets(
                 .conflict_source
                 .map_or(false, |src| src.is_plus_one_markup());
             let protected = is_protected_by_player(before, before.active_player, *space_idx, data);
+            let mr_note = if before.multi_region_surcharge(ApType::Military, sdef.region) > 0 {
+                " • Multi-Region (+1 MP, Rule 5.3.4)"
+            } else {
+                ""
+            };
             let detail = match (plus_one, protected) {
-                (true, true) => format!("Rule 5.6.2 (+1 Markup, Protected) = {} MP", cost),
-                (true, false) => format!("Rule 5.6.2 (+1 Markup) = {} MP", cost),
-                (false, true) => format!("Rule 5.6.2 (Standard, Protected) = {} MP", cost),
-                (false, false) => format!("Rule 5.6.2 (Standard) = {} MP", cost),
+                (true, true) => format!("Rule 5.6.2 (+1 Markup, Protected){} = {} MP", mr_note, cost),
+                (true, false) => format!("Rule 5.6.2 (+1 Markup){} = {} MP", mr_note, cost),
+                (false, true) => format!("Rule 5.6.2 (Standard, Protected){} = {} MP", mr_note, cost),
+                (false, false) => format!("Rule 5.6.2 (Standard){} = {} MP", mr_note, cost),
             };
             (format!("Clear Conflict: {}", sdef.name), detail)
         }

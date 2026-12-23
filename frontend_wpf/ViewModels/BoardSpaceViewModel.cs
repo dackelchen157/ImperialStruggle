@@ -512,6 +512,17 @@ public sealed class BoardSpaceViewModel : ViewModelBase
         }
     }
 
+    private string _multiRegionSurchargeNote = string.Empty;
+    public string MultiRegionSurchargeNote
+    {
+        get => _multiRegionSurchargeNote;
+        set
+        {
+            if (SetProperty(ref _multiRegionSurchargeNote, value))
+                OnPropertyChanged(nameof(ToolTipText));
+        }
+    }
+
     public string StatusBadge
     {
         get => _statusBadge;
@@ -618,16 +629,19 @@ public sealed class BoardSpaceViewModel : ViewModelBase
             var hintStr = IsLegalTarget && !string.IsNullOrEmpty(LegalActionHint)
                 ? $"\nClick: {LegalActionHint}"
                 : "";
+            var mrStr = !string.IsNullOrEmpty(MultiRegionSurchargeNote) && !hintStr.Contains("Rule 5.3.4", StringComparison.OrdinalIgnoreCase)
+                ? $"\n{MultiRegionSurchargeNote}"
+                : "";
             if (IsTerritory)
             {
-                return $"{Name} (Territory)\nControl: {Alignment}{cfStr}{exStr}\nRule 7.2.1: Conquered via War Conquest Points (1 CP unflagged / 2 CP enemy) or Events{hintStr}";
+                return $"{Name} (Territory)\nControl: {Alignment}{cfStr}{exStr}\nRule 7.2.1: Conquered via War Conquest Points (1 CP unflagged / 2 CP enemy) or Events{hintStr}{mrStr}";
             }
             if (IsFort)
             {
                 var buildStr = ControlCost.HasValue ? $" | Build Cost: {ControlCost.Value} MP" : "";
-                return $"{Name} (Fort){buildStr}\nControl: {Alignment}{cfStr}{dmgStr}{exStr}{hintStr}";
+                return $"{Name} (Fort){buildStr}\nControl: {Alignment}{cfStr}{dmgStr}{exStr}{hintStr}{mrStr}";
             }
-            return $"{Name} ({Category}){costStr}{commStr}\nControl: {Alignment}{sqStr}{cfStr}{dmgStr}{exStr}{hintStr}";
+            return $"{Name} ({Category}){costStr}{commStr}\nControl: {Alignment}{sqStr}{cfStr}{dmgStr}{exStr}{hintStr}{mrStr}";
         }
     }
 

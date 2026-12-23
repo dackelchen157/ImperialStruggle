@@ -422,11 +422,24 @@ pub fn score_action_prior(
                 return 1.0;
             };
             let bonus = if WarCode::after_turn(state.turn).is_some() { 4.2 } else { 2.0 };
-            bonus + if sd.war_theaters.is_empty() { 0.0 } else { 1.5 }
+            let mr_pen = if state.multi_region_surcharge(ApType::Military, sd.region) > 0 { 0.85 } else { 0.0 };
+            bonus + if sd.war_theaters.is_empty() { 0.0 } else { 1.5 } - mr_pen
         }
-        Action::DeploySquadron { .. } => 3.4,
+        Action::DeploySquadron { space_idx } => {
+            let mr_pen = data
+                .spaces
+                .get(*space_idx)
+                .map_or(0.0, |sd| if state.multi_region_surcharge(ApType::Military, sd.region) > 0 { 0.85 } else { 0.0 });
+            3.4 - mr_pen
+        }
         Action::ConstructSquadron => 2.2,
-        Action::RemoveConflict { .. } => 1.8,
+        Action::RemoveConflict { space_idx, .. } => {
+            let mr_pen = data
+                .spaces
+                .get(*space_idx)
+                .map_or(0.0, |sd| if state.multi_region_surcharge(ApType::Military, sd.region) > 0 { 0.75 } else { 0.0 });
+            1.8 - mr_pen
+        }
         Action::BuyBonusWarTile => {
             if state.can_mil_upgrade {
                 4.8
