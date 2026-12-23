@@ -45,8 +45,14 @@ pub enum Action {
     ShiftSpace { space_idx: usize, ap_type: ApType },
     /// Builds a Fort on a Fort hex or repairs a damaged friendly Fort using Military AP.
     BuildOrRepairFort { space_idx: usize },
-    /// Deploys a Squadron from the Navy Box onto a Naval space (1 Military AP).
-    DeploySquadron { space_idx: usize },
+    /// Rule 5.6.6: Deploys a Squadron onto a Naval space (`from_space_idx == None` from Navy Box:
+    /// 1 MP empty / 3 MP displace enemy; `from_space_idx == Some(src)` relocate on-map Squadron:
+    /// 1 MP empty / 2 MP displace enemy; plus Rule 5.3.4 multi-region surcharge if applicable).
+    DeploySquadron {
+        space_idx: usize,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        from_space_idx: Option<usize>,
+    },
     /// Constructs a new Squadron from the unbuilt pool into the Navy Box (4 Mil AP; 2 with Ministry).
     ConstructSquadron,
     /// Removes 1 Conflict marker from a space (1 matching AP, or 1 Military AP).
@@ -414,27 +420,49 @@ pub fn fort_action_cost(
     }
 }
 
-/// Returns the base Military AP cost to deploy a Squadron to `space_idx`
-/// (base: 1 MP empty, 2 MP to displace opponent; reduced by EV_04 AR discount down to 0 MP).
+/// Section 5.6.6: Returns the base Military AP cost to deploy a Squadron to `space_idx`
+/// from `from_space_idx` (`None` = Navy Box, `Some(src)` = relocate an on-map Naval Squadron):
+/// - Empty Naval Space: **1 MP** (from Navy Box or on-map).
+/// - Opposing Squadron: **3 MP** from Navy Box, or **2 MP** relocating from another on-map Naval space.
+/// - EV_04 South Sea Speculation AR discount reduces Navy Box deployments down to 0 MP.
 #[inline]
-pub fn deploy_squadron_cost(state: &GameState, faction: Faction, space_idx: usize) -> u8 {
-    let base: u8 = match state.spaces[space_idx].squadron {
-        Some(owner) if owner != faction => 2,
-        _ => 1,
+pub fn deploy_squadron_cost_from(
+    state: &GameState,
+    faction: Faction,
+    space_idx: usize,
+    from_space_idx: Option<usize>,
+) -> u8 {
+    let is_enemy = matches!(state.spaces[space_idx].squadron, Some(owner) if owner != faction);
+    let base: u8 = match (is_enemy, from_space_idx) {
+        (false, _) => 1,
+        (true, None) => 3,
+        (true, Some(_)) => 2,
     };
-    base.saturating_sub(state.ar_squadron_cost_discount)
+    if from_space_idx.is_none() {
+        base.saturating_sub(state.ar_squadron_cost_discount)
+    } else {
+        base
+    }
 }
 
-/// Returns the total Military AP cost to deploy a Squadron to `space_idx`,
+/// Convenience wrapper for Section 5.6.6 Navy Box Squadron deployment cost (1 MP empty, 3 MP opposing,
+/// minus any EV_04 AR discount).
+#[inline]
+pub fn deploy_squadron_cost(state: &GameState, faction: Faction, space_idx: usize) -> u8 {
+    deploy_squadron_cost_from(state, faction, space_idx, None)
+}
+
+/// Returns the total Military AP cost to deploy a Squadron to `space_idx` from `from_space_idx`,
 /// including any Rule 5.3.4 multi-region surcharge for entering a new Region with MP.
 #[inline]
 pub fn deploy_squadron_total_cost(
     state: &GameState,
     faction: Faction,
     space_idx: usize,
+    from_space_idx: Option<usize>,
     data: &GameData,
 ) -> u8 {
-    let base = deploy_squadron_cost(state, faction, space_idx);
+    let base = deploy_squadron_cost_from(state, faction, space_idx, from_space_idx);
     let surcharge = state.multi_region_surcharge(ApType::Military, data.spaces[space_idx].region);
     base.saturating_add(surcharge)
 }
@@ -709,29 +737,47 @@ pub fn format_space_action_hint(
                 Some(format!("{} ({} = {} MP)", verb, base_desc, cost))
             }
         }
-        Action::DeploySquadron { space_idx } => {
+        Action::DeploySquadron {
+            space_idx,
+            from_space_idx,
+        } => {
             let sdef = data.spaces.get(*space_idx)?;
             let st = state.spaces.get(*space_idx)?;
-            let cost = deploy_squadron_total_cost(state, faction, *space_idx, data);
+            let cost = deploy_squadron_total_cost(state, faction, *space_idx, *from_space_idx, data);
             let surcharge = state.multi_region_surcharge(ApType::Military, sdef.region);
             let displaced = st.squadron.map_or(false, |sq| sq != faction);
-            let base_desc = if displaced {
-                "Displace Enemy 2"
-            } else {
-                "Empty Naval 1"
+            let (verb, base_desc) = match (from_space_idx, displaced) {
+                (None, true) => (
+                    "Deploy Squadron".to_string(),
+                    "3 MP (From Navy Box vs Enemy Squadron)".to_string(),
+                ),
+                (None, false) => (
+                    "Deploy Squadron".to_string(),
+                    "1 MP (From Navy Box -> Empty Naval)".to_string(),
+                ),
+                (Some(src), true) => {
+                    let src_name = data.spaces.get(*src).map_or("On-Map", |s| s.name.as_str());
+                    (
+                        format!("Relocate from {}", src_name),
+                        "2 MP (Relocate On-Map vs Enemy Squadron)".to_string(),
+                    )
+                }
+                (Some(src), false) => {
+                    let src_name = data.spaces.get(*src).map_or("On-Map", |s| s.name.as_str());
+                    (
+                        format!("Relocate from {}", src_name),
+                        "1 MP (Relocate On-Map -> Empty Naval)".to_string(),
+                    )
+                }
             };
-            let mut parts = vec![base_desc.to_string()];
-            if state.ar_squadron_cost_discount > 0 {
+            let mut parts = vec![base_desc];
+            if from_space_idx.is_none() && state.ar_squadron_cost_discount > 0 {
                 parts.push(format!("-{} MP Discount", state.ar_squadron_cost_discount));
             }
             if surcharge > 0 {
                 parts.push("Multi-Region (+1 MP, Rule 5.3.4)".to_string());
             }
-            Some(format!(
-                "Deploy Squadron ({} = {} MP)",
-                parts.join(" • "),
-                cost
-            ))
+            Some(format!("{} ({} = {} MP)", verb, parts.join(" • "), cost))
         }
         Action::RemoveConflict { space_idx, .. } => {
             let sdef = data.spaces.get(*space_idx)?;
@@ -1410,6 +1456,15 @@ pub fn get_legal_actions(state: &GameState, data: &GameData) -> Vec<Action> {
         Phase::ActionRoundSpendAp => {
             let p = state.active_player;
             let own_align = Alignment::from_faction(p);
+            let friendly_naval_sources: Vec<usize> = data
+                .map_space_indices
+                .iter()
+                .copied()
+                .filter(|&i| {
+                    data.spaces[i].category == SpaceCategory::Naval
+                        && state.spaces[i].squadron == Some(p)
+                })
+                .collect();
 
             // 1. Shift / Flag / Unflag playable spaces
             for &s_idx in &data.map_space_indices {
@@ -1461,12 +1516,37 @@ pub fn get_legal_actions(state: &GameState, data: &GameData) -> Vec<Action> {
                         // Territories are conquered via Conquest Points during War Turns (or Events), not Peace AP.
                     }
                     SpaceCategory::Naval => {
-                        let deploy_cost = deploy_squadron_total_cost(state, p, s_idx, data);
-                        if state.tracks(p).navy_box_squadrons > 0
-                            && state.mil_ap >= deploy_cost
-                            && sstate.squadron != Some(p)
-                        {
-                            actions.push(Action::DeploySquadron { space_idx: s_idx });
+                        if sstate.squadron != Some(p) {
+                            // Section 5.6.6: Deploy from Navy Box (1 MP empty / 3 MP displace enemy + Rule 5.3.4)
+                            if state.tracks(p).navy_box_squadrons > 0 {
+                                let box_cost =
+                                    deploy_squadron_total_cost(state, p, s_idx, None, data);
+                                if state.mil_ap >= box_cost {
+                                    actions.push(Action::DeploySquadron {
+                                        space_idx: s_idx,
+                                        from_space_idx: None,
+                                    });
+                                }
+                            }
+                            // Section 5.6.6: Relocate on-map friendly Squadron (1 MP empty / 2 MP displace enemy + Rule 5.3.4)
+                            for &src_idx in &friendly_naval_sources {
+                                if src_idx == s_idx {
+                                    continue;
+                                }
+                                let move_cost = deploy_squadron_total_cost(
+                                    state,
+                                    p,
+                                    s_idx,
+                                    Some(src_idx),
+                                    data,
+                                );
+                                if state.mil_ap >= move_cost {
+                                    actions.push(Action::DeploySquadron {
+                                        space_idx: s_idx,
+                                        from_space_idx: Some(src_idx),
+                                    });
+                                }
+                            }
                         }
                     }
                     SpaceCategory::Track => {}
@@ -2023,7 +2103,10 @@ pub fn apply_action(
             state.spaces[*space_idx].fort_damaged = false;
             state.recompute_advantage_owners(data);
         }
-        Action::DeploySquadron { space_idx } => {
+        Action::DeploySquadron {
+            space_idx,
+            from_space_idx,
+        } => {
             if state.phase != Phase::ActionRoundSpendAp {
                 return Err("DeploySquadron only valid in ActionRoundSpendAp.".into());
             }
@@ -2033,23 +2116,46 @@ pub fn apply_action(
                 return Err("DeploySquadron target must be a Naval space.".into());
             }
             let p = state.active_player;
-            if state.tracks(p).navy_box_squadrons == 0 {
-                return Err("No Squadrons available in Navy Box.".into());
-            }
             if state.spaces[*space_idx].squadron == Some(p) {
                 return Err("Naval space already holds a friendly Squadron.".into());
             }
-            let cost = deploy_squadron_total_cost(state, p, *space_idx, data);
+            match from_space_idx {
+                None => {
+                    if state.tracks(p).navy_box_squadrons == 0 {
+                        return Err("No Squadrons available in Navy Box.".into());
+                    }
+                }
+                Some(src) => {
+                    if *src >= state.spaces.len()
+                        || *src == *space_idx
+                        || data.spaces[*src].category != SpaceCategory::Naval
+                        || state.spaces[*src].squadron != Some(p)
+                    {
+                        return Err(
+                            "Relocation source must be a different Naval space holding a friendly Squadron."
+                                .into(),
+                        );
+                    }
+                }
+            }
+            let cost = deploy_squadron_total_cost(state, p, *space_idx, *from_space_idx, data);
             spend_ap(state, ApType::Military, cost)?;
             if cost > 0 {
                 state.record_ap_region_visit(ApType::Military, data.spaces[*space_idx].region);
             }
-            if state.ar_squadron_cost_discount > 0 {
-                state.ar_squadron_cost_discount = 0;
+            match from_space_idx {
+                None => {
+                    if state.ar_squadron_cost_discount > 0 {
+                        state.ar_squadron_cost_discount = 0;
+                    }
+                    state.tracks_mut(p).navy_box_squadrons -= 1;
+                }
+                Some(src) => {
+                    state.spaces[*src].squadron = None;
+                }
             }
-            state.tracks_mut(p).navy_box_squadrons -= 1;
 
-            // If enemy Squadron was there, return it to enemy's Navy Box
+            // If enemy Squadron was there, return it cleanly to enemy's Navy Box
             if let Some(prev) = state.spaces[*space_idx].squadron {
                 if prev != p {
                     state.tracks_mut(prev).navy_box_squadrons += 1;
@@ -5939,15 +6045,45 @@ pub fn collect_public_action_logs(
                 }
             }
         }
-        Action::DeploySquadron { space_idx } => {
+        Action::DeploySquadron {
+            space_idx,
+            from_space_idx,
+        } => {
             if let Some(s) = data.spaces.get(*space_idx) {
-                if before.multi_region_surcharge(ApType::Military, s.region) > 0 {
-                    entries.push(format!(
-                        "{} deploys Squadron to {} (+1 MP Multi-Region)",
-                        actor_name, s.name
-                    ));
+                let displaced_opp = before
+                    .spaces
+                    .get(*space_idx)
+                    .and_then(|st| st.squadron)
+                    .filter(|&sq| sq != actor);
+                let cost = deploy_squadron_total_cost(before, actor, *space_idx, *from_space_idx, data);
+                let mr_tag = if before.multi_region_surcharge(ApType::Military, s.region) > 0 {
+                    ", +1 MP Multi-Region"
                 } else {
-                    entries.push(format!("{} deploys Squadron to {}", actor_name, s.name));
+                    ""
+                };
+                match (from_space_idx, displaced_opp) {
+                    (None, Some(opp)) => entries.push(format!(
+                        "{} deploys Squadron from Navy Box to {}, displacing {:?} Squadron ({} MP, From Navy Box vs Enemy Squadron{})",
+                        actor_name, s.name, opp, cost, mr_tag
+                    )),
+                    (None, None) => entries.push(format!(
+                        "{} deploys Squadron from Navy Box to {} ({} MP{})",
+                        actor_name, s.name, cost, mr_tag
+                    )),
+                    (Some(src), Some(opp)) => {
+                        let src_name = data.spaces.get(*src).map_or("On-Map", |sp| sp.name.as_str());
+                        entries.push(format!(
+                            "{} relocates Squadron from {} to {}, displacing {:?} Squadron ({} MP, Relocate On-Map vs Enemy Squadron{})",
+                            actor_name, src_name, s.name, opp, cost, mr_tag
+                        ));
+                    }
+                    (Some(src), None) => {
+                        let src_name = data.spaces.get(*src).map_or("On-Map", |sp| sp.name.as_str());
+                        entries.push(format!(
+                            "{} relocates Squadron from {} to {} ({} MP{})",
+                            actor_name, src_name, s.name, cost, mr_tag
+                        ));
+                    }
                 }
             }
         }
@@ -6754,7 +6890,10 @@ fn describe_resolved_board_targets(
             };
             (label, detail)
         }
-        Action::DeploySquadron { space_idx } => {
+        Action::DeploySquadron {
+            space_idx,
+            from_space_idx,
+        } => {
             let sdef = &data.spaces[*space_idx];
             let sname = sdef.name.as_str();
             let displaced = before
@@ -6762,25 +6901,45 @@ fn describe_resolved_board_targets(
                 .get(*space_idx)
                 .and_then(|s| s.squadron)
                 .map_or(false, |sq| sq != actor);
-            let base = if displaced { 2 } else { 1 };
-            let cost = deploy_squadron_total_cost(before, actor, *space_idx, data);
+            let cost = deploy_squadron_total_cost(before, actor, *space_idx, *from_space_idx, data);
             let mr_note = if before.multi_region_surcharge(ApType::Military, sdef.region) > 0 {
                 " • Multi-Region (+1 MP, Rule 5.3.4)"
             } else {
                 ""
             };
-            let detail = if before.ar_squadron_cost_discount > 0 {
-                let kind = if displaced { "Displace Enemy" } else { "Empty Naval" };
-                format!(
-                    "{} ({} MP) - {} MP EV_04 Discount{} = {} MP",
-                    kind, base, before.ar_squadron_cost_discount, mr_note, cost
-                )
-            } else if displaced {
-                format!("Displace Enemy Squadron (2 MP){} = {} MP", mr_note, cost)
-            } else {
-                format!("Empty Naval Space (1 MP){} = {} MP", mr_note, cost)
+            let (label, detail) = match from_space_idx {
+                None => {
+                    let base: u8 = if displaced { 3 } else { 1 };
+                    let kind = if displaced {
+                        "From Navy Box vs Enemy Squadron"
+                    } else {
+                        "From Navy Box -> Empty Naval"
+                    };
+                    let d = if before.ar_squadron_cost_discount > 0 {
+                        format!(
+                            "Rule 5.6.6: {} MP ({}) - {} MP EV_04 Discount{} = {} MP",
+                            base, kind, before.ar_squadron_cost_discount, mr_note, cost
+                        )
+                    } else {
+                        format!("Rule 5.6.6: {} MP ({}){} = {} MP", base, kind, mr_note, cost)
+                    };
+                    (format!("Deploy Squadron -> {} (Navy Box)", sname), d)
+                }
+                Some(src) => {
+                    let src_name = data.spaces.get(*src).map_or("On-Map", |s| s.name.as_str());
+                    let base: u8 = if displaced { 2 } else { 1 };
+                    let kind = if displaced {
+                        "Relocate On-Map vs Enemy Squadron"
+                    } else {
+                        "Relocate On-Map -> Empty Naval"
+                    };
+                    (
+                        format!("Relocate Squadron: {} -> {}", src_name, sname),
+                        format!("Rule 5.6.6: {} MP ({}){} = {} MP", base, kind, mr_note, cost),
+                    )
+                }
             };
-            (format!("Deploy Squadron -> {}", sname), detail)
+            (label, detail)
         }
         Action::ConstructSquadron => {
             let base_cost = squadron_construct_base_cost(before, actor, data);

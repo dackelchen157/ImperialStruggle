@@ -425,12 +425,52 @@ pub fn score_action_prior(
             let mr_pen = if state.multi_region_surcharge(ApType::Military, sd.region) > 0 { 0.85 } else { 0.0 };
             bonus + if sd.war_theaters.is_empty() { 0.0 } else { 1.5 } - mr_pen
         }
-        Action::DeploySquadron { space_idx } => {
-            let mr_pen = data
+        Action::DeploySquadron {
+            space_idx,
+            from_space_idx,
+        } => {
+            let cost = crate::rules::deploy_squadron_total_cost(
+                state,
+                faction,
+                *space_idx,
+                *from_space_idx,
+                data,
+            )
+            .max(1) as f64;
+            let displaced = state
                 .spaces
                 .get(*space_idx)
-                .map_or(0.0, |sd| if state.multi_region_surcharge(ApType::Military, sd.region) > 0 { 0.85 } else { 0.0 });
-            3.4 - mr_pen
+                .and_then(|s| s.squadron)
+                .map_or(false, |sq| sq != faction);
+            let war_code = WarCode::after_turn(state.turn).map(|w| w.code_str());
+            let dst_war_bonus = data
+                .spaces
+                .get(*space_idx)
+                .map_or(0.0, |sd| {
+                    if let Some(code) = war_code {
+                        if sd.war_theaters.iter().any(|w| w.starts_with(code)) {
+                            1.8
+                        } else {
+                            0.4
+                        }
+                    } else if !sd.war_theaters.is_empty() {
+                        0.6
+                    } else {
+                        0.0
+                    }
+                });
+            // Deploying from Navy Box adds net map presence; relocating from on-map saves 1 MP vs enemy
+            // but sacrifices presence at `src` (discourage abandoning active-war Naval spaces!)
+            let mut value = if displaced { 5.4 } else { 3.2 } + dst_war_bonus;
+            if let Some(src) = from_space_idx {
+                value -= 1.6;
+                if let (Some(code), Some(src_sd)) = (war_code, data.spaces.get(*src)) {
+                    if src_sd.war_theaters.iter().any(|w| w.starts_with(code)) {
+                        value -= 1.8;
+                    }
+                }
+            }
+            value / cost
         }
         Action::ConstructSquadron => 2.2,
         Action::RemoveConflict { space_idx, .. } => {

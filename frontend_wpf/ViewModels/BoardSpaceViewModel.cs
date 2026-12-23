@@ -651,6 +651,12 @@ public sealed class BoardSpaceViewModel : ViewModelBase
                             : "";
                 return $"{Name} (Fort){buildStr}\nControl: {Alignment}{cfStr}{dmgStr}{exStr}{ruleHint}{hintStr}{mrStr}";
             }
+            if (string.Equals(Category, "Naval", StringComparison.OrdinalIgnoreCase))
+            {
+                string sqStatus = HasSquadron ? $"Squadron: {SquadronOwner}" : "Squadron: Empty";
+                string navalCostRule = "Rule 5.6.6: Empty 1 MP • Displace Enemy: 3 MP (From Navy Box) / 2 MP (Relocate On-Map)";
+                return $"{Name} (Naval)\n{sqStatus}{cfStr}{exStr}\n{navalCostRule}{hintStr}{mrStr}";
+            }
             return $"{Name} ({Category}){costStr}{commStr}\nControl: {Alignment}{sqStr}{cfStr}{dmgStr}{exStr}{hintStr}{mrStr}";
         }
     }

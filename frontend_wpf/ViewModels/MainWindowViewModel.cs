@@ -2180,6 +2180,15 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         {
             if (_legalSpaceActions.TryGetValue(spaceIdx.Value, out var list) && list.Count > 0)
             {
+                // If multiple DeploySquadron sources are legal (e.g., Navy Box 3 MP vs On-Map Relocate 2 MP),
+                // let the human player choose the source Squadron cleanly in the modal!
+                var deployActs = list.Where(a => a.Type == "DeploySquadron").ToList();
+                if (deployActs.Count > 1 && !list.Any(a => a.Type is "SelectWarTileCasualty" or "SpendWarConquestPoint" or "ShiftSpace" or "BuildOrRepairFort"))
+                {
+                    OpenSquadronDeploySourceModal(spaceIdx.Value, deployActs);
+                    return;
+                }
+
                 // Prioritize War Casualty / War Conquest / ShiftSpace / BuildOrRepairFort / DeploySquadron / RemoveConflict
                 var preferred = list.FirstOrDefault(a => a.Type == "SelectWarTileCasualty")
                     ?? list.FirstOrDefault(a => a.Type == "SpendWarConquestPoint")
@@ -2312,9 +2321,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             "Fort" => ExplainInvalidFortClick(meta, ss, isOwned),
             "Naval" => string.Equals(ss.Squadron, _selectedHumanFaction, StringComparison.OrdinalIgnoreCase)
                 ? $"{meta.Name}: Your Squadron is already deployed here."
-                : (_selectedHumanFaction == "Britain" ? _brNavyBox : _frNavyBox) <= 0
-                    ? $"{meta.Name}: No Squadrons in Navy Box (click Build Squadron first)."
-                    : $"{meta.Name}: Needs more Military AP to deploy Squadron (have {MilAp} MP).",
+                : ExplainInvalidNavalClick(meta, ss),
             _ => $"{meta.Name}: No legal action available right now."
         };
     }
@@ -4176,12 +4183,21 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             }
             return;
         }
-        if (act.Type is "DeploySquadron" or "RemoveConflict")
+        if (act.Type == "DeploySquadron")
         {
-            string prefix = act.Type == "DeploySquadron"
-                ? $"{SelectedHumanFaction} deploys Squadron "
-                : $"{SelectedHumanFaction} removes Conflict marker ";
-            string? line = ExtractEnginePrefixLogLine(prefix, beforeSnap, afterSnap);
+            string? line = ExtractEnginePrefixLogLine($"{SelectedHumanFaction} deploys Squadron ", beforeSnap, afterSnap)
+                ?? ExtractEnginePrefixLogLine($"{SelectedHumanFaction} relocates Squadron ", beforeSnap, afterSnap);
+            AddLog(line ?? $"{SelectedHumanFaction}: {DescribeAction(act)}");
+            if (afterSnap.State.LastDiscardedMinorAp > 0)
+            {
+                string mShort = FormatApShort(afterSnap.State.LastDiscardedMinorApType);
+                AddLog($"{SelectedHumanFaction}: Rule 5.3.2 discarded {afterSnap.State.LastDiscardedMinorAp} unspent Minor {mShort} remainder");
+            }
+            return;
+        }
+        if (act.Type == "RemoveConflict")
+        {
+            string? line = ExtractEnginePrefixLogLine($"{SelectedHumanFaction} removes Conflict marker ", beforeSnap, afterSnap);
             AddLog(line ?? $"{SelectedHumanFaction}: {DescribeAction(act)}");
             if (afterSnap.State.LastDiscardedMinorAp > 0)
             {
@@ -4209,6 +4225,99 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         }
         // Also log any Event-granted War Tile placement with full human tile details
         LogWarTilePlacement(SelectedHumanFaction, revealDetails: true, beforeSnap, afterSnap);
+    }
+
+    private void OpenSquadronDeploySourceModal(int targetSpaceIdx, List<ActionDto> deployActs)
+    {
+        if (_catalog is null || targetSpaceIdx < 0 || targetSpaceIdx >= _catalog.Spaces.Spaces.Count)
+            return;
+
+        var targetMeta = _catalog.Spaces.Spaces[targetSpaceIdx];
+        bool isEnemy = targetSpaceIdx < _snapshot.State.Spaces.Count
+            && !string.IsNullOrEmpty(_snapshot.State.Spaces[targetSpaceIdx].Squadron)
+            && !string.Equals(_snapshot.State.Spaces[targetSpaceIdx].Squadron, _selectedHumanFaction, StringComparison.OrdinalIgnoreCase);
+
+        int mrSurcharge = 0;
+        if (_snapshot.State.ArVisitedRegionsByAp.Count >= 3)
+        {
+            int regBit = targetMeta.Region switch
+            {
+                "North_America" or "North America" => 1 << 0,
+                "Europe" => 1 << 1,
+                "Caribbean" => 1 << 2,
+                "India" => 1 << 3,
+                _ => 0
+            };
+            int mpMask = _snapshot.State.ArVisitedRegionsByAp[1];
+            if (regBit != 0 && mpMask != 0 && (mpMask & regBit) == 0)
+                mrSurcharge = 1;
+        }
+        string mrNote = mrSurcharge > 0 ? " + 1 MP Multi-Region (Rule 5.3.4)" : string.Empty;
+
+        EventTargetModalTitle = $"Deploy Squadron → {targetMeta.Name}";
+        EventTargetModalSubtitle = isEnemy
+            ? $"Rule 5.6.6 — Choose Squadron source to displace enemy Squadron at {targetMeta.Name} (3 MP from Navy Box, or 2 MP relocating on-map):"
+            : $"Rule 5.6.6 — Choose Squadron source to deploy into empty {targetMeta.Name} (1 MP):";
+
+        EventTargetChoices.Clear();
+        foreach (var act in deployActs)
+        {
+            var capturedAct = act;
+            if (act.FromSpaceIdx is null)
+            {
+                int baseCost = isEnemy ? 3 : 1;
+                string desc = isEnemy
+                    ? $"{baseCost} MP (From Navy Box vs Enemy Squadron){mrNote}"
+                    : $"{baseCost} MP (From Navy Box → Empty Naval){mrNote}";
+                EventTargetChoices.Add(new EventTargetChoiceViewModel
+                {
+                    SpaceIndex = targetSpaceIdx,
+                    SpaceName = "Deploy from Navy Box",
+                    Detail = desc,
+                    SelectCommand = new AsyncRelayCommand(async () =>
+                    {
+                        IsEventTargetModalOpen = false;
+                        await ExecuteHumanActionAsync(capturedAct);
+                    })
+                });
+            }
+            else if (act.FromSpaceIdx is int srcIdx && srcIdx >= 0 && srcIdx < _catalog.Spaces.Spaces.Count)
+            {
+                var srcMeta = _catalog.Spaces.Spaces[srcIdx];
+                int baseCost = isEnemy ? 2 : 1;
+                string desc = isEnemy
+                    ? $"{baseCost} MP (Relocate On-Map vs Enemy Squadron){mrNote} • Vacates {srcMeta.Name}"
+                    : $"{baseCost} MP (Relocate On-Map → Empty Naval){mrNote} • Vacates {srcMeta.Name}";
+                EventTargetChoices.Add(new EventTargetChoiceViewModel
+                {
+                    SpaceIndex = srcIdx,
+                    SpaceName = $"Relocate from {srcMeta.Name}",
+                    Detail = desc,
+                    SelectCommand = new AsyncRelayCommand(async () =>
+                    {
+                        IsEventTargetModalOpen = false;
+                        await ExecuteHumanActionAsync(capturedAct);
+                    })
+                });
+            }
+        }
+        IsEventTargetModalOpen = true;
+    }
+
+    private string ExplainInvalidNavalClick(SpaceMetaDto meta, SpaceStateDto ss)
+    {
+        bool isEnemy = !string.IsNullOrEmpty(ss.Squadron)
+            && !string.Equals(ss.Squadron, _selectedHumanFaction, StringComparison.OrdinalIgnoreCase);
+        int boxSq = _selectedHumanFaction == "Britain" ? _brNavyBox : _frNavyBox;
+        bool hasOnMapSq = _snapshot.State.Spaces.Any(s =>
+            string.Equals(s.Squadron, _selectedHumanFaction, StringComparison.OrdinalIgnoreCase));
+
+        if (boxSq <= 0 && !hasOnMapSq)
+            return $"{meta.Name}: No Squadrons available in Navy Box or on map (click Build Squadron first, 4 MP base).";
+
+        return isEnemy
+            ? $"{meta.Name}: Rule 5.6.6 — Displacing enemy Squadron costs 3 MP (From Navy Box) or 2 MP (Relocate On-Map), plus any Rule 5.3.4 surcharge (have {MilAp} MP)."
+            : $"{meta.Name}: Rule 5.6.6 — Deploying into empty Naval space costs 1 MP (plus any Rule 5.3.4 surcharge; have {MilAp} MP).";
     }
 
     private string ExplainInvalidFortClick(SpaceMetaDto meta, SpaceStateDto ss, bool isOwned)

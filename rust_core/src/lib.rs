@@ -344,11 +344,55 @@ fn build_ui_state_json_inner(engine: &EngineHandle) -> *mut c_char {
             let sp_idx = match act {
                 Action::ShiftSpace { space_idx, .. }
                 | Action::BuildOrRepairFort { space_idx }
-                | Action::DeploySquadron { space_idx }
+                | Action::DeploySquadron { space_idx, .. }
                 | Action::RemoveConflict { space_idx, .. } => Some(*space_idx),
                 _ => None,
             };
             if let Some(si) = sp_idx {
+                if let Action::DeploySquadron { .. } = act {
+                    // Keep Naval space hover tooltips concise when multiple on-map/Navy Box sources exist
+                    let deploy_count = legal_actions
+                        .iter()
+                        .filter(|a| matches!(a, Action::DeploySquadron { space_idx, .. } if *space_idx == si))
+                        .count();
+                    if deploy_count > 1 {
+                        let has_box = legal_actions.iter().any(|a| {
+                            matches!(a, Action::DeploySquadron { space_idx, from_space_idx: None } if *space_idx == si)
+                        });
+                        let has_map = legal_actions.iter().any(|a| {
+                            matches!(a, Action::DeploySquadron { space_idx, from_space_idx: Some(_) } if *space_idx == si)
+                        });
+                        let displaced = engine.state.spaces[si]
+                            .squadron
+                            .map_or(false, |sq| sq != engine.state.active_player);
+                        let surcharge = engine
+                            .state
+                            .multi_region_surcharge(data::ApType::Military, engine.data.spaces[si].region);
+                        let mr = if surcharge > 0 { " • +1 MP Multi-Region (Rule 5.3.4)" } else { "" };
+                        let summary = match (has_box, has_map, displaced) {
+                            (true, true, true) => {
+                                let box_c = rules::deploy_squadron_total_cost(&engine.state, engine.state.active_player, si, None, &engine.data);
+                                let map_c = 2 + surcharge;
+                                format!("Deploy Squadron: {} MP (From Navy Box vs Enemy Squadron) or {} MP (Relocate On-Map vs Enemy Squadron){} — click to choose source", box_c, map_c, mr)
+                            }
+                            (true, true, false) => {
+                                let box_c = rules::deploy_squadron_total_cost(&engine.state, engine.state.active_player, si, None, &engine.data);
+                                let map_c = 1 + surcharge;
+                                format!("Deploy Squadron: {} MP (From Navy Box) or {} MP (Relocate On-Map){} — click to choose source", box_c, map_c, mr)
+                            }
+                            (false, true, true) => {
+                                let map_c = 2 + surcharge;
+                                format!("Relocate Squadron: {} MP (Relocate On-Map vs Enemy Squadron){} — click to choose source", map_c, mr)
+                            }
+                            _ => {
+                                let map_c = 1 + surcharge;
+                                format!("Relocate Squadron: {} MP (Relocate On-Map -> Empty Naval){} — click to choose source", map_c, mr)
+                            }
+                        };
+                        space_action_hints.entry(si).or_insert(summary);
+                        continue;
+                    }
+                }
                 space_action_hints
                     .entry(si)
                     .and_modify(|existing| {

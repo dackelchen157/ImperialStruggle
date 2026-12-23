@@ -994,6 +994,10 @@ public sealed class ActionDto
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? SpaceIdx { get; set; }
 
+    [JsonPropertyName("from_space_idx")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? FromSpaceIdx { get; set; }
+
     [JsonPropertyName("ap_type")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ApType { get; set; }

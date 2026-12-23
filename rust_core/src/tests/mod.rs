@@ -1823,20 +1823,37 @@ fn test_graph_connectivity_antichain_isolation_protection_conflict_and_conquest_
     // Newly deployed Naval Squadron DOES immediately unlock adjacent Market in the SAME Action Round!
     assert!(!has_valid_market_connection(&state, Faction::Britain, st_lawrence, &data));
     assert_eq!(deploy_squadron_cost(&state, Faction::Britain, cabot), 1);
-    apply_action(&mut state, &data, &Action::DeploySquadron { space_idx: cabot }).unwrap();
+    apply_action(
+        &mut state,
+        &data,
+        &Action::DeploySquadron {
+            space_idx: cabot,
+            from_space_idx: None,
+        },
+    )
+    .unwrap();
     assert!(
         has_valid_market_connection(&state, Faction::Britain, st_lawrence, &data),
         "Newly deployed Naval Squadron must immediately provide Market connectivity in the same AR!"
     );
 
-    // Displacing enemy Squadron costs 2 MP base + 1 MP Rule 5.3.4 Multi-Region surcharge
-    // (Cabot Strait = North America -> Bay of Biscay = Europe in the same AR = 3 MP total)
+    // Section 5.6.6: Displacing enemy Squadron from Navy Box costs 3 MP base + 1 MP Rule 5.3.4 Multi-Region surcharge
+    // (Cabot Strait = North America -> Bay of Biscay = Europe in the same AR = 4 MP total)
     let biscay = data.space_idx("Space_044").unwrap();
     state.spaces[biscay].squadron = Some(Faction::France);
-    assert_eq!(deploy_squadron_cost(&state, Faction::Britain, biscay), 2);
+    assert_eq!(deploy_squadron_cost(&state, Faction::Britain, biscay), 3);
+    state.mil_ap = 6;
     let mil_before = state.mil_ap;
-    apply_action(&mut state, &data, &Action::DeploySquadron { space_idx: biscay }).unwrap();
-    assert_eq!(mil_before - state.mil_ap, 3);
+    apply_action(
+        &mut state,
+        &data,
+        &Action::DeploySquadron {
+            space_idx: biscay,
+            from_space_idx: None,
+        },
+    )
+    .unwrap();
+    assert_eq!(mil_before - state.mil_ap, 4);
     assert_eq!(state.spaces[biscay].squadron, Some(Faction::Britain));
 
     // --- 2. Start-of-AR Isolation BFS + Protection (+1 AP even when Isolated or Conflicted) ---
@@ -2792,7 +2809,7 @@ fn test_ev04_south_sea_speculation_finance_discount_and_action_log() {
         logs
     );
 
-    // 2. Verify DeploySquadron discount: enemy-occupied Naval space (base 2 MP -> 0 MP) & empty (1 MP -> 0 MP)
+    // 2. Verify DeploySquadron discount: Navy Box vs enemy Naval space (base 3 MP -> 1 MP) & empty (1 MP -> 0 MP)
     let naval_spaces: Vec<usize> = data
         .map_space_indices
         .iter()
@@ -2806,12 +2823,12 @@ fn test_ev04_south_sea_speculation_finance_discount_and_action_log() {
     deploy_state.spaces[enemy_naval].squadron = Some(Faction::France);
     deploy_state.spaces[empty_naval].squadron = None;
     deploy_state.tracks_mut(Faction::Britain).navy_box_squadrons = 2;
-    deploy_state.mil_ap = 0; // 0 MP left — still legal thanks to EV_04 -2 MP discount!
+    deploy_state.add_bonus_ap(crate::data::ApType::Military, 1); // 1 MP left — enough for enemy Naval (3 MP - 2 MP = 1 MP) and empty (1 MP - 2 MP = 0 MP)!
 
     assert_eq!(
         deploy_squadron_cost(&deploy_state, Faction::Britain, enemy_naval),
-        0,
-        "Displacing enemy Squadron (2 MP) must drop to 0 MP with EV_04 discount"
+        1,
+        "Displacing enemy Squadron from Navy Box (Rule 5.6.6: 3 MP) must drop to 1 MP with EV_04 -2 MP discount"
     );
     assert_eq!(
         deploy_squadron_cost(&deploy_state, Faction::Britain, empty_naval),
@@ -2821,15 +2838,17 @@ fn test_ev04_south_sea_speculation_finance_discount_and_action_log() {
     let legal_deploy = get_legal_actions(&deploy_state, &data);
     assert!(
         legal_deploy.contains(&Action::DeploySquadron {
-            space_idx: enemy_naval
+            space_idx: enemy_naval,
+            from_space_idx: None,
         }),
-        "DeploySquadron onto enemy Naval space must be legal at 0 MP with EV_04 discount"
+        "DeploySquadron onto enemy Naval space must be legal at 1 MP with EV_04 discount"
     );
     apply_action(
         &mut deploy_state,
         &data,
         &Action::DeploySquadron {
             space_idx: enemy_naval,
+            from_space_idx: None,
         },
     )
     .unwrap();
@@ -6621,5 +6640,184 @@ fn test_ev21_co_hong_system_random_os_entropy_global_demand_replacement() {
         seen_replacements.len() >= 2,
         "OS-entropy mixing in EV_21 must produce varied draws across identical cloned states (saw only {:?})",
         seen_replacements
+    );
+}
+
+#[test]
+fn test_section_5_6_5_and_5_6_6_squadron_construct_and_deploy_3mp_vs_2mp_audit() {
+    use crate::data::{ApType, Region, SpaceCategory};
+    use crate::rules::{
+        collect_public_action_logs, deploy_squadron_cost_from, deploy_squadron_total_cost,
+        format_space_action_hint, record_ap_audit_action, squadron_construct_cost, ApAuditRound,
+    };
+
+    let data = load_repo_data();
+    let mut state = GameState::new(&data, 5656);
+    apply_action(&mut state, &data, &Action::SetupTurn).unwrap();
+    state.phase = Phase::ActionRoundSpendAp;
+    state.active_player = Faction::France;
+    state.action_round = 1;
+    state.tracks_mut(Faction::France).active_ministries = [None, None];
+    state.tracks_mut(Faction::France).navy_box_squadrons = 2;
+    state.tracks_mut(Faction::France).unbuilt_squadrons = 1;
+    state.tracks_mut(Faction::Britain).navy_box_squadrons = 1;
+
+    // Pick 3 Naval spaces inside the SAME Region (Caribbean) so Rule 5.3.4 surcharge is 0
+    let car_navals: Vec<usize> = data
+        .map_space_indices
+        .iter()
+        .copied()
+        .filter(|&i| {
+            data.spaces[i].category == SpaceCategory::Naval && data.spaces[i].region == Region::Caribbean
+        })
+        .collect();
+    assert!(car_navals.len() >= 3, "Caribbean must have at least 3 Naval spaces");
+    let nav_empty = car_navals[0];
+    let nav_enemy_1 = car_navals[1];
+    let nav_enemy_2 = car_navals[2];
+    for &n in &car_navals {
+        state.spaces[n].squadron = None;
+    }
+    state.spaces[nav_enemy_1].squadron = Some(Faction::Britain);
+    state.spaces[nav_enemy_2].squadron = Some(Faction::Britain);
+
+    state.major_ap_type = Some(ApType::Military);
+    state.major_ap_remaining = 12;
+    state.sync_ap_totals();
+
+    let mut ledger = vec![ApAuditRound {
+        turn: 1,
+        action_round: 1,
+        faction: Faction::France,
+        tile_summary: "Military 12 Test".into(),
+        accrued_summary: "Major: 12 MP".into(),
+        start_dip: 0,
+        start_mil: 12,
+        start_econ: 0,
+        steps: Vec::new(),
+    }];
+
+    // 1. Section 5.6.5: Construct Squadron costs 4 MP base, moves 1 unbuilt -> Navy Box, and enforces pool limit!
+    assert_eq!(squadron_construct_cost(&state, Faction::France, &data), 4);
+    apply_action(&mut state, &data, &Action::ConstructSquadron).unwrap();
+    assert_eq!(state.mil_ap, 8, "Section 5.6.5: Constructing a Squadron must cost 4 MP base");
+    assert_eq!(state.tracks(Faction::France).navy_box_squadrons, 3);
+    assert_eq!(state.tracks(Faction::France).unbuilt_squadrons, 0);
+    assert!(
+        apply_action(&mut state, &data, &Action::ConstructSquadron).is_err(),
+        "Section 5.6.5: Must enforce faction Squadron counter pool limit (0 unbuilt remaining)"
+    );
+
+    // 2. Section 5.6.6: Deploying from Navy Box into Empty Naval space costs 1 MP!
+    assert_eq!(deploy_squadron_cost_from(&state, Faction::France, nav_empty, None), 1);
+    let act_empty = Action::DeploySquadron {
+        space_idx: nav_empty,
+        from_space_idx: None,
+    };
+    let before_empty = state.clone();
+    apply_action(&mut state, &data, &act_empty).unwrap();
+    assert_eq!(before_empty.mil_ap - state.mil_ap, 1);
+    assert_eq!(state.spaces[nav_empty].squadron, Some(Faction::France));
+    assert_eq!(state.tracks(Faction::France).navy_box_squadrons, 2);
+
+    // 3. Section 5.6.6: Deploying from Navy Box into Opposing Squadron MUST cost 3 MP (NOT 2 MP!),
+    //    return displaced enemy Squadron cleanly to Britain's Navy Box, and log 3 MP in AI AP Audit Ledger!
+    assert_eq!(deploy_squadron_cost_from(&state, Faction::France, nav_enemy_1, None), 3);
+    assert_eq!(deploy_squadron_total_cost(&state, Faction::France, nav_enemy_1, None, &data), 3);
+    let act_box_disp = Action::DeploySquadron {
+        space_idx: nav_enemy_1,
+        from_space_idx: None,
+    };
+    let hint_box = format_space_action_hint(&state, Faction::France, &act_box_disp, &data)
+        .expect("Expected Navy Box displacement tooltip hint");
+    assert!(
+        hint_box.contains("3 MP (From Navy Box vs Enemy Squadron)"),
+        "Tooltip hint must specify 3 MP (From Navy Box vs Enemy Squadron), got: {}",
+        hint_box
+    );
+
+    // Verify 2 MP is NOT enough to displace an enemy Squadron from Navy Box!
+    let mut only_2mp = state.clone();
+    only_2mp.major_ap_remaining = 2;
+    only_2mp.sync_ap_totals();
+    assert!(
+        apply_action(&mut only_2mp, &data, &act_box_disp).is_err(),
+        "Rule 5.6.6: 2 MP must be INSUFFICIENT to displace an opposing Squadron from the Navy Box!"
+    );
+
+    let before_box = state.clone();
+    let br_box_before = state.tracks(Faction::Britain).navy_box_squadrons;
+    apply_action(&mut state, &data, &act_box_disp).unwrap();
+    assert_eq!(
+        before_box.mil_ap - state.mil_ap,
+        3,
+        "Rule 5.6.6: Displacing opposing Squadron from Navy Box must deduct exactly 3 MP!"
+    );
+    assert_eq!(state.spaces[nav_enemy_1].squadron, Some(Faction::France));
+    assert_eq!(
+        state.tracks(Faction::Britain).navy_box_squadrons,
+        br_box_before + 1,
+        "Displaced British Squadron must return cleanly to Britain's Navy Box!"
+    );
+    let box_logs = collect_public_action_logs(&before_box, &state, &act_box_disp, &data);
+    record_ap_audit_action(&mut ledger, &before_box, &state, &act_box_disp, &data);
+    assert!(
+        box_logs.iter().any(|l| l.contains("3 MP") && l.contains("From Navy Box vs Enemy Squadron")),
+        "Public Action Log must record 3 MP Navy Box displacement: {:?}",
+        box_logs
+    );
+    let box_step = ledger[0].steps.last().unwrap();
+    assert_eq!(box_step.delta_mil, -3, "AI AP Audit Ledger must deduct -3 MP for Navy Box displacement");
+    assert!(
+        box_step.cost_breakdown.contains("3 MP (From Navy Box vs Enemy Squadron)"),
+        "AI AP Audit Ledger breakdown must show 3 MP (From Navy Box vs Enemy Squadron), got: {}",
+        box_step.cost_breakdown
+    );
+
+    // 4. Section 5.6.6: Relocating an On-Map Squadron (`nav_empty` -> `nav_enemy_2`) into Opposing Squadron
+    //    costs 2 MP (vacating `nav_empty`, returning displaced enemy Squadron to Britain's Navy Box, and logging 2 MP)!
+    assert_eq!(
+        deploy_squadron_cost_from(&state, Faction::France, nav_enemy_2, Some(nav_empty)),
+        2
+    );
+    let act_map_disp = Action::DeploySquadron {
+        space_idx: nav_enemy_2,
+        from_space_idx: Some(nav_empty),
+    };
+    let hint_map = format_space_action_hint(&state, Faction::France, &act_map_disp, &data)
+        .expect("Expected on-map relocation tooltip hint");
+    assert!(
+        hint_map.contains("2 MP (Relocate On-Map vs Enemy Squadron)"),
+        "Tooltip hint must specify 2 MP (Relocate On-Map vs Enemy Squadron), got: {}",
+        hint_map
+    );
+
+    let before_map = state.clone();
+    let fr_box_before = state.tracks(Faction::France).navy_box_squadrons;
+    let br_box_before2 = state.tracks(Faction::Britain).navy_box_squadrons;
+    apply_action(&mut state, &data, &act_map_disp).unwrap();
+    assert_eq!(
+        before_map.mil_ap - state.mil_ap,
+        2,
+        "Rule 5.6.6: Relocating on-map Squadron into opposing Squadron must cost exactly 2 MP!"
+    );
+    assert_eq!(state.spaces[nav_empty].squadron, None, "Relocated source Naval space must be vacated");
+    assert_eq!(state.spaces[nav_enemy_2].squadron, Some(Faction::France));
+    assert_eq!(state.tracks(Faction::France).navy_box_squadrons, fr_box_before, "On-map relocation must NOT consume Navy Box Squadron");
+    assert_eq!(state.tracks(Faction::Britain).navy_box_squadrons, br_box_before2 + 1);
+
+    let map_logs = collect_public_action_logs(&before_map, &state, &act_map_disp, &data);
+    record_ap_audit_action(&mut ledger, &before_map, &state, &act_map_disp, &data);
+    assert!(
+        map_logs.iter().any(|l| l.contains("2 MP") && l.contains("Relocate On-Map vs Enemy Squadron")),
+        "Public Action Log must record 2 MP on-map relocation: {:?}",
+        map_logs
+    );
+    let map_step = ledger[0].steps.last().unwrap();
+    assert_eq!(map_step.delta_mil, -2);
+    assert!(
+        map_step.cost_breakdown.contains("2 MP (Relocate On-Map vs Enemy Squadron)"),
+        "AI AP Audit Ledger breakdown must show 2 MP (Relocate On-Map vs Enemy Squadron), got: {}",
+        map_step.cost_breakdown
     );
 }
