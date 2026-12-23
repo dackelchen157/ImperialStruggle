@@ -2106,8 +2106,26 @@ fn execute_card_effect_inner(
                 .filter(|c| !state.global_demand.contains(c))
                 .collect();
             if !unused.is_empty() && !state.global_demand.is_empty() {
-                let pick = unused[state.rng.gen_range(unused.len())];
-                state.global_demand[0] = pick;
+                // EV_21 Co-Hong System: Mix OS entropy with the game seed so reloaded saves
+                // never repeat identical replacement draws, and never duplicate an active tile.
+                let mut gd_rng = crate::state::FastRng::new(state.rng.next_u64());
+                gd_rng.mix_os_entropy();
+                let pick = unused[gd_rng.gen_range(unused.len())];
+                // Replace the active Global Demand slot where `faction` currently trails most
+                let replace_idx = state
+                    .global_demand
+                    .iter()
+                    .enumerate()
+                    .min_by_key(|(_, &c)| {
+                        let (br, fr) = count_commodity_markets(state, c, data);
+                        match faction {
+                            Faction::Britain => br as i16 - fr as i16,
+                            Faction::France => fr as i16 - br as i16,
+                        }
+                    })
+                    .map(|(i, _)| i)
+                    .unwrap_or(0);
+                state.global_demand[replace_idx] = pick;
             }
         }
         CardEffect::PutCommodityInGlobalDemand(options) => {

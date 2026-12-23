@@ -5801,6 +5801,20 @@ pub fn collect_public_action_logs(
                     }
                 }
 
+                if before.global_demand.len() == after.global_demand.len() {
+                    for (slot_i, (old_c, new_c)) in
+                        before.global_demand.iter().zip(after.global_demand.iter()).enumerate()
+                    {
+                        if old_c != new_c {
+                            event_notes.push(format!(
+                                "replaced Global Demand Slot {}: {:?} -> {:?}",
+                                slot_i + 1,
+                                old_c,
+                                new_c
+                            ));
+                        }
+                    }
+                }
                 if after.tracks(actor).unbuilt_squadrons < before.tracks(actor).unbuilt_squadrons {
                     let built = before.tracks(actor).unbuilt_squadrons - after.tracks(actor).unbuilt_squadrons;
                     event_notes.push(if built == 1 {
@@ -6600,6 +6614,20 @@ fn describe_resolved_board_targets(
             let board_targets = describe_resolved_board_targets(before, after, data);
             let mut effect_notes = board_targets.clone();
 
+            if before.global_demand.len() == after.global_demand.len() {
+                for (slot_i, (old_c, new_c)) in
+                    before.global_demand.iter().zip(after.global_demand.iter()).enumerate()
+                {
+                    if old_c != new_c {
+                        effect_notes.push(format!(
+                            "Replaced Global Demand Slot {}: {:?} → {:?}",
+                            slot_i + 1,
+                            old_c,
+                            new_c
+                        ));
+                    }
+                }
+            }
             if after.tracks(actor).unbuilt_squadrons < before.tracks(actor).unbuilt_squadrons {
                 let built = before.tracks(actor).unbuilt_squadrons - after.tracks(actor).unbuilt_squadrons;
                 effect_notes.push(if built == 1 {

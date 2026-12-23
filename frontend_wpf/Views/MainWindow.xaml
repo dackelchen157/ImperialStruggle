@@ -65,6 +65,16 @@
                                   Style="{StaticResource RoyalComboBoxStyle}"
                                   Width="92"
                                   Margin="0,0,8,0" />
+                        <Button Content="Title Screen"
+                                Command="{Binding ReturnToTitleScreenCommand}"
+                                ToolTip="Return to the Startup Title Screen"
+                                Style="{StaticResource RoyalButtonStyle}"
+                                Background="#3B1056"
+                                BorderBrush="#D0AE3F"
+                                Foreground="#E6C97F"
+                                FontWeight="SemiBold"
+                                Padding="10,5"
+                                Margin="0,0,6,0" />
                         <Button Content="New Game"
                                 Command="{Binding NewGameCommand}"
                                 Style="{StaticResource RoyalButtonStyle}"

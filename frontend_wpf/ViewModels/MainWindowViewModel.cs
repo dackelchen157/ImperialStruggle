@@ -182,6 +182,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         SaveGameCommand = new RelayCommand(SaveGameViaDialog, () => CanSaveGame);
         LoadGameCommand = new AsyncRelayCommand(LoadGameViaDialogAsync, () => CanLoadGame);
         ResumeAutosaveCommand = new AsyncRelayCommand(ResumeAutosaveAsync, () => CanResumeAutosave);
+        ReturnToTitleScreenCommand = new RelayCommand(() => ReturnToTitleScreenRequested?.Invoke(), () => !_isAiThinking);
         EndActionRoundCommand = new AsyncRelayCommand(() => ExecuteHumanActionAsync(new ActionDto { Type = "EndActionRound" }), () => CanEndActionRound);
         SkipEventCommand = new AsyncRelayCommand(() => ExecuteHumanActionAsync(new ActionDto { Type = "SkipEvent" }), () => CanSkipEvent);
         ConstructSquadronCommand = new AsyncRelayCommand(() => ExecuteHumanActionAsync(new ActionDto { Type = "ConstructSquadron" }), () => CanConstructSquadron);
@@ -1444,11 +1445,14 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     public ObservableCollection<AiApAuditRoundViewModel> AiApAuditRounds { get; } = new();
     public ObservableCollection<string> ActionLog { get; } = new();
 
+    public event Action? ReturnToTitleScreenRequested;
+
     // --- Commands ---
     public AsyncRelayCommand NewGameCommand { get; }
     public RelayCommand SaveGameCommand { get; }
     public AsyncRelayCommand LoadGameCommand { get; }
     public AsyncRelayCommand ResumeAutosaveCommand { get; }
+    public RelayCommand ReturnToTitleScreenCommand { get; }
     public AsyncRelayCommand EndActionRoundCommand { get; }
     public AsyncRelayCommand SkipEventCommand { get; }
     public AsyncRelayCommand ConstructSquadronCommand { get; }
@@ -4749,6 +4753,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         SaveGameCommand.RaiseCanExecuteChanged();
         LoadGameCommand.RaiseCanExecuteChanged();
         ResumeAutosaveCommand.RaiseCanExecuteChanged();
+        ReturnToTitleScreenCommand.RaiseCanExecuteChanged();
         EndActionRoundCommand.RaiseCanExecuteChanged();
         SkipEventCommand.RaiseCanExecuteChanged();
         ConstructSquadronCommand.RaiseCanExecuteChanged();

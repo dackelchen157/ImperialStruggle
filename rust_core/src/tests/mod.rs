@@ -6508,3 +6508,118 @@ fn test_section_5_6_3_and_5_6_4_fort_build_start_of_ar_and_repair_costs() {
     assert!(cap_logs.iter().any(|l| l.contains("Printed + 1")));
     assert!(ledger[0].steps.last().unwrap().cost_breakdown.contains("Printed 3 + 1 = 4"));
 }
+
+#[test]
+fn test_ev21_co_hong_system_random_os_entropy_global_demand_replacement() {
+    use crate::data::{ApType, Commodity};
+    use crate::rules::{collect_public_action_logs, record_ap_audit_action, ApAuditRound};
+    use crate::state::CardZone;
+    use std::collections::HashSet;
+
+    let data = load_repo_data();
+    let ev21_idx = data
+        .event_cards
+        .iter()
+        .find(|c| c.number == 21)
+        .expect("EV_21 Co-Hong System must exist")
+        .idx;
+
+    let mut base = GameState::new(&data, 2121);
+    apply_action(&mut base, &data, &Action::SetupTurn).unwrap();
+    base.turn = 3;
+    base.era = crate::data::Era::Empire;
+    base.phase = Phase::ActionRoundPlayEvent;
+    base.active_player = Faction::Britain;
+    base.action_round = 1;
+    base.can_play_event = true;
+    base.major_ap_type = Some(ApType::Diplomacy);
+    base.major_ap_remaining = 3;
+    base.sync_ap_totals();
+    base.card_zones[ev21_idx] = CardZone::InBritainHand;
+
+    // Fix the 3 active Global Demand tiles -> remaining un-drawn pool is strictly {Spice, Sugar, Cotton}
+    let initial_gd = vec![Commodity::Furs, Commodity::Tobacco, Commodity::Fish];
+    let expected_remaining: HashSet<Commodity> = [Commodity::Spice, Commodity::Sugar, Commodity::Cotton]
+        .into_iter()
+        .collect();
+    base.global_demand = initial_gd.clone();
+
+    let mut seen_replacements: HashSet<Commodity> = HashSet::new();
+    let mut verified_logs = false;
+
+    for _ in 0..48 {
+        let mut st = base.clone();
+        let before = st.clone();
+        let play_act = Action::PlayEventCard {
+            card_idx: ev21_idx,
+            pay_tp: false,
+            target_space_idx: None,
+        };
+        apply_action(&mut st, &data, &play_act).unwrap();
+
+        assert_eq!(st.global_demand.len(), 3, "Global Demand display must remain 3 tiles");
+        let unique_gd: HashSet<Commodity> = st.global_demand.iter().copied().collect();
+        assert_eq!(
+            unique_gd.len(),
+            3,
+            "EV_21 Co-Hong System must NEVER duplicate an active Global Demand commodity: {:?}",
+            st.global_demand
+        );
+
+        let diffs: Vec<(usize, Commodity, Commodity)> = before
+            .global_demand
+            .iter()
+            .zip(st.global_demand.iter())
+            .enumerate()
+            .filter(|(_, (o, n))| o != n)
+            .map(|(i, (&o, &n))| (i, o, n))
+            .collect();
+        assert_eq!(diffs.len(), 1, "EV_21 must replace exactly 1 active Global Demand tile");
+        let (_, _old_c, new_c) = diffs[0];
+        assert!(
+            expected_remaining.contains(&new_c),
+            "Replacement Global Demand tile {:?} must come strictly from remaining un-drawn pool {:?}",
+            new_c,
+            expected_remaining
+        );
+        seen_replacements.insert(new_c);
+
+        if !verified_logs {
+            let logs = collect_public_action_logs(&before, &st, &play_act, &data);
+            assert!(
+                logs.iter().any(|l| l.contains("Co-Hong System") && l.contains("replaced Global Demand Slot")),
+                "Public log must record Co-Hong System Global Demand replacement: {:?}",
+                logs
+            );
+            let mut ledger = vec![ApAuditRound {
+                turn: 3,
+                action_round: 1,
+                faction: Faction::Britain,
+                tile_summary: "Diplomacy 3".into(),
+                accrued_summary: "Major: 3 DP".into(),
+                start_dip: 3,
+                start_mil: 0,
+                start_econ: 0,
+                steps: Vec::new(),
+            }];
+            record_ap_audit_action(&mut ledger, &before, &st, &play_act, &data);
+            assert!(
+                ledger[0]
+                    .steps
+                    .last()
+                    .unwrap()
+                    .action_label
+                    .contains("Replaced Global Demand Slot"),
+                "AP Audit Ledger must log Co-Hong System Global Demand replacement: {}",
+                ledger[0].steps.last().unwrap().action_label
+            );
+            verified_logs = true;
+        }
+    }
+
+    assert!(
+        seen_replacements.len() >= 2,
+        "OS-entropy mixing in EV_21 must produce varied draws across identical cloned states (saw only {:?})",
+        seen_replacements
+    );
+}

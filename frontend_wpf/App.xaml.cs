@@ -13,6 +13,9 @@ namespace ImperialStruggle.WPF;
 
 public partial class App : Application
 {
+    private bool _isTransitioningWindows;
+    private MainWindowViewModel? _activeMainViewModel;
+
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
@@ -29,12 +32,145 @@ public partial class App : Application
             return;
         }
 
-        var vm = new MainWindowViewModel();
-        var win = new MainWindow { DataContext = vm };
-        MainWindow = win;
-        Exit += (_, _) => vm.Dispose();
-        win.Show();
-        _ = vm.StartNewGameAsync();
+        ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        Exit += (_, _) =>
+        {
+            _activeMainViewModel?.Dispose();
+            _activeMainViewModel = null;
+        };
+
+        ShowTitleSplashWindow();
+    }
+
+    private void ShowTitleSplashWindow(string? initialError = null)
+    {
+        var splashVm = new TitleSplashViewModel();
+        if (!string.IsNullOrWhiteSpace(initialError))
+            splashVm.ErrorMessage = initialError;
+
+        var splashWin = new TitleSplashWindow { DataContext = splashVm };
+
+        splashVm.StartNewGameRequested += (faction, difficulty) =>
+        {
+            _ = LaunchMainWindowAsync(splashWin, splashVm, startNewGame: true, faction: faction, difficulty: difficulty, savePath: null);
+        };
+        splashVm.LoadSaveRequested += savePath =>
+        {
+            _ = LaunchMainWindowAsync(splashWin, splashVm, startNewGame: false, faction: null, difficulty: null, savePath: savePath);
+        };
+
+        splashWin.Closed += (_, _) =>
+        {
+            if (!_isTransitioningWindows)
+                Shutdown();
+        };
+
+        MainWindow = splashWin;
+        splashWin.Show();
+    }
+
+    private async Task LaunchMainWindowAsync(
+        TitleSplashWindow splashWin,
+        TitleSplashViewModel splashVm,
+        bool startNewGame,
+        string? faction,
+        string? difficulty,
+        string? savePath)
+    {
+        if (splashVm.IsBusy)
+            return;
+
+        splashVm.IsBusy = true;
+        MainWindowViewModel? vm = null;
+        MainWindow? mainWin = null;
+        try
+        {
+            vm = new MainWindowViewModel();
+            if (!string.IsNullOrWhiteSpace(faction))
+                vm.SelectedHumanFaction = faction;
+            if (!string.IsNullOrWhiteSpace(difficulty))
+                vm.SelectedDifficulty = difficulty;
+
+            mainWin = new MainWindow { DataContext = vm };
+
+            vm.ReturnToTitleScreenRequested += () =>
+            {
+                if (_isTransitioningWindows)
+                    return;
+
+                _isTransitioningWindows = true;
+                try
+                {
+                    var oldWin = mainWin;
+                    var oldVm = _activeMainViewModel;
+                    _activeMainViewModel = null;
+                    ShowTitleSplashWindow();
+                    oldWin?.Close();
+                    oldVm?.Dispose();
+                }
+                finally
+                {
+                    _isTransitioningWindows = false;
+                }
+            };
+
+            mainWin.Closed += (_, _) =>
+            {
+                if (!_isTransitioningWindows)
+                {
+                    _activeMainViewModel?.Dispose();
+                    _activeMainViewModel = null;
+                    Shutdown();
+                }
+            };
+
+            _isTransitioningWindows = true;
+            try
+            {
+                _activeMainViewModel?.Dispose();
+                _activeMainViewModel = vm;
+                MainWindow = mainWin;
+                mainWin.Show();
+                splashWin.Close();
+            }
+            finally
+            {
+                _isTransitioningWindows = false;
+            }
+
+            if (startNewGame)
+            {
+                await vm.StartNewGameAsync();
+            }
+            else if (!string.IsNullOrWhiteSpace(savePath))
+            {
+                await vm.LoadGameFromFileAsync(savePath);
+            }
+        }
+        catch (Exception ex)
+        {
+            if (mainWin is not null && mainWin.IsVisible)
+            {
+                _isTransitioningWindows = true;
+                try
+                {
+                    _activeMainViewModel = null;
+                    ShowTitleSplashWindow($"Failed to open game: {ex.Message}");
+                    mainWin.Close();
+                    vm?.Dispose();
+                }
+                finally
+                {
+                    _isTransitioningWindows = false;
+                }
+            }
+            else
+            {
+                vm?.Dispose();
+                splashVm.IsBusy = false;
+                splashVm.ErrorMessage = $"Failed to open game: {ex.Message}";
+            }
+        }
     }
 
     /// <summary>
@@ -116,6 +252,27 @@ public partial class App : Application
 
             if (instantiateWindow)
             {
+                // Verify Startup TitleSplashWindow + TitleSplashViewModel render & bind cleanly off-screen
+                var splashVm = new TitleSplashViewModel(forceDesignSample: true);
+                if (!splashVm.HasCoverArtImage || !splashVm.HasGmtLogoImage || !splashVm.CanResume || !splashVm.AutosaveSummaryText.Contains("Turn 4"))
+                    throw new Exception("TitleSplashViewModel failed to load cover artwork, GMT logo, or design-time autosave summary.");
+                var splashTestWin = new TitleSplashWindow
+                {
+                    DataContext = splashVm,
+                    ShowInTaskbar = false,
+                    WindowStartupLocation = WindowStartupLocation.Manual,
+                    Left = -32000,
+                    Top = -32000
+                };
+                splashTestWin.Show();
+                splashTestWin.UpdateLayout();
+                splashVm.OpenNewGameSetupCommand.Execute(null);
+                if (!splashVm.IsNewGameSetupVisible || splashVm.IsMainMenuVisible)
+                    throw new Exception("TitleSplashViewModel OpenNewGameSetupCommand did not toggle New Game Setup card.");
+                splashVm.CancelNewGameSetupCommand.Execute(null);
+                splashTestWin.Close();
+                Console.WriteLine("[SmokeTest] TitleSplashWindow (Cover Box + GMT Logo + New Game/Resume/Load + Setup Card) instantiated and rendered cleanly!");
+
                 testWindow = new MainWindow
                 {
                     DataContext = vm,
@@ -531,8 +688,10 @@ public partial class App : Application
                 missing.Add($"{label}: {path}");
         }
 
-        // 0. Board Map
+        // 0. Board Map + Title Screen Cover Art & GMT Games Logo
         AssertLoads("BoardMap", "Assets/board_map.png");
+        AssertLoads("Title/CoverBox", "Assets/Title/cover_box.jpg");
+        AssertLoads("Title/GmtLogo", "Assets/Title/gmt_logo.png");
 
         // 1. Event Cards (41) + Ministry Cards (26) + Card Back
         foreach (var ev in catalog.Cards.EventCards)
