@@ -638,8 +638,18 @@ public sealed class BoardSpaceViewModel : ViewModelBase
             }
             if (IsFort)
             {
-                var buildStr = ControlCost.HasValue ? $" | Build Cost: {ControlCost.Value} MP" : "";
-                return $"{Name} (Fort){buildStr}\nControl: {Alignment}{cfStr}{dmgStr}{exStr}{hintStr}{mrStr}";
+                int printed = ControlCost ?? 3;
+                int friendlyRepair = Math.Max(1, printed - 1);
+                int captureRepair = printed + 1;
+                var buildStr = $" | Build: {printed} MP • Friendly Repair: {friendlyRepair} MP • Capture Damaged: {captureRepair} MP";
+                var ruleHint = !IsLegalTarget && IsNeutral
+                    ? "\nRule 5.6.3: Requires connected Market, Naval space, or Territory controlled at start of Action Round"
+                    : !IsLegalTarget && !IsNeutral && !IsFortDamaged
+                        ? "\nRule 5.6.3: Undamaged opposing Forts cannot be taken during a Peace Turn"
+                        : !IsLegalTarget && !IsNeutral && IsFortDamaged
+                            ? $"\nRule 5.6.4: Friendly repair costs {friendlyRepair} MP; opposing capture-repair costs {captureRepair} MP (requires connected Squadron/Market)"
+                            : "";
+                return $"{Name} (Fort){buildStr}\nControl: {Alignment}{cfStr}{dmgStr}{exStr}{ruleHint}{hintStr}{mrStr}";
             }
             return $"{Name} ({Category}){costStr}{commStr}\nControl: {Alignment}{sqStr}{cfStr}{dmgStr}{exStr}{hintStr}{mrStr}";
         }

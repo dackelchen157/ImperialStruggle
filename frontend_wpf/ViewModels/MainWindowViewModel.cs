@@ -2305,11 +2305,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                 $"{meta.Name}: Territories cannot be built or flagged with Peace Turn AP (conquer via War Conquest Points or Events).",
             "Fort" when meta.SubCategory == "Territory" =>
                 $"{meta.Name}: Territories cannot be built or flagged with Peace Turn AP (conquer via War Conquest Points or Events).",
-            "Fort" => isOwned && !ss.FortDamaged
-                ? $"{meta.Name}: Fort is already built and undamaged."
-                : MilAp <= 0
-                    ? $"{meta.Name}: Needs Military AP to build/repair Fort (have 0 MP)."
-                    : $"{meta.Name}: Requires an adjacent un-conflicted {_selectedHumanFaction} Market, Squadron, or Territory and enough MP (have {MilAp} MP).",
+            "Fort" => ExplainInvalidFortClick(meta, ss, isOwned),
             "Naval" => string.Equals(ss.Squadron, _selectedHumanFaction, StringComparison.OrdinalIgnoreCase)
                 ? $"{meta.Name}: Your Squadron is already deployed here."
                 : (_selectedHumanFaction == "Britain" ? _brNavyBox : _frNavyBox) <= 0
@@ -4163,14 +4159,24 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             }
             return;
         }
-        if (act.Type is "BuildOrRepairFort" or "DeploySquadron" or "RemoveConflict")
+        if (act.Type == "BuildOrRepairFort")
         {
-            string prefix = act.Type switch
+            string? line = ExtractEnginePrefixLogLine($"{SelectedHumanFaction} builds Fort ", beforeSnap, afterSnap)
+                ?? ExtractEnginePrefixLogLine($"{SelectedHumanFaction} repairs friendly Fort ", beforeSnap, afterSnap)
+                ?? ExtractEnginePrefixLogLine($"{SelectedHumanFaction} captures & repairs damaged Fort ", beforeSnap, afterSnap);
+            AddLog(line ?? $"{SelectedHumanFaction}: {DescribeAction(act)}");
+            if (afterSnap.State.LastDiscardedMinorAp > 0)
             {
-                "BuildOrRepairFort" => $"{SelectedHumanFaction} builds/repairs Fort ",
-                "DeploySquadron" => $"{SelectedHumanFaction} deploys Squadron ",
-                _ => $"{SelectedHumanFaction} removes Conflict marker "
-            };
+                string mShort = FormatApShort(afterSnap.State.LastDiscardedMinorApType);
+                AddLog($"{SelectedHumanFaction}: Rule 5.3.2 discarded {afterSnap.State.LastDiscardedMinorAp} unspent Minor {mShort} remainder");
+            }
+            return;
+        }
+        if (act.Type is "DeploySquadron" or "RemoveConflict")
+        {
+            string prefix = act.Type == "DeploySquadron"
+                ? $"{SelectedHumanFaction} deploys Squadron "
+                : $"{SelectedHumanFaction} removes Conflict marker ";
             string? line = ExtractEnginePrefixLogLine(prefix, beforeSnap, afterSnap);
             AddLog(line ?? $"{SelectedHumanFaction}: {DescribeAction(act)}");
             if (afterSnap.State.LastDiscardedMinorAp > 0)
@@ -4199,6 +4205,33 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         }
         // Also log any Event-granted War Tile placement with full human tile details
         LogWarTilePlacement(SelectedHumanFaction, revealDetails: true, beforeSnap, afterSnap);
+    }
+
+    private string ExplainInvalidFortClick(SpaceMetaDto meta, SpaceStateDto ss, bool isOwned)
+    {
+        int printed = Math.Max(1, meta.ControlCost ?? 3);
+        if (isOwned && !ss.FortDamaged)
+            return $"{meta.Name}: Fort is already built and undamaged.";
+
+        if (!isOwned && !string.Equals(ss.Alignment, "Neutral", StringComparison.OrdinalIgnoreCase) && !ss.FortDamaged)
+            return $"{meta.Name}: Undamaged opposing Fort cannot be taken during a Peace Turn (Rule 5.6.3).";
+
+        if (isOwned && ss.FortDamaged)
+        {
+            int repairCost = Math.Max(1, printed - 1);
+            return $"{meta.Name}: Repairing friendly damaged Fort costs {repairCost} MP (Printed {printed} - 1, Rule 5.6.4, plus any Rule 5.3.4 surcharge; have {MilAp} MP).";
+        }
+
+        if (!isOwned && ss.FortDamaged)
+        {
+            int captureCost = printed + 1;
+            return $"{meta.Name}: Capturing & repairing opposing damaged Fort requires a connected un-conflicted {_selectedHumanFaction} Squadron or Market and {captureCost} MP (Printed {printed} + 1, Rule 5.6.4; have {MilAp} MP).";
+        }
+
+        // Neutral Fort (Rule 5.6.3)
+        return MilAp < printed
+            ? $"{meta.Name}: Building Fort costs {printed} MP (plus any Rule 5.3.4 surcharge; have {MilAp} MP) and requires a connected Market, Naval space, or Territory controlled at start of Action Round (Rule 5.6.3)."
+            : $"{meta.Name}: Requires connected Market, Naval space, or Territory controlled at start of Action Round (Rule 5.6.3).";
     }
 
     private static string FormatApShort(string? apType) => apType switch

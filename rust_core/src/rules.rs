@@ -319,10 +319,42 @@ pub fn has_valid_market_connection(
     })
 }
 
-/// Checks 1-hop `solid_black_line` adjacency for building a neutral Fort or repairing a friendly damaged Fort:
-/// requires a directly adjacent un-conflicted friendly Market (even just flagged this round),
-/// Naval Space with friendly Squadron, or friendly Territory.
-pub fn has_valid_fort_build_or_repair_connection(
+/// Section 5.6.3 — Build a Fort:
+/// Requires a directly adjacent (`solid_black_line`) un-conflicted friendly **Market, Naval space,
+/// or Territory** (NEVER another Fort or Political space) whose control **already existed at the
+/// start of the current Action Round** (`ar_start_alignment` / `ar_start_squadron`).
+pub fn has_valid_fort_build_connection(
+    state: &GameState,
+    faction: Faction,
+    space_idx: usize,
+    data: &GameData,
+) -> bool {
+    let own_align = Alignment::from_faction(faction);
+    data.spaces[space_idx].adjacent.iter().any(|&nb| {
+        let nb_st = &state.spaces[nb];
+        if nb_st.conflict_markers > 0 {
+            return false;
+        }
+        let nb_def = &data.spaces[nb];
+        match nb_def.category {
+            SpaceCategory::Market => {
+                nb_st.alignment == own_align && ar_start_alignment(state, nb) == own_align
+            }
+            SpaceCategory::Naval => {
+                nb_st.squadron == Some(faction) && ar_start_squadron(state, nb) == Some(faction)
+            }
+            SpaceCategory::Territory => {
+                nb_st.alignment == own_align && ar_start_alignment(state, nb) == own_align
+            }
+            _ => false,
+        }
+    })
+}
+
+/// Section 5.6.4 — Repair an Opposing Damaged Fort:
+/// Requires controlling a directly adjacent (`solid_black_line`) un-conflicted **Naval Space (Squadron)
+/// or Market**.
+pub fn has_valid_damaged_fort_seize_connection(
     state: &GameState,
     faction: Faction,
     space_idx: usize,
@@ -337,39 +369,15 @@ pub fn has_valid_fort_build_or_repair_connection(
         let nb_def = &data.spaces[nb];
         (nb_def.category == SpaceCategory::Market && nb_st.alignment == own_align)
             || (nb_def.category == SpaceCategory::Naval && nb_st.squadron == Some(faction))
-            || ((nb_def.category == SpaceCategory::Territory
-                || nb_def.sub_category == SpaceSubCategory::Territory)
-                && nb_st.alignment == own_align)
     })
 }
 
-/// Checks 1-hop `solid_black_line` adjacency for seizing an opponent's damaged Fort:
-/// requires controlling an adjacent un-conflicted Naval Space (Squadron) or Market
-/// at the Start of the Action Round (and still controlling it now).
-pub fn has_valid_damaged_fort_seize_connection(
-    state: &GameState,
-    faction: Faction,
-    space_idx: usize,
-    data: &GameData,
-) -> bool {
-    let own_align = Alignment::from_faction(faction);
-    data.spaces[space_idx].adjacent.iter().any(|&nb| {
-        let nb_st = &state.spaces[nb];
-        if nb_st.conflict_markers > 0 {
-            return false;
-        }
-        let nb_def = &data.spaces[nb];
-        (nb_def.category == SpaceCategory::Market
-            && nb_st.alignment == own_align
-            && ar_start_alignment(state, nb) == own_align)
-            || (nb_def.category == SpaceCategory::Naval
-                && nb_st.squadron == Some(faction)
-                && ar_start_squadron(state, nb) == Some(faction))
-    })
-}
-
-/// Returns the Military AP cost for `faction` to build, repair, or seize a damaged Fort at `space_idx`,
-/// or `None` if no Fort action is legally available there.
+/// Returns the Military AP cost for `faction` to build (Rule 5.6.3) or repair/capture-repair (Rule 5.6.4)
+/// a Fort at `space_idx` (including any Rule 5.3.4 Multi-Region surcharge), or `None` if illegal:
+/// - Neutral Fort (5.6.3): `printed_cost` (+ Rule 5.3.4); requires Start-of-AR un-conflicted Market/Naval/Territory.
+/// - Friendly Damaged Fort (5.6.4): `(printed_cost - 1).max(1)` (+ Rule 5.3.4).
+/// - Opposing Damaged Fort (5.6.4): `printed_cost + 1` (+ Rule 5.3.4); requires connected un-conflicted Squadron or Market.
+/// - Undamaged Opposing Fort: `None` (never takeable in a Peace Turn).
 pub fn fort_action_cost(
     state: &GameState,
     faction: Faction,
@@ -387,20 +395,17 @@ pub fn fort_action_cost(
     let region_surcharge = state.multi_region_surcharge(ApType::Military, sdef.region);
 
     if sstate.alignment == Alignment::Neutral {
-        if has_valid_fort_build_or_repair_connection(state, faction, space_idx, data) {
+        if has_valid_fort_build_connection(state, faction, space_idx, data) {
             Some(build_cost.saturating_add(region_surcharge))
         } else {
             None
         }
     } else if sstate.alignment == own_align && sstate.fort_damaged {
-        if has_valid_fort_build_or_repair_connection(state, faction, space_idx, data) {
-            Some(1u8.saturating_add(region_surcharge))
-        } else {
-            None
-        }
+        let repair_base = build_cost.saturating_sub(1).max(1);
+        Some(repair_base.saturating_add(region_surcharge))
     } else if sstate.alignment == opp_align && sstate.fort_damaged {
         if has_valid_damaged_fort_seize_connection(state, faction, space_idx, data) {
-            Some(1u8.saturating_add(build_cost).saturating_add(region_surcharge))
+            Some(build_cost.saturating_add(1).saturating_add(region_surcharge))
         } else {
             None
         }
@@ -681,14 +686,18 @@ pub fn format_space_action_hint(
             let cost = fort_action_cost(state, faction, *space_idx, data)?;
             let surcharge = state.multi_region_surcharge(ApType::Military, sdef.region);
             let own_align = Alignment::from_faction(faction);
+            let printed = sdef.control_cost.max(1);
             let (verb, base_desc) = if st.alignment == Alignment::Neutral {
-                ("Build Fort", format!("Base {}", sdef.control_cost.max(1)))
+                ("Build Fort", format!("Base {} (Rule 5.6.3)", printed))
             } else if st.alignment == own_align {
-                ("Repair Fort", "Repair 1".to_string())
+                (
+                    "Repair Friendly Fort",
+                    format!("Printed {} - 1 = {} (Rule 5.6.4)", printed, printed.saturating_sub(1).max(1)),
+                )
             } else {
                 (
-                    "Seize Damaged Fort",
-                    format!("1 Repair + {} Build", sdef.control_cost.max(1)),
+                    "Capture & Repair Enemy Fort",
+                    format!("Printed {} + 1 = {} (Rule 5.6.4)", printed, printed.saturating_add(1)),
                 )
             };
             if surcharge > 0 {
@@ -1993,8 +2002,20 @@ pub fn apply_action(
             let p = state.active_player;
             let own_align = Alignment::from_faction(p);
             let cost = fort_action_cost(state, p, *space_idx, data).ok_or_else(|| {
-                "Fort cannot be built, repaired, or seized without a valid adjacent un-conflicted connection."
-                    .to_string()
+                let sstate = &state.spaces[*space_idx];
+                if sstate.alignment == Alignment::Neutral {
+                    "Requires connected Market, Naval space, or Territory controlled at start of Action Round (Rule 5.6.3)."
+                        .to_string()
+                } else if sstate.alignment == Alignment::from_faction(p.opponent()) && !sstate.fort_damaged {
+                    "An undamaged opposing Fort cannot be taken during a Peace Turn (Rule 5.6.3)."
+                        .to_string()
+                } else if sstate.alignment == Alignment::from_faction(p.opponent()) && sstate.fort_damaged {
+                    "Capturing & repairing an opposing damaged Fort requires a connected un-conflicted Squadron or Market (Rule 5.6.4)."
+                        .to_string()
+                } else {
+                    "Fort cannot be built or repaired here."
+                        .to_string()
+                }
             })?;
             spend_ap(state, ApType::Military, cost)?;
             state.record_ap_region_visit(ApType::Military, data.spaces[*space_idx].region);
@@ -5878,13 +5899,29 @@ pub fn collect_public_action_logs(
         }
         Action::BuildOrRepairFort { space_idx } => {
             if let Some(s) = data.spaces.get(*space_idx) {
-                if before.multi_region_surcharge(ApType::Military, s.region) > 0 {
+                let bst = before.spaces[*space_idx];
+                let own_align = Alignment::from_faction(actor);
+                let cost = fort_action_cost(before, actor, *space_idx, data).unwrap_or(s.control_cost.max(1));
+                let mr_tag = if before.multi_region_surcharge(ApType::Military, s.region) > 0 {
+                    ", +1 MP Multi-Region"
+                } else {
+                    ""
+                };
+                if bst.alignment == Alignment::Neutral {
                     entries.push(format!(
-                        "{} builds/repairs Fort at {} (+1 MP Multi-Region)",
-                        actor_name, s.name
+                        "{} builds Fort at {} ({} MP{})",
+                        actor_name, s.name, cost, mr_tag
+                    ));
+                } else if bst.alignment == own_align {
+                    entries.push(format!(
+                        "{} repairs friendly Fort at {} ({} MP, Printed - 1{})",
+                        actor_name, s.name, cost, mr_tag
                     ));
                 } else {
-                    entries.push(format!("{} builds/repairs Fort at {}", actor_name, s.name));
+                    entries.push(format!(
+                        "{} captures & repairs damaged Fort at {} ({} MP, Printed + 1{})",
+                        actor_name, s.name, cost, mr_tag
+                    ));
                 }
             }
         }
@@ -6653,6 +6690,7 @@ fn describe_resolved_board_targets(
             let sdef = &data.spaces[*space_idx];
             let bst = before.spaces[*space_idx];
             let own_align = Alignment::from_faction(actor);
+            let printed = sdef.control_cost.max(1);
             let mr_note = if before.multi_region_surcharge(ApType::Military, sdef.region) > 0 {
                 " • Multi-Region (+1 MP, Rule 5.3.4)"
             } else {
@@ -6661,19 +6699,26 @@ fn describe_resolved_board_targets(
             let (label, detail) = if bst.alignment == Alignment::Neutral {
                 (
                     format!("Build Fort: {}", sdef.name),
-                    format!("Base {} MP{} = {} MP", sdef.control_cost.max(1), mr_note, -delta_mil),
+                    format!("Rule 5.6.3 Base {} MP{} = {} MP", printed, mr_note, -delta_mil),
                 )
             } else if bst.alignment == own_align {
                 (
-                    format!("Repair Fort: {}", sdef.name),
-                    format!("Repair Friendly Fort{} = {} MP", mr_note, -delta_mil),
+                    format!("Repair Friendly Fort: {}", sdef.name),
+                    format!(
+                        "Rule 5.6.4 Printed {} - 1 = {} MP{} = {} MP",
+                        printed,
+                        printed.saturating_sub(1).max(1),
+                        mr_note,
+                        -delta_mil
+                    ),
                 )
             } else {
                 (
-                    format!("Seize Damaged Fort: {}", sdef.name),
+                    format!("Capture & Repair Damaged Fort: {}", sdef.name),
                     format!(
-                        "1 MP Repair + {} MP Build{} = {} MP",
-                        sdef.control_cost.max(1),
+                        "Rule 5.6.4 Printed {} + 1 = {} MP{} = {} MP",
+                        printed,
+                        printed.saturating_add(1),
                         mr_note,
                         -delta_mil
                     ),

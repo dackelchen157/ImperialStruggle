@@ -6314,3 +6314,197 @@ fn test_rule_5_3_4_multi_region_surcharge_per_ap_type_subregions_and_non_regiona
     apply_action(&mut state, &data, &Action::EndActionRound).unwrap();
     assert_eq!(state.ar_visited_regions_by_ap, [0, 0, 0], "EndActionRound must clear Rule 5.3.4 region tracker");
 }
+
+#[test]
+fn test_section_5_6_3_and_5_6_4_fort_build_start_of_ar_and_repair_costs() {
+    use crate::data::{Alignment, ApType};
+    use crate::rules::{
+        capture_ar_start_snapshot, collect_public_action_logs, fort_action_cost,
+        format_space_action_hint, record_ap_audit_action, ApAuditRound,
+    };
+
+    let data = load_repo_data();
+    let mut state = GameState::new(&data, 5634);
+    apply_action(&mut state, &data, &Action::SetupTurn).unwrap();
+    state.phase = Phase::ActionRoundSpendAp;
+    state.active_player = Faction::Britain;
+    state.action_round = 1;
+
+    let louisbourg = data.space_idx("Space_011").unwrap(); // North America Fort, printed cost 3
+    let halifax = data.space_idx("Space_010").unwrap(); // North America Fort adjacent to Louisbourg
+    let champlain = data.space_idx("Space_008").unwrap(); // North America Fort, printed cost 4
+    let arcot = data.space_idx("Space_104").unwrap(); // India Fort, printed cost 2
+    let adj_market = data.spaces[louisbourg]
+        .adjacent
+        .iter()
+        .copied()
+        .find(|&i| data.spaces[i].category == crate::data::SpaceCategory::Market)
+        .expect("Louisbourg must have an adjacent Market");
+    let adj_naval = data.spaces[louisbourg]
+        .adjacent
+        .iter()
+        .copied()
+        .find(|&i| data.spaces[i].category == crate::data::SpaceCategory::Naval)
+        .expect("Louisbourg must have an adjacent Naval space");
+    let adj_territory = data.spaces[louisbourg]
+        .adjacent
+        .iter()
+        .copied()
+        .find(|&i| data.spaces[i].category == crate::data::SpaceCategory::Territory)
+        .unwrap_or_else(|| {
+            data.spaces[champlain]
+                .adjacent
+                .iter()
+                .copied()
+                .find(|&i| data.spaces[i].category == crate::data::SpaceCategory::Territory)
+                .expect("Fort must have an adjacent Territory")
+        });
+
+    // Clear all adjacent spaces to Louisbourg & Champlain Valley
+    for &sp in &[louisbourg, halifax, champlain, arcot, adj_market, adj_naval, adj_territory] {
+        state.spaces[sp].alignment = Alignment::Neutral;
+        state.spaces[sp].fort_damaged = false;
+        state.spaces[sp].squadron = None;
+        state.spaces[sp].conflict_markers = 0;
+    }
+    for &nb in &data.spaces[louisbourg].adjacent {
+        state.spaces[nb].alignment = Alignment::Neutral;
+        state.spaces[nb].squadron = None;
+        state.spaces[nb].conflict_markers = 0;
+    }
+
+    // Start-of-AR snapshot: Britain controls NO space adjacent to Louisbourg (except test adjacent Fort Halifax)!
+    state.spaces[halifax].alignment = Alignment::Britain;
+    capture_ar_start_snapshot(&mut state, &data);
+    state.major_ap_type = Some(ApType::Military);
+    state.major_ap_remaining = 10;
+    state.sync_ap_totals();
+
+    // (a0) Another adjacent Fort (Halifax) controlled even at Start of AR must NEVER unlock building Louisbourg!
+    assert_eq!(
+        fort_action_cost(&state, Faction::Britain, louisbourg, &data),
+        None,
+        "Section 5.6.3: Another adjacent Fort (Halifax) must NOT unlock building Louisbourg!"
+    );
+    state.spaces[halifax].alignment = Alignment::Neutral;
+    capture_ar_start_snapshot(&mut state, &data);
+
+    // (a1) Grabbing a connecting Market DURING the current AR must NOT allow building Louisbourg in this AR!
+    state.spaces[adj_market].alignment = Alignment::Britain;
+    assert_eq!(
+        fort_action_cost(&state, Faction::Britain, louisbourg, &data),
+        None,
+        "Section 5.6.3: Market flagged during the current AR must NOT unlock building an adjacent Fort!"
+    );
+    assert!(
+        apply_action(&mut state, &data, &Action::BuildOrRepairFort { space_idx: louisbourg }).is_err()
+    );
+
+    // (a2) Deploying a Squadron or taking a Territory DURING the current AR also must NOT unlock Fort building this AR!
+    state.spaces[adj_market].alignment = Alignment::Neutral;
+    state.spaces[adj_naval].squadron = Some(Faction::Britain);
+    state.spaces[adj_territory].alignment = Alignment::Britain;
+    assert_eq!(
+        fort_action_cost(&state, Faction::Britain, louisbourg, &data),
+        None,
+        "Section 5.6.3: Naval Squadron or Territory acquired during the current AR must NOT unlock building a Fort!"
+    );
+
+    // (a3) Undamaged opposing Fort can NEVER be taken during a Peace Turn!
+    state.spaces[louisbourg].alignment = Alignment::France;
+    state.spaces[louisbourg].fort_damaged = false;
+    capture_ar_start_snapshot(&mut state, &data);
+    assert_eq!(
+        fort_action_cost(&state, Faction::Britain, louisbourg, &data),
+        None,
+        "Section 5.6.3: Undamaged opposing Fort must never be takeable in a Peace Turn"
+    );
+
+    // (b) Next Action Round: connected Market/Naval/Territory controlled at Start of AR DOES allow building Louisbourg (3 MP)!
+    state.spaces[louisbourg].alignment = Alignment::Neutral;
+    state.spaces[adj_naval].squadron = None;
+    state.spaces[adj_territory].alignment = Alignment::Neutral;
+    state.spaces[adj_market].alignment = Alignment::Britain;
+    capture_ar_start_snapshot(&mut state, &data);
+
+    // Conflict marker on the Start-of-AR Market blocks Fort building (Section 3.8)!
+    state.spaces[adj_market].conflict_markers = 1;
+    assert_eq!(fort_action_cost(&state, Faction::Britain, louisbourg, &data), None);
+    state.spaces[adj_market].conflict_markers = 0;
+
+    assert_eq!(fort_action_cost(&state, Faction::Britain, louisbourg, &data), Some(3));
+    let mp_pre_build = state.mil_ap;
+    apply_action(&mut state, &data, &Action::BuildOrRepairFort { space_idx: louisbourg }).unwrap();
+    assert_eq!(state.mil_ap, mp_pre_build - 3);
+    assert_eq!(state.spaces[louisbourg].alignment, Alignment::Britain);
+    assert!(!state.spaces[louisbourg].fort_damaged);
+
+    // (c) Section 5.6.4 — Friendly Damaged Fort Repair costs printed_cost - 1 (min 1 MP)!
+    // Clear Region tracker for clean isolated cost assertions on Louisbourg (3 -> 2), Champlain (4 -> 3), Arcot (2 -> 1)
+    state.ar_visited_regions_by_ap = [0; 3];
+    state.spaces[louisbourg].alignment = Alignment::Britain;
+    state.spaces[louisbourg].fort_damaged = true;
+    state.spaces[champlain].alignment = Alignment::Britain;
+    state.spaces[champlain].fort_damaged = true;
+    state.spaces[arcot].alignment = Alignment::Britain;
+    state.spaces[arcot].fort_damaged = true;
+
+    assert_eq!(fort_action_cost(&state, Faction::Britain, louisbourg, &data), Some(2), "Friendly repair Louisbourg (3) = 2 MP");
+    assert_eq!(fort_action_cost(&state, Faction::Britain, champlain, &data), Some(3), "Friendly repair Champlain (4) = 3 MP");
+    assert_eq!(fort_action_cost(&state, Faction::Britain, arcot, &data), Some(1), "Friendly repair Arcot (2) = 1 MP");
+
+    let mut ledger = vec![ApAuditRound {
+        turn: 1,
+        action_round: 1,
+        faction: Faction::Britain,
+        tile_summary: "Fort Rules Test".into(),
+        accrued_summary: "Major: 10 MP".into(),
+        start_dip: 0,
+        start_mil: 10,
+        start_econ: 0,
+        steps: Vec::new(),
+    }];
+    let hint_rep = format_space_action_hint(&state, Faction::Britain, &Action::BuildOrRepairFort { space_idx: louisbourg }, &data)
+        .expect("Expected friendly repair tooltip hint");
+    assert!(hint_rep.contains("Printed 3 - 1 = 2"), "Tooltip must show Printed 3 - 1 = 2, got: {}", hint_rep);
+
+    let before_rep = state.clone();
+    apply_action(&mut state, &data, &Action::BuildOrRepairFort { space_idx: louisbourg }).unwrap();
+    assert!(!state.spaces[louisbourg].fort_damaged);
+    assert_eq!(before_rep.mil_ap - state.mil_ap, 2);
+    let rep_logs = collect_public_action_logs(&before_rep, &state, &Action::BuildOrRepairFort { space_idx: louisbourg }, &data);
+    record_ap_audit_action(&mut ledger, &before_rep, &state, &Action::BuildOrRepairFort { space_idx: louisbourg }, &data);
+    assert!(rep_logs.iter().any(|l| l.contains("Printed - 1")));
+    assert!(ledger[0].steps.last().unwrap().cost_breakdown.contains("Printed 3 - 1 = 2"));
+
+    // (d) Section 5.6.4 — Opposing Damaged Fort requires connected un-conflicted Squadron or Market,
+    //     costs printed_cost + 1 (Louisbourg = 3 + 1 = 4 MP), removes damage, and transfers control!
+    state.ar_visited_regions_by_ap = [0; 3];
+    state.spaces[louisbourg].alignment = Alignment::France;
+    state.spaces[louisbourg].fort_damaged = true;
+    state.spaces[adj_market].alignment = Alignment::Neutral;
+    state.spaces[adj_naval].squadron = None;
+    state.spaces[adj_territory].alignment = Alignment::Britain; // Territory alone does NOT qualify for opposing damaged Fort capture!
+    assert_eq!(
+        fort_action_cost(&state, Faction::Britain, louisbourg, &data),
+        None,
+        "Section 5.6.4: Opposing damaged Fort requires connected Squadron or Market (not Territory alone)"
+    );
+
+    // Connected un-conflicted Squadron enables capture-repair for 3 + 1 = 4 MP!
+    state.spaces[adj_naval].squadron = Some(Faction::Britain);
+    assert_eq!(fort_action_cost(&state, Faction::Britain, louisbourg, &data), Some(4));
+    let hint_cap = format_space_action_hint(&state, Faction::Britain, &Action::BuildOrRepairFort { space_idx: louisbourg }, &data)
+        .expect("Expected enemy capture-repair tooltip hint");
+    assert!(hint_cap.contains("Printed 3 + 1 = 4"), "Tooltip must show Printed 3 + 1 = 4, got: {}", hint_cap);
+
+    let before_cap = state.clone();
+    apply_action(&mut state, &data, &Action::BuildOrRepairFort { space_idx: louisbourg }).unwrap();
+    assert_eq!(before_cap.mil_ap - state.mil_ap, 4);
+    assert_eq!(state.spaces[louisbourg].alignment, Alignment::Britain, "Opposing damaged Fort must flip control to repairing player");
+    assert!(!state.spaces[louisbourg].fort_damaged, "Opposing damaged Fort must have Damaged marker removed");
+    let cap_logs = collect_public_action_logs(&before_cap, &state, &Action::BuildOrRepairFort { space_idx: louisbourg }, &data);
+    record_ap_audit_action(&mut ledger, &before_cap, &state, &Action::BuildOrRepairFort { space_idx: louisbourg }, &data);
+    assert!(cap_logs.iter().any(|l| l.contains("Printed + 1")));
+    assert!(ledger[0].steps.last().unwrap().cost_breakdown.contains("Printed 3 + 1 = 4"));
+}
