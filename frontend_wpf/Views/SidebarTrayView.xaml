@@ -14,16 +14,16 @@
             <Setter Property="Background" Value="#401449" />
             <Setter Property="BorderBrush" Value="#6B3178" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="6" />
-            <Setter Property="Padding" Value="10" />
-            <Setter Property="Margin" Value="0,0,0,10" />
+            <Setter Property="CornerRadius" Value="5" />
+            <Setter Property="Padding" Value="7,5" />
+            <Setter Property="Margin" Value="0,0,0,4" />
         </Style>
 
         <Style x:Key="SectionHeaderStyle" TargetType="TextBlock">
             <Setter Property="Foreground" Value="#E6C97F" />
             <Setter Property="FontWeight" Value="Bold" />
-            <Setter Property="FontSize" Value="12" />
-            <Setter Property="Margin" Value="0,0,0,6" />
+            <Setter Property="FontSize" Value="10.5" />
+            <Setter Property="Margin" Value="0,0,0,3" />
         </Style>
 
         <Style x:Key="QuickActionBtnStyle" TargetType="Button" BasedOn="{StaticResource RoyalButtonStyle}">
@@ -59,12 +59,12 @@
             </Setter>
         </Style>
 
-        <!-- Unified 5 + 4 Investment Tile Button Style (Active Green, Britain Red, France Blue, Available Neutral/Gold) -->
+        <!-- Unified 3 x 3 Investment Tile Button Style (scaled up +75% to 105x105 square tiles) -->
         <Style x:Key="TurnTileBtnStyle" TargetType="Button">
-            <Setter Property="Width" Value="54" />
-            <Setter Property="Height" Value="54" />
+            <Setter Property="Width" Value="105" />
+            <Setter Property="Height" Value="105" />
             <Setter Property="Margin" Value="2" />
-            <Setter Property="Padding" Value="1.5" />
+            <Setter Property="Padding" Value="2" />
             <Setter Property="Background" Value="#290E2D" />
             <Setter Property="BorderBrush" Value="#6E5678" />
             <Setter Property="BorderThickness" Value="1.5" />
@@ -215,9 +215,14 @@
             </Style.Triggers>
         </Style>
 
-        <!-- 2 x 6 Advantage Tile Slot Style (Left Sidebar: Always-enabled Border so 1.65x hover-zoom & tooltips ALWAYS fire!) -->
+        <!-- 3 x 4 Square Advantage Tile Slot Style (exact square matching 60x60 Investment Tile dimensions, zero wasted space) -->
         <Style x:Key="HumanAdvantageSlotStyle" TargetType="Border">
-            <Setter Property="Height" Value="44" />
+            <Setter Property="MinHeight" Value="30" />
+            <Setter Property="MaxHeight" Value="60" />
+            <Setter Property="MaxWidth" Value="60" />
+            <Setter Property="Width" Value="{Binding ActualHeight, RelativeSource={RelativeSource Self}}" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Stretch" />
             <Setter Property="Margin" Value="2" />
             <Setter Property="Padding" Value="1.5" />
             <Setter Property="Background" Value="#220A26" />
@@ -297,10 +302,10 @@
 
         <!-- Gold-Accented Once-Per-Turn Ministry Ability Button Style (directly under each Ministry card slot) -->
         <Style x:Key="MinistryAbilityButtonStyle" TargetType="Button">
-            <Setter Property="Margin" Value="3,1,3,3" />
-            <Setter Property="Padding" Value="4,3" />
-            <Setter Property="MinHeight" Value="24" />
-            <Setter Property="FontSize" Value="9.5" />
+            <Setter Property="Margin" Value="2,1,2,2" />
+            <Setter Property="Padding" Value="3,2" />
+            <Setter Property="MinHeight" Value="20" />
+            <Setter Property="FontSize" Value="8.8" />
             <Setter Property="FontWeight" Value="Bold" />
             <Setter Property="Foreground" Value="#FFD700" />
             <Setter Property="Background" Value="#3E1E4A" />
@@ -340,15 +345,16 @@
             </Setter>
         </Style>
 
-        <!-- Human Ministry Card Frame: Left-edge anchored hover-zoom (1.85x) expanding rightward over board -->
+        <!-- Human Ministry Card Frame: Full-size (~100% larger) with left-edge anchored hover-zoom (1.75x) -->
         <Style x:Key="HumanMinistryCardStyle" TargetType="Border">
-            <Setter Property="Height" Value="192" />
+            <Setter Property="MaxHeight" Value="228" />
+            <Setter Property="VerticalAlignment" Value="Stretch" />
             <Setter Property="Background" Value="#290E2D" />
             <Setter Property="BorderBrush" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="2.5" />
+            <Setter Property="BorderThickness" Value="2.2" />
             <Setter Property="CornerRadius" Value="6" />
             <Setter Property="Padding" Value="2" />
-            <Setter Property="Margin" Value="3" />
+            <Setter Property="Margin" Value="2" />
             <Setter Property="RenderTransformOrigin" Value="0,0.5" />
             <Setter Property="Panel.ZIndex" Value="1" />
             <Style.Triggers>
@@ -359,7 +365,7 @@
                 </DataTrigger>
                 <DataTrigger Binding="{Binding IsRevealed}" Value="True">
                     <Setter Property="BorderBrush" Value="#2ECC71" />
-                    <Setter Property="BorderThickness" Value="2.5" />
+                    <Setter Property="BorderThickness" Value="2.2" />
                 </DataTrigger>
                 <MultiDataTrigger>
                     <MultiDataTrigger.Conditions>
@@ -376,9 +382,9 @@
                         <BeginStoryboard>
                             <Storyboard>
                                 <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)"
-                                                 To="1.85" Duration="0:0:0.15" />
+                                                 To="1.75" Duration="0:0:0.15" />
                                 <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)"
-                                                 To="1.85" Duration="0:0:0.15" />
+                                                 To="1.75" Duration="0:0:0.15" />
                             </Storyboard>
                         </BeginStoryboard>
                     </MultiDataTrigger.EnterActions>
@@ -425,7 +431,7 @@
             </Style.Triggers>
         </Style>
 
-        <!-- Pending War Theater Faction Squares (Red Britain / Blue France / Gray Not Used) -->
+        <!-- Pending War Theater Faction Squares (Restored full size: 26x26 Red Britain / Blue France / Gray Not Used) -->
         <Style x:Key="WarBritainSquareStyle" TargetType="Border">
             <Setter Property="Width" Value="26" />
             <Setter Property="Height" Value="26" />
@@ -488,56 +494,111 @@
             </Style.Triggers>
         </Style>
 
-        <Style x:Key="WarTheaterRowTitleStyle" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="11" />
-            <Setter Property="FontWeight" Value="SemiBold" />
+        <!-- Clickable Region War Title Button inside Pending War Box (hover highlight + hand cursor -> TheaterDetailWindow) -->
+        <Style x:Key="WarTheaterTitleButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Foreground" Value="#F5EEDB" />
-            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Padding" Value="6,2" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
             <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-            <Style.Triggers>
-                <DataTrigger Binding="{Binding IsNotUsed}" Value="True">
-                    <Setter Property="Foreground" Value="#988CA6" />
-                    <Setter Property="FontStyle" Value="Italic" />
-                </DataTrigger>
-            </Style.Triggers>
-        </Style>
-
-        <!-- Last Played Event Thumbnail Style: Left-edge anchored highlight + hover-elevation (paired with unclipped rightward Popup over the map) -->
-        <Style x:Key="LastPlayedEventThumbStyle" TargetType="Border">
-            <Setter Property="Background" Value="#1E0822" />
-            <Setter Property="BorderBrush" Value="#8F6D45" />
-            <Setter Property="BorderThickness" Value="1.5" />
-            <Setter Property="CornerRadius" Value="4" />
-            <Setter Property="Padding" Value="1" />
-            <Setter Property="RenderTransformOrigin" Value="0,0.5" />
-            <Setter Property="Panel.ZIndex" Value="1" />
             <Setter Property="Cursor" Value="Hand" />
-            <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="BorderBrush" Value="#FFD700" />
-                    <Setter Property="BorderThickness" Value="2" />
-                    <Setter Property="Panel.ZIndex" Value="100" />
-                    <Setter Property="Effect">
-                        <Setter.Value>
-                            <DropShadowEffect Color="#FFD700" BlurRadius="10" ShadowDepth="0" Opacity="0.75" />
-                        </Setter.Value>
-                    </Setter>
-                </Trigger>
-            </Style.Triggers>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="TitleBd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="4"
+                                Padding="{TemplateBinding Padding}">
+                            <TextBlock x:Name="TitleTxt"
+                                       Text="{Binding Name}"
+                                       Foreground="{TemplateBinding Foreground}"
+                                       FontSize="{TemplateBinding FontSize}"
+                                       FontWeight="{TemplateBinding FontWeight}"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="TitleBd" Property="Background" Value="#461A52" />
+                                <Setter TargetName="TitleBd" Property="BorderBrush" Value="#C8A96B" />
+                                <Setter TargetName="TitleTxt" Property="Foreground" Value="#FFD700" />
+                                <Setter TargetName="TitleTxt" Property="TextDecorations" Value="Underline" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="TitleBd" Property="Background" Value="#5C226B" />
+                            </Trigger>
+                            <DataTrigger Binding="{Binding IsNotUsed}" Value="True">
+                                <Setter Property="IsEnabled" Value="False" />
+                                <Setter Property="Cursor" Value="Arrow" />
+                                <Setter TargetName="TitleTxt" Property="Foreground" Value="#988CA6" />
+                                <Setter TargetName="TitleTxt" Property="FontStyle" Value="Italic" />
+                            </DataTrigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
     </UserControl.Resources>
 
     <Border Background="#290E2D" BorderBrush="#6B3178" BorderThickness="0,0,1.5,0" ClipToBounds="False">
         <DockPanel LastChildFill="True" ClipToBounds="False">
 
-            <!-- Pinned Top Section 1 (outside ScrollViewer so 1.85x hover-zoomed Ministries overflow cleanly over the map) -->
-            <Border DockPanel.Dock="Top"
+            <!-- Pinned Bottom Footer: Human Action Round Primary Controls (Skip Event & End Action Round) -->
+            <Border DockPanel.Dock="Bottom"
+                    Background="#35103D"
+                    BorderBrush="#6B3178"
+                    BorderThickness="0,1.5,0,0"
+                    Padding="8,5">
+                <UniformGrid Columns="2">
+                    <Button Content="Skip Event"
+                            Command="{Binding SkipEventCommand}"
+                            IsEnabled="{Binding CanSkipEvent}"
+                            Style="{StaticResource RoyalButtonStyle}"
+                            Background="#542060"
+                            BorderBrush="#8C4A9E"
+                            Foreground="#FFFFFF"
+                            FontSize="11.5"
+                            FontWeight="SemiBold"
+                            Padding="6,6"
+                            Margin="0,0,4,0" />
+                    <Button Content="End Action Round"
+                            Command="{Binding EndActionRoundCommand}"
+                            IsEnabled="{Binding CanEndActionRound}"
+                            Style="{StaticResource RoyalButtonStyle}"
+                            Background="#9E2A2B"
+                            BorderBrush="#E05C58"
+                            Foreground="#FFFFFF"
+                            FontSize="11.5"
+                            FontWeight="Bold"
+                            Padding="6,6"
+                            Margin="4,0,0,0" />
+                </UniformGrid>
+            </Border>
+
+            <!-- Human Player Action Cockpit (Responsive Grid: Zero Vertical Scrollbars; ClipToBounds=False for hover-zoom) -->
+            <Grid Margin="8,5,8,2" ClipToBounds="False">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" MinHeight="145" MaxHeight="258" />
+                    <RowDefinition Height="0.82*" MinHeight="116" MaxHeight="214" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="1.4*" MinHeight="155" MaxHeight="354" />
+                </Grid.RowDefinitions>
+
+            <!-- Row 0: Human Ministry Cards (2 Slots — ~100% larger, filling available Left Pane space) -->
+            <Border Grid.Row="0"
                     Style="{StaticResource HoverLiftSectionCardStyle}"
-                    Margin="10,10,10,6"
                     ClipToBounds="False">
-                <StackPanel ClipToBounds="False">
-                    <TextBlock Text="YOUR MINISTRY CARDS (2 SLOTS)" Style="{StaticResource SectionHeaderStyle}" />
+                <DockPanel LastChildFill="True" ClipToBounds="False">
+                    <TextBlock DockPanel.Dock="Top" Text="YOUR MINISTRY CARDS (2 SLOTS)" Style="{StaticResource SectionHeaderStyle}" />
                     <ItemsControl ItemsSource="{Binding ActiveMinistries}" ClipToBounds="False">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
@@ -557,7 +618,57 @@
                         </ItemsControl.ItemContainerStyle>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate DataType="{x:Type vm:CardViewModel}">
-                                <StackPanel ClipToBounds="False">
+                                <DockPanel LastChildFill="True" ClipToBounds="False">
+                                    <!-- Secondary Once-Per-Turn Event Override Status Pill (M-8 Bank of England / M-25 Condorcet) -->
+                                    <Border DockPanel.Dock="Bottom"
+                                            Visibility="{Binding ShowSecondaryMinistryAbility, Converter={StaticResource BoolToVis}}"
+                                            Margin="2,0,2,1"
+                                            Padding="3,2"
+                                            CornerRadius="4"
+                                            BorderThickness="1.1"
+                                            ToolTip="{Binding SecondaryMinistryAbilityToolTip}">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Background" Value="#210F28" />
+                                                <Setter Property="BorderBrush" Value="#644070" />
+                                                <Setter Property="Opacity" Value="0.62" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsSecondaryMinistryAbilityReady}" Value="True">
+                                                        <Setter Property="Background" Value="#3A2212" />
+                                                        <Setter Property="BorderBrush" Value="#FFD700" />
+                                                        <Setter Property="Opacity" Value="1.0" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <TextBlock Text="{Binding SecondaryMinistryAbilityLabel}"
+                                                   FontSize="8.1"
+                                                   FontWeight="Bold"
+                                                   TextAlignment="Center"
+                                                   TextWrapping="Wrap">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="#B093BD" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsSecondaryMinistryAbilityReady}" Value="True">
+                                                            <Setter Property="Foreground" Value="#FFE699" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </Border>
+
+                                    <!-- Compact Gold-Accented Once-Per-Turn Ministry Ability Button -->
+                                    <Button DockPanel.Dock="Bottom"
+                                            Visibility="{Binding ShowMinistryAbilityButton, Converter={StaticResource BoolToVis}}"
+                                            Style="{StaticResource MinistryAbilityButtonStyle}"
+                                            Content="{Binding MinistryAbilityButtonText}"
+                                            ToolTip="{Binding MinistryAbilityToolTip}"
+                                            ToolTipService.ShowOnDisabled="True"
+                                            IsEnabled="{Binding CanActivateMinistryAbility}"
+                                            Command="{Binding ActivateMinistryCommand}" />
+
                                     <Border Style="{StaticResource HumanMinistryCardStyle}"
                                             ToolTip="{Binding HoverToolTip}"
                                             ClipToBounds="False">
@@ -608,72 +719,26 @@
                                             </Border>
                                         </Grid>
                                     </Border>
-
-                                    <!-- Compact Gold-Accented Once-Per-Turn Ministry Ability Button (directly under each card) -->
-                                    <Button Visibility="{Binding ShowMinistryAbilityButton, Converter={StaticResource BoolToVis}}"
-                                            Style="{StaticResource MinistryAbilityButtonStyle}"
-                                            Content="{Binding MinistryAbilityButtonText}"
-                                            ToolTip="{Binding MinistryAbilityToolTip}"
-                                            ToolTipService.ShowOnDisabled="True"
-                                            IsEnabled="{Binding CanActivateMinistryAbility}"
-                                            Command="{Binding ActivateMinistryCommand}" />
-
-                                    <!-- Secondary Once-Per-Turn Event Override Status Pill (M-8 Bank of England / M-25 Condorcet) -->
-                                    <Border Visibility="{Binding ShowSecondaryMinistryAbility, Converter={StaticResource BoolToVis}}"
-                                            Margin="3,0,3,3"
-                                            Padding="4,2.5"
-                                            CornerRadius="4"
-                                            BorderThickness="1.1"
-                                            ToolTip="{Binding SecondaryMinistryAbilityToolTip}">
-                                        <Border.Style>
-                                            <Style TargetType="Border">
-                                                <Setter Property="Background" Value="#210F28" />
-                                                <Setter Property="BorderBrush" Value="#644070" />
-                                                <Setter Property="Opacity" Value="0.62" />
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsSecondaryMinistryAbilityReady}" Value="True">
-                                                        <Setter Property="Background" Value="#3A2212" />
-                                                        <Setter Property="BorderBrush" Value="#FFD700" />
-                                                        <Setter Property="Opacity" Value="1.0" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Border.Style>
-                                        <TextBlock Text="{Binding SecondaryMinistryAbilityLabel}"
-                                                   FontSize="8.3"
-                                                   FontWeight="Bold"
-                                                   TextAlignment="Center"
-                                                   TextWrapping="Wrap">
-                                            <TextBlock.Style>
-                                                <Style TargetType="TextBlock">
-                                                    <Setter Property="Foreground" Value="#B093BD" />
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding IsSecondaryMinistryAbilityReady}" Value="True">
-                                                            <Setter Property="Foreground" Value="#FFE699" />
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </TextBlock.Style>
-                                        </TextBlock>
-                                    </Border>
-                                </StackPanel>
+                                </DockPanel>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                </StackPanel>
+                </DockPanel>
             </Border>
 
-            <!-- Pinned Top Section 2 (outside ScrollViewer so 1.65x hover-zoomed Advantage tiles overflow cleanly rightward over the map) -->
-            <Border DockPanel.Dock="Top"
+            <!-- Row 1: Dedicated Human Advantage Tiles Box (3 Rows × 4 Columns, Square Slots matching 60x60 tile size) -->
+            <Border Grid.Row="1"
                     Style="{StaticResource HoverLiftSectionCardStyle}"
-                    Margin="10,0,10,4"
                     ClipToBounds="False">
-                <StackPanel ClipToBounds="False">
-                    <TextBlock Text="YOUR ADVANTAGE TILES (2 × 6)" Style="{StaticResource SectionHeaderStyle}" />
-                    <ItemsControl ItemsSource="{Binding HumanAdvantages}" ClipToBounds="False">
+                <DockPanel LastChildFill="True" ClipToBounds="False">
+                    <TextBlock DockPanel.Dock="Top" Text="YOUR ADVANTAGE TILES (3 × 4)" Style="{StaticResource SectionHeaderStyle}" />
+                    <ItemsControl ItemsSource="{Binding HumanAdvantages}"
+                                  HorizontalAlignment="Center"
+                                  MaxWidth="256"
+                                  ClipToBounds="False">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
-                                <UniformGrid Rows="2" Columns="6" ClipToBounds="False" />
+                                <UniformGrid Rows="3" Columns="4" ClipToBounds="False" />
                             </ItemsPanelTemplate>
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemContainerStyle>
@@ -716,450 +781,263 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
+                </DockPanel>
+            </Border>
+
+            <!-- Row 2: Action Points & Reserves (TP / Debt wild-card shortcuts remain in top HUD bar) -->
+            <Border Grid.Row="2" Style="{StaticResource SectionCardStyle}">
+                <StackPanel>
+                    <TextBlock Text="ACTION POINTS &amp; RESERVES" Style="{StaticResource SectionHeaderStyle}" />
+                    <UniformGrid Columns="4" Margin="0,0,0,4">
+                        <Border Background="#201E4D" BorderBrush="#528BF0" BorderThickness="1" CornerRadius="4" Padding="2,2.5" Margin="0,0,2,0">
+                            <StackPanel HorizontalAlignment="Center">
+                                <TextBlock Text="DIPLOMACY" FontSize="8" Foreground="#A9CBFF" HorizontalAlignment="Center" />
+                                <TextBlock Text="{Binding DipAp}" FontSize="15.5" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" />
+                                <TextBlock Text="{Binding DipApRoleLabel}" FontSize="7.2" FontWeight="Bold" Foreground="#94BEFF" HorizontalAlignment="Center" MinHeight="9" />
+                            </StackPanel>
+                        </Border>
+                        <Border Background="#47281C" BorderBrush="#E8BC52" BorderThickness="1" CornerRadius="4" Padding="2,2.5" Margin="1,0">
+                            <StackPanel HorizontalAlignment="Center">
+                                <TextBlock Text="ECONOMIC" FontSize="8" Foreground="#FFE49E" HorizontalAlignment="Center" />
+                                <TextBlock Text="{Binding EconAp}" FontSize="15.5" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" />
+                                <TextBlock Text="{Binding EconApRoleLabel}" FontSize="7.2" FontWeight="Bold" Foreground="#F6D57A" HorizontalAlignment="Center" MinHeight="9" />
+                            </StackPanel>
+                        </Border>
+                        <Border Background="#4D172B" BorderBrush="#E85A68" BorderThickness="1" CornerRadius="4" Padding="2,2.5" Margin="1,0">
+                            <StackPanel HorizontalAlignment="Center">
+                                <TextBlock Text="MILITARY" FontSize="8" Foreground="#FFADB5" HorizontalAlignment="Center" />
+                                <TextBlock Text="{Binding MilAp}" FontSize="15.5" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" />
+                                <TextBlock Text="{Binding MilApRoleLabel}" FontSize="7.2" FontWeight="Bold" Foreground="#FF9EA8" HorizontalAlignment="Center" MinHeight="9" />
+                            </StackPanel>
+                        </Border>
+                        <Border Background="#163D36" BorderBrush="#4FD1A5" BorderThickness="1" CornerRadius="4" Padding="2,2.5" Margin="2,0,0,0"
+                                ToolTip="Treaty Points (TP) Reserve • Rule 9.1: spend 1 TP -> +1 Major/Minor AP (max 4 kept before Scoring)">
+                            <StackPanel HorizontalAlignment="Center">
+                                <TextBlock Text="TREATY PTS" FontSize="8" Foreground="#9CF5D8" HorizontalAlignment="Center" />
+                                <TextBlock Text="{Binding HumanTreatyPoints}" FontSize="15.5" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" />
+                                <TextBlock Text="RESERVE" FontSize="7.2" FontWeight="Bold" Foreground="#7CE6C3" HorizontalAlignment="Center" MinHeight="9" />
+                            </StackPanel>
+                        </Border>
+                    </UniformGrid>
+
+                    <!-- Rule 5.3.2 Separate Major vs. Minor (Single Action) AP Pool Strip -->
+                    <StackPanel Visibility="{Binding HasActiveApPools, Converter={StaticResource BoolToVis}}"
+                                Margin="0,0,0,4">
+                        <UniformGrid Columns="2" Margin="-2,0">
+                            <Border Background="#2D1538"
+                                    BorderBrush="#C8A96B"
+                                    BorderThickness="1"
+                                    CornerRadius="3"
+                                    Padding="4,1.5"
+                                    Margin="2,0"
+                                    ToolTip="Rule 5.3.2 Major AP Pool: may be split freely across any number of legal actions this Action Round.">
+                                <TextBlock Text="{Binding MajorApBadgeText}"
+                                           FontSize="8.8"
+                                           FontWeight="Bold"
+                                           Foreground="#FFE8A3"
+                                           TextAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" />
+                            </Border>
+                            <Border CornerRadius="3"
+                                    BorderThickness="1"
+                                    Padding="4,1.5"
+                                    Margin="2,0"
+                                    ToolTip="Rule 5.3.2 Minor AP Pool (Single Action): usable for at most ONE expenditure — any unspent Minor remainder is discarded immediately.">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="Background" Value="#361942" />
+                                        <Setter Property="BorderBrush" Value="#E09F5A" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsMinorApUsed}" Value="True">
+                                                <Setter Property="Background" Value="#211026" />
+                                                <Setter Property="BorderBrush" Value="#5A3366" />
+                                                <Setter Property="Opacity" Value="0.72" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <TextBlock Text="{Binding MinorApBadgeText}"
+                                           FontSize="8.8"
+                                           FontWeight="Bold"
+                                           Foreground="#FFD1A3"
+                                           TextAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" />
+                            </Border>
+                        </UniformGrid>
+                        <Border Visibility="{Binding HasBonusAp, Converter={StaticResource BoolToVis}}"
+                                Background="#241B3D"
+                                BorderBrush="#7F9CF5"
+                                BorderThickness="1"
+                                CornerRadius="3"
+                                Padding="4,1.5"
+                                Margin="0,3,0,0"
+                                ToolTip="Event / Bonus AP outside the tile's Major &amp; Minor pools (splittable).">
+                            <TextBlock Text="{Binding BonusApBadgeText}"
+                                       FontSize="8.6"
+                                       FontWeight="SemiBold"
+                                       Foreground="#C7D8FF"
+                                       TextAlignment="Center" />
+                        </Border>
+                    </StackPanel>
+
+                    <UniformGrid Columns="3">
+                        <Button Content="Reduce Debt" ToolTip="Spend 2 AP to reduce Debt by 1" Style="{StaticResource QuickActionBtnStyle}" Command="{Binding ReduceDebtCommand}" FontSize="10" Padding="3,3.5" Margin="0,0,2,0" HorizontalAlignment="Stretch" />
+                        <Button Content="Build Squadron" ToolTip="{Binding BuildSquadronToolTip}" ToolTipService.ShowOnDisabled="True" Style="{StaticResource QuickActionBtnStyle}" Command="{Binding ConstructSquadronCommand}" FontSize="10" Padding="3,3.5" Margin="1,0" HorizontalAlignment="Stretch" />
+                        <Button Content="+1 War Tile" ToolTip="Spend 2 MP (Rule 5.6.1) to place a hidden Bonus War Tile" Style="{StaticResource QuickActionBtnStyle}" Command="{Binding BuyBonusWarTileCommand}" FontSize="10" Padding="3,3.5" Margin="2,0,0,0" HorizontalAlignment="Stretch" />
+                    </UniformGrid>
                 </StackPanel>
             </Border>
 
-            <!-- Scrollable Lower Sidebar: Action Points, Card Maintenance, Investment Tiles -->
-            <ScrollViewer VerticalScrollBarVisibility="Auto">
-                <StackPanel Margin="10,6,10,0">
+            <!-- Row 3: Card Piles (Deck / Discard / Removed) -->
+            <Border Grid.Row="3" Style="{StaticResource SectionCardStyle}">
+                <UniformGrid Columns="3">
+                    <Border Background="#290E2D" BorderBrush="#6B3178" BorderThickness="1" CornerRadius="4" Padding="4,2" Margin="0,0,3,0">
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <Image Source="{Binding CardBackImage}"
+                                   Visibility="{Binding HasCardBackImage, Converter={StaticResource BoolToVis}}"
+                                   Width="17"
+                                   Height="24"
+                                   Stretch="Uniform"
+                                   Margin="0,0,5,0"
+                                   RenderOptions.BitmapScalingMode="HighQuality" />
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="DECK" FontSize="8.5" Foreground="#D4BFE0" HorizontalAlignment="Center" />
+                                <TextBlock Text="{Binding DrawDeckCount}" FontSize="13" FontWeight="Bold" Foreground="#F5F0E6" HorizontalAlignment="Center" Margin="0,-2,0,0" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                    <Button Style="{StaticResource QuickActionBtnStyle}" Command="{Binding OpenDiscardPileCommand}" Margin="1.5,0" Padding="3,2" HorizontalAlignment="Stretch">
+                        <StackPanel HorizontalAlignment="Center">
+                            <TextBlock Text="DISCARD" FontSize="8.5" Foreground="#FFD98E" HorizontalAlignment="Center" />
+                            <TextBlock Text="{Binding DiscardPileCount}" FontSize="13" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,-2,0,0" />
+                        </StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource QuickActionBtnStyle}" Command="{Binding OpenRemovedPileCommand}" Margin="3,0,0,0" Padding="3,2" HorizontalAlignment="Stretch">
+                        <StackPanel HorizontalAlignment="Center">
+                            <TextBlock Text="REMOVED" FontSize="8.5" Foreground="#FFA6B2" HorizontalAlignment="Center" />
+                            <TextBlock Text="{Binding RemovedPileCount}" FontSize="13" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,-2,0,0" />
+                        </StackPanel>
+                    </Button>
+                </UniformGrid>
+            </Border>
 
-                    <!-- 1. Action Points & Quick Actions -->
-                    <Border Style="{StaticResource SectionCardStyle}">
-                        <StackPanel>
-                            <TextBlock Text="ACTION POINTS &amp; RESERVES" Style="{StaticResource SectionHeaderStyle}" />
-                            <UniformGrid Columns="4" Margin="0,0,0,6">
-                                <Border Background="#201E4D" BorderBrush="#528BF0" BorderThickness="1" CornerRadius="5" Padding="4,5" Margin="0,0,3,0">
-                                    <StackPanel HorizontalAlignment="Center">
-                                        <TextBlock Text="DIPLOMACY" FontSize="9" Foreground="#A9CBFF" HorizontalAlignment="Center" />
-                                        <TextBlock Text="{Binding DipAp}" FontSize="20" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" />
-                                        <TextBlock Text="{Binding DipApRoleLabel}" FontSize="7.8" FontWeight="Bold" Foreground="#94BEFF" HorizontalAlignment="Center" MinHeight="11" />
-                                    </StackPanel>
-                                </Border>
-                                <Border Background="#47281C" BorderBrush="#E8BC52" BorderThickness="1" CornerRadius="5" Padding="4,5" Margin="1.5,0">
-                                    <StackPanel HorizontalAlignment="Center">
-                                        <TextBlock Text="ECONOMIC" FontSize="9" Foreground="#FFE49E" HorizontalAlignment="Center" />
-                                        <TextBlock Text="{Binding EconAp}" FontSize="20" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" />
-                                        <TextBlock Text="{Binding EconApRoleLabel}" FontSize="7.8" FontWeight="Bold" Foreground="#F6D57A" HorizontalAlignment="Center" MinHeight="11" />
-                                    </StackPanel>
-                                </Border>
-                                <Border Background="#4D172B" BorderBrush="#E85A68" BorderThickness="1" CornerRadius="5" Padding="4,5" Margin="1.5,0">
-                                    <StackPanel HorizontalAlignment="Center">
-                                        <TextBlock Text="MILITARY" FontSize="9" Foreground="#FFADB5" HorizontalAlignment="Center" />
-                                        <TextBlock Text="{Binding MilAp}" FontSize="20" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" />
-                                        <TextBlock Text="{Binding MilApRoleLabel}" FontSize="7.8" FontWeight="Bold" Foreground="#FF9EA8" HorizontalAlignment="Center" MinHeight="11" />
-                                    </StackPanel>
-                                </Border>
-                                <Border Background="#163D36" BorderBrush="#4FD1A5" BorderThickness="1" CornerRadius="5" Padding="4,5" Margin="3,0,0,0"
-                                        ToolTip="Treaty Points (TP) Reserve • Rule 9.1: spend 1 TP -> +1 Major/Minor AP (max 4 kept before Scoring)">
-                                    <StackPanel HorizontalAlignment="Center">
-                                        <TextBlock Text="TREATY PTS" FontSize="9" Foreground="#9CF5D8" HorizontalAlignment="Center" />
-                                        <TextBlock Text="{Binding HumanTreatyPoints}" FontSize="20" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" />
-                                        <TextBlock Text="RESERVE" FontSize="7.8" FontWeight="Bold" Foreground="#7CE6C3" HorizontalAlignment="Center" MinHeight="11" />
-                                    </StackPanel>
-                                </Border>
-                            </UniformGrid>
+            <!-- Row 4: Full-Size Pending War Theater Box (WSS / WAS / SYW / AWI — Clickable Region War titles!) -->
+            <Border Grid.Row="4"
+                    Style="{StaticResource SectionCardStyle}"
+                    Visibility="{Binding HasPendingWarBox, Converter={StaticResource BoolToVis}}">
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,4" ToolTip="{Binding PendingWarFullName}">
+                        <TextBlock DockPanel.Dock="Right"
+                                   Text="Click title for War Card • # for tiles"
+                                   FontSize="8.5"
+                                   Foreground="#C9B3E6"
+                                   VerticalAlignment="Center" />
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="PENDING WAR: "
+                                       FontSize="10.8"
+                                       FontWeight="Bold"
+                                       Foreground="#C8A96B" />
+                            <TextBlock Text="{Binding PendingWarAbbreviation}"
+                                       FontSize="11.2"
+                                       FontWeight="Bold"
+                                       Foreground="#FFD700" />
+                        </StackPanel>
+                    </DockPanel>
 
-                            <!-- Rule 5.3.2 Separate Major vs. Minor (Single Action) AP Pool Strip -->
-                            <StackPanel Visibility="{Binding HasActiveApPools, Converter={StaticResource BoolToVis}}"
-                                        Margin="0,0,0,7">
-                                <UniformGrid Columns="2" Margin="-2,0">
-                                    <Border Background="#2D1538"
-                                            BorderBrush="#C8A96B"
-                                            BorderThickness="1"
-                                            CornerRadius="4"
-                                            Padding="5,3"
-                                            Margin="2,0"
-                                            ToolTip="Rule 5.3.2 Major AP Pool: may be split freely across any number of legal actions this Action Round.">
-                                        <TextBlock Text="{Binding MajorApBadgeText}"
-                                                   FontSize="9.2"
-                                                   FontWeight="Bold"
-                                                   Foreground="#FFE8A3"
-                                                   TextAlignment="Center"
-                                                   TextTrimming="CharacterEllipsis" />
-                                    </Border>
-                                    <Border CornerRadius="4"
-                                            BorderThickness="1"
-                                            Padding="5,3"
-                                            Margin="2,0"
-                                            ToolTip="Rule 5.3.2 Minor AP Pool (Single Action): usable for at most ONE expenditure — any unspent Minor remainder is discarded immediately.">
-                                        <Border.Style>
-                                            <Style TargetType="Border">
-                                                <Setter Property="Background" Value="#361942" />
-                                                <Setter Property="BorderBrush" Value="#E09F5A" />
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsMinorApUsed}" Value="True">
-                                                        <Setter Property="Background" Value="#211026" />
-                                                        <Setter Property="BorderBrush" Value="#5A3366" />
-                                                        <Setter Property="Opacity" Value="0.72" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Border.Style>
-                                        <TextBlock Text="{Binding MinorApBadgeText}"
-                                                   FontSize="9.2"
-                                                   FontWeight="Bold"
-                                                   Foreground="#FFD1A3"
-                                                   TextAlignment="Center"
-                                                   TextTrimming="CharacterEllipsis" />
-                                    </Border>
-                                </UniformGrid>
-                                <Border Visibility="{Binding HasBonusAp, Converter={StaticResource BoolToVis}}"
-                                        Background="#241B3D"
-                                        BorderBrush="#7F9CF5"
+                    <ItemsControl ItemsSource="{Binding PendingWarTheaters}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:WarTheaterSlotViewModel}">
+                                <Border Background="#290E2D"
+                                        BorderBrush="#6B3178"
                                         BorderThickness="1"
-                                        CornerRadius="4"
-                                        Padding="5,2.5"
-                                        Margin="0,4,0,0"
-                                        ToolTip="Event / Bonus AP outside the tile's Major &amp; Minor pools (splittable).">
-                                    <TextBlock Text="{Binding BonusApBadgeText}"
-                                               FontSize="9"
-                                               FontWeight="SemiBold"
-                                               Foreground="#C7D8FF"
-                                               TextAlignment="Center" />
-                                </Border>
-                            </StackPanel>
+                                        CornerRadius="5"
+                                        Padding="4,2.5"
+                                        Margin="0,0,0,3.5">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
 
-                            <!-- Rule 9.1 Color-Coded Spend Treaty Point (1 TP -> +1 Major/Minor AP) Strip -->
-                            <StackPanel Visibility="{Binding HasEligibleTpOptions, Converter={StaticResource BoolToVis}}"
-                                        Margin="0,0,0,6">
-                                <TextBlock Text="SPEND TREATY POINT FOR AP (RULE 9.1)"
-                                           FontSize="9.5"
-                                           FontWeight="Bold"
-                                           Foreground="#9CF5D8"
-                                           Margin="0,0,0,4" />
-                                <UniformGrid Rows="1" Margin="-2,0">
-                                    <Button Content="1 TP → +1 DP"
-                                            Command="{Binding SpendTpDipCommand}"
-                                            Visibility="{Binding IsTpDipEligible, Converter={StaticResource BoolToVis}}"
-                                            ToolTip="{Binding SpendTpDipToolTip}"
-                                            ToolTipService.ShowOnDisabled="True"
-                                            Style="{StaticResource RoyalButtonStyle}"
-                                            Background="#201E4D"
-                                            BorderBrush="#528BF0"
-                                            Foreground="#D6E7FF"
-                                            FontSize="10.5"
-                                            FontWeight="SemiBold"
-                                            Padding="4,4"
-                                            Margin="2,0"
-                                            HorizontalAlignment="Stretch" />
-                                    <Button Content="1 TP → +1 EP"
-                                            Command="{Binding SpendTpEconCommand}"
-                                            Visibility="{Binding IsTpEconEligible, Converter={StaticResource BoolToVis}}"
-                                            ToolTip="{Binding SpendTpEconToolTip}"
-                                            ToolTipService.ShowOnDisabled="True"
-                                            Style="{StaticResource RoyalButtonStyle}"
-                                            Background="#47281C"
-                                            BorderBrush="#E8BC52"
-                                            Foreground="#FFF0C2"
-                                            FontSize="10.5"
-                                            FontWeight="SemiBold"
-                                            Padding="4,4"
-                                            Margin="2,0"
-                                            HorizontalAlignment="Stretch" />
-                                    <Button Content="1 TP → +1 MP"
-                                            Command="{Binding SpendTpMilCommand}"
-                                            Visibility="{Binding IsTpMilEligible, Converter={StaticResource BoolToVis}}"
-                                            ToolTip="{Binding SpendTpMilToolTip}"
-                                            ToolTipService.ShowOnDisabled="True"
-                                            Style="{StaticResource RoyalButtonStyle}"
-                                            Background="#4D172B"
-                                            BorderBrush="#E85A68"
-                                            Foreground="#FFD1D6"
-                                            FontSize="10.5"
-                                            FontWeight="SemiBold"
-                                            Padding="4,4"
-                                            Margin="2,0"
-                                            HorizontalAlignment="Stretch" />
-                                </UniformGrid>
-                            </StackPanel>
-
-                            <!-- Rule 6.1 Color-Coded Take Debt AP Choice Strip -->
-                            <StackPanel Visibility="{Binding HasEligibleDebtOptions, Converter={StaticResource BoolToVis}}"
-                                        Margin="0,0,0,6">
-                                <TextBlock Text="TAKE DEBT FOR AP (RULE 6.1)"
-                                           FontSize="9.5"
-                                           FontWeight="Bold"
-                                           Foreground="#D4BFE0"
-                                           Margin="0,0,0,4" />
-                                <UniformGrid Rows="1" Margin="-2,0">
-                                    <Button Content="+1 Debt → +1 DP"
-                                            Command="{Binding TakeDebtDipCommand}"
-                                            Visibility="{Binding IsDebtDipEligible, Converter={StaticResource BoolToVis}}"
-                                            ToolTip="{Binding TakeDebtDipToolTip}"
-                                            ToolTipService.ShowOnDisabled="True"
-                                            Style="{StaticResource RoyalButtonStyle}"
-                                            Background="#201E4D"
-                                            BorderBrush="#528BF0"
-                                            Foreground="#D6E7FF"
-                                            FontSize="10.5"
-                                            FontWeight="SemiBold"
-                                            Padding="4,4"
-                                            Margin="2,0"
-                                            HorizontalAlignment="Stretch" />
-                                    <Button Content="+1 Debt → +1 EP"
-                                            Command="{Binding TakeDebtEconCommand}"
-                                            Visibility="{Binding IsDebtEconEligible, Converter={StaticResource BoolToVis}}"
-                                            ToolTip="{Binding TakeDebtEconToolTip}"
-                                            ToolTipService.ShowOnDisabled="True"
-                                            Style="{StaticResource RoyalButtonStyle}"
-                                            Background="#47281C"
-                                            BorderBrush="#E8BC52"
-                                            Foreground="#FFF0C2"
-                                            FontSize="10.5"
-                                            FontWeight="SemiBold"
-                                            Padding="4,4"
-                                            Margin="2,0"
-                                            HorizontalAlignment="Stretch" />
-                                    <Button Content="+1 Debt → +1 MP"
-                                            Command="{Binding TakeDebtMilCommand}"
-                                            Visibility="{Binding IsDebtMilEligible, Converter={StaticResource BoolToVis}}"
-                                            ToolTip="{Binding TakeDebtMilToolTip}"
-                                            ToolTipService.ShowOnDisabled="True"
-                                            Style="{StaticResource RoyalButtonStyle}"
-                                            Background="#4D172B"
-                                            BorderBrush="#E85A68"
-                                            Foreground="#FFD1D6"
-                                            FontSize="10.5"
-                                            FontWeight="SemiBold"
-                                            Padding="4,4"
-                                            Margin="2,0"
-                                            HorizontalAlignment="Stretch" />
-                                </UniformGrid>
-                            </StackPanel>
-
-                            <UniformGrid Columns="3">
-                                <Button Content="Reduce Debt" ToolTip="Spend 2 AP to reduce Debt by 1" Style="{StaticResource QuickActionBtnStyle}" Command="{Binding ReduceDebtCommand}" FontSize="10.5" Padding="4,5" Margin="0,0,3,0" HorizontalAlignment="Stretch" />
-                                <Button Content="Build Squadron" ToolTip="{Binding BuildSquadronToolTip}" ToolTipService.ShowOnDisabled="True" Style="{StaticResource QuickActionBtnStyle}" Command="{Binding ConstructSquadronCommand}" FontSize="10.5" Padding="4,5" Margin="1.5,0" HorizontalAlignment="Stretch" />
-                                <Button Content="+1 War Tile" ToolTip="Spend 2 MP (Rule 5.6.1) to place a hidden Bonus War Tile" Style="{StaticResource QuickActionBtnStyle}" Command="{Binding BuyBonusWarTileCommand}" FontSize="10.5" Padding="4,5" Margin="3,0,0,0" HorizontalAlignment="Stretch" />
-                            </UniformGrid>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- 2. Card Maintenance (Draw Deck, Discard, Removed, Last Played Event) -->
-                    <Border Style="{StaticResource SectionCardStyle}">
-                        <StackPanel>
-                            <TextBlock Text="CARD MAINTENANCE" Style="{StaticResource SectionHeaderStyle}" />
-                            <UniformGrid Columns="3" Margin="0,0,0,6">
-                                <Border Background="#290E2D" BorderBrush="#6B3178" BorderThickness="1" CornerRadius="4" Padding="5" Margin="0,0,4,0">
-                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                        <Image Source="{Binding CardBackImage}"
-                                               Visibility="{Binding HasCardBackImage, Converter={StaticResource BoolToVis}}"
-                                               Width="26"
-                                               Height="36"
-                                               Stretch="Uniform"
-                                               Margin="0,0,6,0"
-                                               RenderOptions.BitmapScalingMode="HighQuality" />
-                                        <StackPanel VerticalAlignment="Center">
-                                            <TextBlock Text="DECK" FontSize="9.5" Foreground="#D4BFE0" HorizontalAlignment="Center" />
-                                            <TextBlock Text="{Binding DrawDeckCount}" FontSize="16" FontWeight="Bold" Foreground="#F5F0E6" HorizontalAlignment="Center" />
-                                        </StackPanel>
-                                    </StackPanel>
-                                </Border>
-                                <Button Style="{StaticResource QuickActionBtnStyle}" Command="{Binding OpenDiscardPileCommand}" Margin="2,0" Padding="4" HorizontalAlignment="Stretch">
-                                    <StackPanel HorizontalAlignment="Center">
-                                        <TextBlock Text="DISCARD" FontSize="10" Foreground="#FFD98E" HorizontalAlignment="Center" />
-                                        <TextBlock Text="{Binding DiscardPileCount}" FontSize="16" FontWeight="Bold" HorizontalAlignment="Center" />
-                                    </StackPanel>
-                                </Button>
-                                <Button Style="{StaticResource QuickActionBtnStyle}" Command="{Binding OpenRemovedPileCommand}" Margin="4,0,0,0" Padding="4" HorizontalAlignment="Stretch">
-                                    <StackPanel HorizontalAlignment="Center">
-                                        <TextBlock Text="REMOVED" FontSize="10" Foreground="#FFA6B2" HorizontalAlignment="Center" />
-                                        <TextBlock Text="{Binding RemovedPileCount}" FontSize="16" FontWeight="Bold" HorizontalAlignment="Center" />
-                                    </StackPanel>
-                                </Button>
-                            </UniformGrid>
-
-                            <Border Background="#290E2D" BorderBrush="#6B3178" BorderThickness="1" CornerRadius="4" Padding="7" ClipToBounds="False">
-                                <DockPanel ClipToBounds="False">
-                                    <Grid DockPanel.Dock="Left"
-                                          Visibility="{Binding HasLastPlayedEventImage, Converter={StaticResource BoolToVis}}"
-                                          Margin="0,0,8,0"
-                                          ClipToBounds="False">
-                                        <Border x:Name="LastPlayedEventThumb"
-                                                Style="{StaticResource LastPlayedEventThumbStyle}"
-                                                ClipToBounds="False">
-                                            <Border.RenderTransform>
-                                                <ScaleTransform ScaleX="1" ScaleY="1" />
-                                            </Border.RenderTransform>
-                                            <Border CornerRadius="3" ClipToBounds="True">
-                                                <Image Source="{Binding LastPlayedEventImage}"
-                                                       Width="64"
-                                                       Height="90"
-                                                       Stretch="Uniform"
-                                                       RenderOptions.BitmapScalingMode="HighQuality" />
-                                            </Border>
+                                        <!-- Britain Red Square (left) -->
+                                        <Border Grid.Column="0"
+                                                Style="{StaticResource WarBritainSquareStyle}"
+                                                ToolTip="{Binding BritainSquareToolTip}">
+                                            <Border.InputBindings>
+                                                <MouseBinding MouseAction="LeftClick" Command="{Binding InspectBritainCommand}" />
+                                            </Border.InputBindings>
+                                            <TextBlock Text="{Binding BritainCountText}"
+                                                       FontSize="13"
+                                                       FontWeight="Bold"
+                                                       Foreground="#FFFFFF"
+                                                       HorizontalAlignment="Center"
+                                                       VerticalAlignment="Center" />
                                         </Border>
 
-                                        <!-- Unclipped Left-Edge-Safe Hover Fly-Up (~2.6x full card clarity expanding cleanly rightward over the map) -->
-                                        <Popup IsOpen="{Binding IsMouseOver, ElementName=LastPlayedEventThumb, Mode=OneWay}"
-                                               PlacementTarget="{Binding ElementName=LastPlayedEventThumb}"
-                                               Placement="Right"
-                                               HorizontalOffset="14"
-                                               VerticalOffset="-140"
-                                               AllowsTransparency="True"
-                                               PopupAnimation="Fade"
-                                               IsHitTestVisible="False"
-                                               StaysOpen="True">
-                                            <Border Background="#F2290E2D"
-                                                    BorderBrush="#FFD700"
-                                                    BorderThickness="2.2"
-                                                    CornerRadius="8"
-                                                    Padding="8"
-                                                    Margin="12"
-                                                    IsHitTestVisible="False">
-                                                <Border.Effect>
-                                                    <DropShadowEffect Color="#000000" BlurRadius="26" ShadowDepth="0" Opacity="0.92" />
-                                                </Border.Effect>
-                                                <StackPanel>
-                                                    <TextBlock Text="{Binding LastPlayedEventHeader}"
-                                                               FontSize="11.5"
-                                                               FontWeight="Bold"
-                                                               Foreground="#FFD700"
-                                                               HorizontalAlignment="Center"
-                                                               Margin="0,0,0,6" />
-                                                    <Border CornerRadius="6" ClipToBounds="True" Background="#1A071E">
-                                                        <Image Source="{Binding LastPlayedEventImage}"
-                                                               Width="280"
-                                                               Height="392"
-                                                               Stretch="Uniform"
-                                                               RenderOptions.BitmapScalingMode="HighQuality" />
-                                                    </Border>
-                                                </StackPanel>
-                                            </Border>
-                                        </Popup>
+                                        <!-- Clickable Regional Conflict Title -> Opens TheaterDetailWindow -->
+                                        <Button Grid.Column="1"
+                                                Style="{StaticResource WarTheaterTitleButtonStyle}"
+                                                Command="{Binding InspectTheaterDetailCommand}"
+                                                ToolTip="{Binding TitleToolTip}"
+                                                Margin="4,0" />
+
+                                        <!-- France Blue Square (right) -->
+                                        <Border Grid.Column="2"
+                                                Style="{StaticResource WarFranceSquareStyle}"
+                                                ToolTip="{Binding FranceSquareToolTip}">
+                                            <Border.InputBindings>
+                                                <MouseBinding MouseAction="LeftClick" Command="{Binding InspectFranceCommand}" />
+                                            </Border.InputBindings>
+                                            <TextBlock Text="{Binding FranceCountText}"
+                                                       FontSize="13"
+                                                       FontWeight="Bold"
+                                                       Foreground="#FFFFFF"
+                                                       HorizontalAlignment="Center"
+                                                       VerticalAlignment="Center" />
+                                        </Border>
                                     </Grid>
-                                    <StackPanel VerticalAlignment="Center">
-                                        <TextBlock Text="LAST PLAYED EVENT (HOVER CARD TO ZOOM)" FontSize="9.5" FontWeight="SemiBold" Foreground="#D4BFE0" Margin="0,0,0,2" />
-                                        <TextBlock Text="{Binding LastPlayedEventSummary}" TextWrapping="Wrap" FontSize="11" Foreground="#F2E9D8" />
-                                    </StackPanel>
-                                </DockPanel>
-                            </Border>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- 3. Pending War Theater Box (WSS / WAS / SYW / AWI — 4 stacked regional conflicts) -->
-                    <Border Style="{StaticResource SectionCardStyle}"
-                            Visibility="{Binding HasPendingWarBox, Converter={StaticResource BoolToVis}}">
-                        <StackPanel>
-                            <DockPanel Margin="0,0,0,6" ToolTip="{Binding PendingWarFullName}">
-                                <TextBlock DockPanel.Dock="Right"
-                                           Text="Click your # to view"
-                                           FontSize="9"
-                                           Foreground="#C9B3E6"
-                                           VerticalAlignment="Center" />
-                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <TextBlock Text="PENDING WAR: "
-                                               FontSize="11"
-                                               FontWeight="Bold"
-                                               Foreground="#C8A96B" />
-                                    <TextBlock Text="{Binding PendingWarAbbreviation}"
-                                               FontSize="11.5"
-                                               FontWeight="Bold"
-                                               Foreground="#FFD700" />
-                                </StackPanel>
-                            </DockPanel>
-
-                            <ItemsControl ItemsSource="{Binding PendingWarTheaters}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate DataType="{x:Type vm:WarTheaterSlotViewModel}">
-                                        <Border Background="#290E2D"
-                                                BorderBrush="#6B3178"
-                                                BorderThickness="1"
-                                                CornerRadius="5"
-                                                Padding="4,3"
-                                                Margin="0,0,0,4">
-                                            <Grid>
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="Auto" />
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="Auto" />
-                                                </Grid.ColumnDefinitions>
-
-                                                <!-- Britain Red Square (left) -->
-                                                <Border Grid.Column="0"
-                                                        Style="{StaticResource WarBritainSquareStyle}"
-                                                        ToolTip="{Binding BritainSquareToolTip}">
-                                                    <Border.InputBindings>
-                                                        <MouseBinding MouseAction="LeftClick" Command="{Binding InspectBritainCommand}" />
-                                                    </Border.InputBindings>
-                                                    <TextBlock Text="{Binding BritainCountText}"
-                                                               FontSize="13"
-                                                               FontWeight="Bold"
-                                                               Foreground="#FFFFFF"
-                                                               HorizontalAlignment="Center"
-                                                               VerticalAlignment="Center" />
-                                                </Border>
-
-                                                <!-- Regional Conflict Name (center) -->
-                                                <TextBlock Grid.Column="1"
-                                                           Text="{Binding Name}"
-                                                           Style="{StaticResource WarTheaterRowTitleStyle}"
-                                                           Margin="6,0" />
-
-                                                <!-- France Blue Square (right) -->
-                                                <Border Grid.Column="2"
-                                                        Style="{StaticResource WarFranceSquareStyle}"
-                                                        ToolTip="{Binding FranceSquareToolTip}">
-                                                    <Border.InputBindings>
-                                                        <MouseBinding MouseAction="LeftClick" Command="{Binding InspectFranceCommand}" />
-                                                    </Border.InputBindings>
-                                                    <TextBlock Text="{Binding FranceCountText}"
-                                                               FontSize="13"
-                                                               FontWeight="Bold"
-                                                               Foreground="#FFFFFF"
-                                                               HorizontalAlignment="Center"
-                                                               VerticalAlignment="Center" />
-                                                </Border>
-                                            </Grid>
-                                        </Border>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- 4. Investment Tile Display (Unified Two-Row 5 + 4 Grid with Faction Borders & Draft Badges) -->
-                    <Border Style="{StaticResource SectionCardStyle}">
-                        <StackPanel>
-                            <TextBlock Text="INVESTMENT TILE DISPLAY (5 + 4)" Style="{StaticResource SectionHeaderStyle}" />
-
-                            <!-- Top Row: 5 Tiles -->
-                            <ItemsControl ItemsSource="{Binding TurnTilesTopRow}"
-                                          ItemTemplate="{StaticResource TurnInvestmentTileTemplate}"
-                                          HorizontalAlignment="Center">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate>
-                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" />
-                                    </ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                            </ItemsControl>
-
-                            <!-- Bottom Row: 4 Tiles centered cleanly underneath -->
-                            <ItemsControl ItemsSource="{Binding TurnTilesBottomRow}"
-                                          ItemTemplate="{StaticResource TurnInvestmentTileTemplate}"
-                                          HorizontalAlignment="Center"
-                                          Margin="0,2,0,6">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate>
-                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" />
-                                    </ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                            </ItemsControl>
-
-                            <!-- Compact Legend -->
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Opacity="0.88">
-                                <Border Width="8" Height="8" CornerRadius="2" Background="#2ECC71" VerticalAlignment="Center" Margin="0,0,4,0" />
-                                <TextBlock Text="Active" FontSize="9.5" Foreground="#C8F7DC" Margin="0,0,10,0" />
-                                <Border Width="8" Height="8" CornerRadius="4" Background="#D9383A" VerticalAlignment="Center" Margin="0,0,4,0" />
-                                <TextBlock Text="Britain (1-4)" FontSize="9.5" Foreground="#FFC7CD" Margin="0,0,10,0" />
-                                <Border Width="8" Height="8" CornerRadius="4" Background="#2B6CB0" VerticalAlignment="Center" Margin="0,0,4,0" />
-                                <TextBlock Text="France (1-4)" FontSize="9.5" Foreground="#BDD8FF" />
-                            </StackPanel>
-                        </StackPanel>
-                    </Border>
-
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
                 </StackPanel>
-            </ScrollViewer>
+            </Border>
+
+            <!-- Row 5: Investment Tile Display (3 × 3 Grid scaled up +75% to 105x105 squares, DownOnly scaling prevents scrollbars) -->
+            <Border Grid.Row="5" Style="{StaticResource SectionCardStyle}" Margin="0">
+                <DockPanel LastChildFill="True">
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,3">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Opacity="0.88">
+                            <Border Width="7" Height="7" CornerRadius="1.5" Background="#2ECC71" VerticalAlignment="Center" Margin="0,0,3,0" />
+                            <TextBlock Text="Act" FontSize="8.5" Foreground="#C8F7DC" Margin="0,0,6,0" />
+                            <Border Width="7" Height="7" CornerRadius="3.5" Background="#D9383A" VerticalAlignment="Center" Margin="0,0,3,0" />
+                            <TextBlock Text="BR" FontSize="8.5" Foreground="#FFC7CD" Margin="0,0,6,0" />
+                            <Border Width="7" Height="7" CornerRadius="3.5" Background="#2B6CB0" VerticalAlignment="Center" Margin="0,0,3,0" />
+                            <TextBlock Text="FR" FontSize="8.5" Foreground="#BDD8FF" />
+                        </StackPanel>
+                        <TextBlock Text="INVESTMENT TILES (3 × 3)" Style="{StaticResource SectionHeaderStyle}" Margin="0" />
+                    </DockPanel>
+
+                    <Viewbox Stretch="Uniform"
+                             StretchDirection="DownOnly"
+                             HorizontalAlignment="Center"
+                             VerticalAlignment="Center">
+                        <ItemsControl ItemsSource="{Binding TurnTilesAll}"
+                                      ItemTemplate="{StaticResource TurnInvestmentTileTemplate}"
+                                      Width="327"
+                                      Height="327">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <UniformGrid Columns="3" Rows="3" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                        </ItemsControl>
+                    </Viewbox>
+                </DockPanel>
+            </Border>
+
+            </Grid>
         </DockPanel>
     </Border>
 </UserControl>

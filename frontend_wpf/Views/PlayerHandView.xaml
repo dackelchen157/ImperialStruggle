@@ -328,32 +328,35 @@
                         <TranslateTransform x:Name="DrawerSlideTransform" X="0" />
                     </Border.RenderTransform>
 
-                    <Grid ClipToBounds="False">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
+                    <DockPanel LastChildFill="True" ClipToBounds="False">
+                        <!-- Full-Width Player's Hand Header: Title on left, Pop Out cleanly in the top-right corner -->
+                        <DockPanel DockPanel.Dock="Top" Margin="6,0,4,3">
+                            <Button DockPanel.Dock="Right"
+                                    Style="{StaticResource PopoutToggleBtnStyle}"
+                                    Command="{Binding ToggleHandPopoutCommand}"
+                                    ToolTip="Pop Event Hand out into a floating window">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="⧉" FontSize="11" Foreground="#E6C97F" Margin="0,0,5,0" />
+                                    <TextBlock Text="Pop Out" />
+                                </StackPanel>
+                            </Button>
+                            <TextBlock Text="YOUR EVENT HAND (HOVER CARD TO ENLARGE)"
+                                       FontSize="11"
+                                       FontWeight="Bold"
+                                       Foreground="#E6C97F"
+                                       VerticalAlignment="Center" />
+                        </DockPanel>
 
-                        <!-- Column 0: Wide Human Player Event Hand -->
-                        <DockPanel Grid.Column="0" Margin="6,0,12,0" ClipToBounds="False">
-                            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,2">
-                                <Button DockPanel.Dock="Right"
-                                        Style="{StaticResource PopoutToggleBtnStyle}"
-                                        Command="{Binding ToggleHandPopoutCommand}"
-                                        ToolTip="Pop Event Hand out into a floating window">
-                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                        <TextBlock Text="⧉" FontSize="11" Foreground="#E6C97F" Margin="0,0,5,0" />
-                                        <TextBlock Text="Pop Out" />
-                                    </StackPanel>
-                                </Button>
-                                <TextBlock Text="YOUR EVENT HAND (HOVER CARD TO ENLARGE)"
-                                           FontSize="11"
-                                           FontWeight="Bold"
-                                           Foreground="#E6C97F"
-                                           VerticalAlignment="Center" />
-                            </DockPanel>
+                        <Grid ClipToBounds="False">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
 
+                            <!-- Column 0: Wide Human Player Event Hand -->
                             <ItemsControl x:Name="HandCardsControl"
+                                          Grid.Column="0"
+                                          Margin="6,0,12,0"
                                           ItemsSource="{Binding PlayerHand}"
                                           ItemTemplate="{StaticResource EventCardTemplate}"
                                           ClipToBounds="False">
@@ -374,40 +377,40 @@
                                     </Style>
                                 </ItemsControl.ItemContainerStyle>
                             </ItemsControl>
-                        </DockPanel>
 
-                        <!-- Column 1: Compact AI Hidden Hand Indicator -->
-                        <Border Grid.Column="1"
-                                Background="#290E2D"
-                                BorderBrush="#6B3178"
-                                BorderThickness="1"
-                                CornerRadius="6"
-                                Padding="10,8"
-                                Margin="0,0,4,0"
-                                VerticalAlignment="Center">
-                            <StackPanel HorizontalAlignment="Center">
-                                <TextBlock Text="AI HIDDEN HAND"
-                                           FontSize="9.5"
-                                           FontWeight="Bold"
-                                           Foreground="#E6C97F"
+                            <!-- Column 1: Compact AI Hidden Hand Indicator -->
+                            <Border Grid.Column="1"
+                                    Background="#290E2D"
+                                    BorderBrush="#6B3178"
+                                    BorderThickness="1"
+                                    CornerRadius="6"
+                                    Padding="10,8"
+                                    Margin="0,0,4,0"
+                                    VerticalAlignment="Center">
+                                <StackPanel HorizontalAlignment="Center">
+                                    <TextBlock Text="AI HIDDEN HAND"
+                                               FontSize="9.5"
+                                               FontWeight="Bold"
+                                               Foreground="#E6C97F"
+                                               HorizontalAlignment="Center"
+                                               Margin="0,0,0,5" />
+                                    <Image Source="{Binding CardBackImage}"
+                                           Visibility="{Binding HasCardBackImage, Converter={StaticResource BoolToVis}}"
+                                           Width="42"
+                                           Height="60"
+                                           Stretch="Uniform"
                                            HorizontalAlignment="Center"
-                                           Margin="0,0,0,5" />
-                                <Image Source="{Binding CardBackImage}"
-                                       Visibility="{Binding HasCardBackImage, Converter={StaticResource BoolToVis}}"
-                                       Width="42"
-                                       Height="60"
-                                       Stretch="Uniform"
-                                       HorizontalAlignment="Center"
-                                       Margin="0,0,0,5"
-                                       RenderOptions.BitmapScalingMode="HighQuality" />
-                                <TextBlock Text="{Binding OpponentHandCount, StringFormat='{}{0} cards'}"
-                                           FontSize="11.5"
-                                           FontWeight="Bold"
-                                           Foreground="#FFD4A3"
-                                           HorizontalAlignment="Center" />
-                            </StackPanel>
-                        </Border>
-                    </Grid>
+                                           Margin="0,0,0,5"
+                                           RenderOptions.BitmapScalingMode="HighQuality" />
+                                    <TextBlock Text="{Binding OpponentHandCount, StringFormat='{}{0} cards'}"
+                                               FontSize="11.5"
+                                               FontWeight="Bold"
+                                               Foreground="#FFD4A3"
+                                               HorizontalAlignment="Center" />
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                    </DockPanel>
                 </Border>
             </Grid>
         </Grid>

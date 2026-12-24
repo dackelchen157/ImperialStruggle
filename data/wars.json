@@ -1,0 +1,295 @@
+{
+  "wars": [
+    {
+      "war_code": "Wss",
+      "abbreviation": "WSS",
+      "full_name": "War of the Spanish Succession",
+      "turn_after": 1,
+      "theaters": [
+        {
+          "position": 1,
+          "tag": "WSS1",
+          "name": "Central Europe",
+          "region": "Europe",
+          "bonus_alliances": "Denmark • Norway, Dutch Republic, German States • Saxony (×2), Bavaria, Austria (×2), Savoy",
+          "bonus_forts": "None",
+          "bonus_squadrons": "None",
+          "bonus_other": "Byng Marker (+1 if owned)",
+          "tiers": [
+            { "margin": "1–2", "winner_gets": "+2 VP", "loser_gets": "+1 TRP" },
+            { "margin": "3–4", "winner_gets": "+2 VP, 1 CP", "loser_gets": "+2 TRP" },
+            { "margin": "5+", "winner_gets": "+3 VP, 2 CP", "loser_gets": "+3 TRP" }
+          ],
+          "additional_territories": "San Agustín, Asiento, Hudson Bay, Acadia (plus Gibraltar, Minorca)",
+          "special": "France starts Turn 1 with 1 extra Bonus War Tile in Central Europe (2 tiles total). Spend earned Conquest Points immediately before WSS2 resolves."
+        },
+        {
+          "position": 2,
+          "tag": "WSS2",
+          "name": "Spain",
+          "region": "Europe",
+          "bonus_alliances": "Spain (×2), Sardinia",
+          "bonus_forts": "None",
+          "bonus_squadrons": "Bay of Biscay, Balearic Sea (Europe Naval)",
+          "bonus_other": "Governance Ministry Keyword (+1 per active Governance Ministry; revealed)",
+          "tiers": [
+            { "margin": "1", "winner_gets": "+1 VP", "loser_gets": "+1 TRP" },
+            { "margin": "2–3", "winner_gets": "+1 VP, 1 CP", "loser_gets": "+2 TRP" },
+            { "margin": "4+", "winner_gets": "+1 VP, 2 CP", "loser_gets": "+2 TRP" }
+          ],
+          "additional_territories": "San Agustín, Asiento (plus Gibraltar, Minorca)",
+          "special": "Active Ministry cards with the Governance keyword contribute +1 Bonus Strength each and are revealed during resolution."
+        },
+        {
+          "position": 3,
+          "tag": "WSS3",
+          "name": "Queen Anne's War",
+          "region": "North America",
+          "bonus_alliances": "None",
+          "bonus_forts": "Champlain Valley, Halifax, Louisbourg, Ohio Forks (undamaged +1 each)",
+          "bonus_squadrons": "Cabot Strait, Gulf of Maine, Atlantic Passage (North America Naval)",
+          "bonus_other": "Conflict Markers (+1 to opponent per Conflict marker on a flagged space in North America)",
+          "tiers": [
+            { "margin": "1–2", "winner_gets": "+1 VP", "loser_gets": "—" },
+            { "margin": "3", "winner_gets": "+1 VP, 1 CP", "loser_gets": "+1 TRP" },
+            { "margin": "4+", "winner_gets": "+1 VP, 1 CP, Unflag 1 enemy North America Market", "loser_gets": "+2 TRP" }
+          ],
+          "additional_territories": "",
+          "special": ""
+        },
+        {
+          "position": 4,
+          "tag": "WSS4",
+          "name": "Jacobite Rebellion",
+          "region": "Europe",
+          "bonus_alliances": "Scotland, Ireland, Dutch Republic",
+          "bonus_forts": "None",
+          "bonus_squadrons": "None",
+          "bonus_other": "Style Ministry Keyword (+1 per active Style Ministry; revealed); Conflict Markers (+1 to opponent per Conflict marker on a flagged space in Europe)",
+          "tiers": [
+            { "margin": "1–2", "winner_gets": "+1 VP", "loser_gets": "—" },
+            { "margin": "3–4", "winner_gets": "+2 VP", "loser_gets": "+1 TRP" },
+            { "margin": "5+", "winner_gets": "+4 VP", "loser_gets": "+2 TRP" }
+          ],
+          "additional_territories": "",
+          "special": "If France wins by 3+, place a Jacobite Victory marker on the Turn Track (+1 VP per marker when France uses Jacobite Uprisings M-4)."
+        }
+      ]
+    },
+    {
+      "war_code": "Was",
+      "abbreviation": "WAS",
+      "full_name": "War of the Austrian Succession",
+      "turn_after": 3,
+      "theaters": [
+        {
+          "position": 1,
+          "tag": "WAS1",
+          "name": "Central Europe",
+          "region": "Europe",
+          "bonus_alliances": "Denmark • Norway, Sweden, Prussia (×2), Dutch Republic, German States • Saxony (×2), Bavaria, Austria (×2)",
+          "bonus_forts": "None",
+          "bonus_squadrons": "None",
+          "bonus_other": "Byng Marker (+1 if owned)",
+          "tiers": [
+            { "margin": "1–2", "winner_gets": "+1 VP", "loser_gets": "—" },
+            { "margin": "3+", "winner_gets": "+1 VP, 1 CP", "loser_gets": "+1 TRP" }
+          ],
+          "additional_territories": "Hudson Bay, San Agustín, Acadia, Asiento (plus Gibraltar, Minorca)",
+          "special": ""
+        },
+        {
+          "position": 2,
+          "tag": "WAS2",
+          "name": "King George's War",
+          "region": "North America",
+          "bonus_alliances": "None",
+          "bonus_forts": "Champlain Valley, Halifax, Louisbourg, Ohio Forks (undamaged +1 each)",
+          "bonus_squadrons": "Cabot Strait, Gulf of Maine, Atlantic Passage (North America Naval)",
+          "bonus_other": "Conflict Markers (+1 to opponent per Conflict marker on a flagged space in North America)",
+          "tiers": [
+            { "margin": "1–2", "winner_gets": "1 CP", "loser_gets": "—" },
+            { "margin": "3+", "winner_gets": "1 CP, Unflag 1 enemy North America Market", "loser_gets": "+1 TRP" }
+          ],
+          "additional_territories": "San Agustín (plus North America Territories)",
+          "special": ""
+        },
+        {
+          "position": 3,
+          "tag": "WAS3",
+          "name": "First Carnatic War",
+          "region": "India",
+          "bonus_alliances": "None",
+          "bonus_forts": "Arcot, Vandavasi (undamaged +1 each)",
+          "bonus_squadrons": "Hooghly River, Malabar Coast (India Naval)",
+          "bonus_other": "Conflict Markers (+1 to opponent per Conflict marker on a flagged space in India)",
+          "tiers": [
+            { "margin": "1–2", "winner_gets": "1 CP", "loser_gets": "—" },
+            { "margin": "3", "winner_gets": "2 CP", "loser_gets": "+1 TRP" },
+            { "margin": "4+", "winner_gets": "2 CP, Unflag 1 enemy India Market", "loser_gets": "+2 TRP" }
+          ],
+          "additional_territories": "",
+          "special": ""
+        },
+        {
+          "position": 4,
+          "tag": "WAS4",
+          "name": "Jacobite Rebellion",
+          "region": "Europe",
+          "bonus_alliances": "Scotland, Ireland",
+          "bonus_forts": "None",
+          "bonus_squadrons": "None",
+          "bonus_other": "Style Ministry Keyword (+1 per active Style Ministry; revealed); Conflict Markers (+1 to opponent per Conflict marker on a flagged space in Europe)",
+          "tiers": [
+            { "margin": "1 (FR)", "winner_gets": "France: +2 VP + Jacobite Victory", "loser_gets": "Britain: +1 TRP" },
+            { "margin": "2–3 (FR)", "winner_gets": "France: +3 VP, Unflag 1 Europe Political + Jacobite Victory", "loser_gets": "Britain: +2 TRP" },
+            { "margin": "4+ (FR)", "winner_gets": "France: +5 VP, Unflag 1 Europe Political + Jacobite Victory", "loser_gets": "Britain: +3 TRP" },
+            { "margin": "1 (BR)", "winner_gets": "Britain: +1 VP", "loser_gets": "—" },
+            { "margin": "2 (BR)", "winner_gets": "Britain: +2 VP, Unflag 1 Europe Political + Jacobite Defeat", "loser_gets": "France: +1 TRP" },
+            { "margin": "3+ (BR)", "winner_gets": "Britain: +3 VP, Unflag 1 Europe Political + Jacobite Defeat", "loser_gets": "France: +2 TRP" }
+          ],
+          "additional_territories": "",
+          "special": "Any French win awards a Jacobite Victory marker. A British win by 2+ places the Jacobite Defeat marker and permanently removes Jacobite Uprisings (M-4)."
+        }
+      ]
+    },
+    {
+      "war_code": "SevenYears",
+      "abbreviation": "SYW",
+      "full_name": "Seven Years' War",
+      "turn_after": 4,
+      "theaters": [
+        {
+          "position": 1,
+          "tag": "7YW1",
+          "name": "Atlantic Dominance",
+          "region": "Europe, North America & Caribbean",
+          "bonus_alliances": "None",
+          "bonus_forts": "None",
+          "bonus_squadrons": "All deployed Squadrons in Europe (Biscay, Balearic), North America (Cabot Strait, Gulf of Maine, Atlantic Passage), and Caribbean (Bahamas Run, Cuba Passage, Gulf of Cazones, Antilles Channel)",
+          "bonus_other": "Byng Marker (+1 if owned)",
+          "tiers": [
+            { "margin": "1", "winner_gets": "No Spoils", "loser_gets": "—" },
+            { "margin": "2", "winner_gets": "Atlantic Dominance (+2 in French & Indian War)", "loser_gets": "—" },
+            { "margin": "3–4", "winner_gets": "Atlantic Dominance (+2 in French & Indian War)", "loser_gets": "Remove 1 Squadron" },
+            { "margin": "5+", "winner_gets": "Atlantic Dominance (+2 in French & Indian War)", "loser_gets": "Remove 2 Squadrons" }
+          ],
+          "additional_territories": "",
+          "special": "Winner by 2+ gains the Atlantic Dominance marker (+2 Bonus Strength in Theater 3: French & Indian War)."
+        },
+        {
+          "position": 2,
+          "tag": "7YW2",
+          "name": "Third Carnatic War",
+          "region": "India",
+          "bonus_alliances": "None",
+          "bonus_forts": "Arcot, Vandavasi (undamaged +1 each)",
+          "bonus_squadrons": "Hooghly River, Malabar Coast (India Naval)",
+          "bonus_other": "Conflict Markers (+1 to opponent per Conflict marker on a flagged space in India)",
+          "tiers": [
+            { "margin": "1–2", "winner_gets": "1 CP", "loser_gets": "+1 TRP" },
+            { "margin": "3–4", "winner_gets": "1 CP, Unflag 1 enemy India Market", "loser_gets": "+2 TRP" },
+            { "margin": "5+", "winner_gets": "2 CP, Unflag 1 enemy India Market", "loser_gets": "+3 TRP" }
+          ],
+          "additional_territories": "",
+          "special": ""
+        },
+        {
+          "position": 3,
+          "tag": "7YW3",
+          "name": "French & Indian War",
+          "region": "North America & Caribbean",
+          "bonus_alliances": "Spain (×2)",
+          "bonus_forts": "Champlain Valley, Halifax, Louisbourg, Ohio Forks (undamaged +1 each)",
+          "bonus_squadrons": "North America (Cabot Strait, Gulf of Maine, Atlantic Passage) & Caribbean (Bahamas Run, Cuba Passage, Gulf of Cazones, Antilles Channel)",
+          "bonus_other": "Atlantic Dominance (+2 if won in 7YW1); Conflict Markers (+1 to opponent per Conflict marker on a flagged space in North America or Caribbean)",
+          "tiers": [
+            { "margin": "1–2", "winner_gets": "1 CP, Unflag 1 enemy North America Market", "loser_gets": "+1 TRP" },
+            { "margin": "3–4", "winner_gets": "+1 VP, 2 CP", "loser_gets": "+3 TRP" },
+            { "margin": "5+", "winner_gets": "+2 VP, 3 CP", "loser_gets": "+4 TRP" }
+          ],
+          "additional_territories": "Minorca, Gibraltar (plus North America & Caribbean Territories)",
+          "special": "Winner of Theater 1 (Atlantic Dominance) receives +2 Bonus Strength in this Theater."
+        },
+        {
+          "position": 4,
+          "tag": "7YW4",
+          "name": "Prussia's Wars",
+          "region": "Europe",
+          "bonus_alliances": "Denmark • Norway, Sweden, Prussia (×2), Dutch Republic, Russia, German States • Saxony (×2), Bavaria, Austria (×2)",
+          "bonus_forts": "None",
+          "bonus_squadrons": "None",
+          "bonus_other": "",
+          "tiers": [
+            { "margin": "1–2", "winner_gets": "+2 VP", "loser_gets": "—" },
+            { "margin": "3–4", "winner_gets": "+3 VP", "loser_gets": "—" },
+            { "margin": "5+", "winner_gets": "+4 VP", "loser_gets": "+1 TRP" }
+          ],
+          "additional_territories": "",
+          "special": ""
+        }
+      ]
+    },
+    {
+      "war_code": "Awi",
+      "abbreviation": "AWI",
+      "full_name": "American War of Independence",
+      "turn_after": 5,
+      "theaters": [
+        {
+          "position": 1,
+          "tag": "AWI1",
+          "name": "American Revolution",
+          "region": "North America",
+          "bonus_alliances": "Sons of Liberty (Local Alliance), German States • Saxony (×2), Spain (×2)",
+          "bonus_forts": "Champlain Valley, Halifax, Louisbourg, Ohio Forks (undamaged +1 each)",
+          "bonus_squadrons": "Cabot Strait, Gulf of Maine, Atlantic Passage (North America Naval)",
+          "bonus_other": "Byng Marker (+1 if owned); Conflict Markers (+1 to opponent per Conflict marker on a flagged space in North America)",
+          "tiers": [
+            { "margin": "1–2 (FR)", "winner_gets": "France: +2 VP + USA Independence", "loser_gets": "Britain: +2 TRP" },
+            { "margin": "3–4 (FR)", "winner_gets": "France: +3 VP + USA Independence", "loser_gets": "Britain: +2 TRP" },
+            { "margin": "5+ (FR)", "winner_gets": "France: +4 VP + USA Independence + Canada Conquest", "loser_gets": "Britain: +3 TRP" },
+            { "margin": "1 (BR)", "winner_gets": "Britain: +2 VP", "loser_gets": "—" },
+            { "margin": "2–3 (BR)", "winner_gets": "Britain: +3 VP, 1 CP", "loser_gets": "France: +1 TRP" },
+            { "margin": "4+ (BR)", "winner_gets": "Britain: +4 VP, 2 CP", "loser_gets": "France: +2 TRP" }
+          ],
+          "additional_territories": "San Agustín (plus North America Territories)",
+          "special": "French victory triggers USA Independence (Sons of Liberty & Northern Colonies flip to France/USA). A French 5+ victory also flips Québec & Montreal and Acadia."
+        },
+        {
+          "position": 2,
+          "tag": "AWI2",
+          "name": "Mysore War",
+          "region": "India",
+          "bonus_alliances": "None",
+          "bonus_forts": "Arcot, Vandavasi (undamaged +1 each)",
+          "bonus_squadrons": "Hooghly River, Malabar Coast (India Naval)",
+          "bonus_other": "Conflict Markers (+1 to opponent per Conflict marker on a flagged space in India)",
+          "tiers": [
+            { "margin": "1–2", "winner_gets": "1 CP", "loser_gets": "+1 TRP" },
+            { "margin": "3+", "winner_gets": "2 CP", "loser_gets": "+3 TRP" }
+          ],
+          "additional_territories": "",
+          "special": ""
+        },
+        {
+          "position": 3,
+          "tag": "AWI3",
+          "name": "Antilles War",
+          "region": "Caribbean",
+          "bonus_alliances": "Spain (×2)",
+          "bonus_forts": "None",
+          "bonus_squadrons": "Bahamas Run, Cuba Passage, Gulf of Cazones, Antilles Channel (Caribbean Naval)",
+          "bonus_other": "Conflict Markers (+1 to opponent per Conflict marker on a flagged space in Caribbean)",
+          "tiers": [
+            { "margin": "1", "winner_gets": "1 CP", "loser_gets": "Permanently remove 1 Squadron" },
+            { "margin": "2–3", "winner_gets": "1 CP, Unflag 1 enemy Caribbean Market", "loser_gets": "+1 TRP, Permanently remove 2 Squadrons" },
+            { "margin": "4+", "winner_gets": "2 CP, Unflag 1 enemy Caribbean Market", "loser_gets": "+2 TRP, Permanently remove 2 Squadrons" }
+          ],
+          "additional_territories": "Hudson Bay, Acadia (plus Caribbean Territories)",
+          "special": "Loser permanently removes 1 built Squadron from the game per point of Margin (maximum 2)."
+        }
+      ]
+    }
+  ]
+}

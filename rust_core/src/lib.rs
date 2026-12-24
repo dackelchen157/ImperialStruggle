@@ -676,6 +676,20 @@ fn build_ui_state_json_inner(engine: &EngineHandle) -> *mut c_char {
 
     let scoring_summary = if engine.state.phase == state::Phase::Scoring {
         Some(preview_end_of_turn_scoring(&engine.state, &engine.data))
+    } else if engine.state.phase != state::Phase::GameOver {
+        // Live Peace Time Scoring status preview for the Right Pane: mask unrevealed Ministries
+        // on a read-only clone so hidden AI Ministry bonuses never leak prior to reveal.
+        let mut public_sim = engine.state.clone();
+        for f in [data::Faction::Britain, data::Faction::France] {
+            for slot in &mut public_sim.tracks_mut(f).active_ministries {
+                if let Some(m) = slot {
+                    if !m.is_revealed {
+                        *slot = None;
+                    }
+                }
+            }
+        }
+        Some(preview_end_of_turn_scoring(&public_sim, &engine.data))
     } else {
         None
     };

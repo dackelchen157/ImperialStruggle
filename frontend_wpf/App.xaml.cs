@@ -14,6 +14,7 @@ namespace ImperialStruggle.WPF;
 public partial class App : Application
 {
     private bool _isTransitioningWindows;
+    private MainWindow? _activeMainWindow;
     private MainWindowViewModel? _activeMainViewModel;
 
     protected override void OnStartup(StartupEventArgs e)
@@ -37,18 +38,83 @@ public partial class App : Application
         {
             _activeMainViewModel?.Dispose();
             _activeMainViewModel = null;
+            _activeMainWindow = null;
         };
 
-        ShowTitleSplashWindow();
+        ShowTitleSplashWindow(hasActiveSession: false);
     }
 
-    private void ShowTitleSplashWindow(string? initialError = null)
+    private void ShowTitleSplashWindow(string? initialError = null, bool hasActiveSession = false)
     {
-        var splashVm = new TitleSplashViewModel();
+        var splashVm = new TitleSplashViewModel(hasActiveSession: hasActiveSession);
         if (!string.IsNullOrWhiteSpace(initialError))
             splashVm.ErrorMessage = initialError;
 
         var splashWin = new TitleSplashWindow { DataContext = splashVm };
+
+        splashVm.ReturnToGameRequested += () =>
+        {
+            if (_isTransitioningWindows || _activeMainWindow is null)
+                return;
+
+            _isTransitioningWindows = true;
+            try
+            {
+                MainWindow = _activeMainWindow;
+                _activeMainWindow.Show();
+                _activeMainWindow.Activate();
+                splashWin.Close();
+            }
+            finally
+            {
+                _isTransitioningWindows = false;
+            }
+        };
+
+        splashVm.SaveGameRequested += () =>
+        {
+            if (_activeMainViewModel is null || !_activeMainViewModel.CanSaveGame)
+            {
+                splashVm.ErrorMessage = "No active campaign available to save.";
+                return;
+            }
+
+            try
+            {
+                string savedPath = _activeMainViewModel.SaveGameToSavesFolder();
+                splashVm.ErrorMessage = string.Empty;
+                splashVm.StatusMessage = $"✓ Saved: {System.IO.Path.GetFileName(savedPath)}";
+                splashVm.RefreshAutosaveMetadata();
+            }
+            catch (Exception ex)
+            {
+                splashVm.StatusMessage = string.Empty;
+                splashVm.ErrorMessage = $"Save failed: {ex.Message}";
+            }
+        };
+
+        splashVm.ExitRequested += () =>
+        {
+            if (_isTransitioningWindows)
+                return;
+
+            _isTransitioningWindows = true;
+            try
+            {
+                var winToClose = _activeMainWindow;
+                var vmToDispose = _activeMainViewModel;
+                _activeMainWindow = null;
+                _activeMainViewModel = null;
+                winToClose?.Close();
+                vmToDispose?.Dispose();
+                splashWin.Close();
+            }
+            finally
+            {
+                _isTransitioningWindows = false;
+            }
+            Shutdown();
+        };
 
         splashVm.StartNewGameRequested += (faction, difficulty) =>
         {
@@ -62,7 +128,23 @@ public partial class App : Application
         splashWin.Closed += (_, _) =>
         {
             if (!_isTransitioningWindows)
+            {
+                _isTransitioningWindows = true;
+                try
+                {
+                    var winToClose = _activeMainWindow;
+                    var vmToDispose = _activeMainViewModel;
+                    _activeMainWindow = null;
+                    _activeMainViewModel = null;
+                    winToClose?.Close();
+                    vmToDispose?.Dispose();
+                }
+                finally
+                {
+                    _isTransitioningWindows = false;
+                }
                 Shutdown();
+            }
         };
 
         MainWindow = splashWin;
@@ -95,18 +177,15 @@ public partial class App : Application
 
             vm.ReturnToTitleScreenRequested += () =>
             {
-                if (_isTransitioningWindows)
+                if (_isTransitioningWindows || _activeMainWindow is null)
                     return;
 
                 _isTransitioningWindows = true;
                 try
                 {
-                    var oldWin = mainWin;
-                    var oldVm = _activeMainViewModel;
-                    _activeMainViewModel = null;
-                    ShowTitleSplashWindow();
-                    oldWin?.Close();
-                    oldVm?.Dispose();
+                    // Preserve active MainWindow & ViewModel while showing borderless in-session Main Menu
+                    _activeMainWindow.Hide();
+                    ShowTitleSplashWindow(hasActiveSession: true);
                 }
                 finally
                 {
@@ -120,6 +199,7 @@ public partial class App : Application
                 {
                     _activeMainViewModel?.Dispose();
                     _activeMainViewModel = null;
+                    _activeMainWindow = null;
                     Shutdown();
                 }
             };
@@ -127,11 +207,15 @@ public partial class App : Application
             _isTransitioningWindows = true;
             try
             {
-                _activeMainViewModel?.Dispose();
+                var previousWin = _activeMainWindow;
+                var previousVm = _activeMainViewModel;
+                _activeMainWindow = mainWin;
                 _activeMainViewModel = vm;
                 MainWindow = mainWin;
                 mainWin.Show();
                 splashWin.Close();
+                previousWin?.Close();
+                previousVm?.Dispose();
             }
             finally
             {
@@ -154,8 +238,9 @@ public partial class App : Application
                 _isTransitioningWindows = true;
                 try
                 {
+                    _activeMainWindow = null;
                     _activeMainViewModel = null;
-                    ShowTitleSplashWindow($"Failed to open game: {ex.Message}");
+                    ShowTitleSplashWindow($"Failed to open game: {ex.Message}", hasActiveSession: false);
                     mainWin.Close();
                     vm?.Dispose();
                 }
@@ -208,8 +293,8 @@ public partial class App : Application
                     throw new Exception("Design-time Right Sidebar OpponentActiveMinistries should show 1 REVEALED + 1 HIDDEN Card_Back.");
                 if (designVm.SelectableMinistries.Count < 4 || designVm.SelectedModalMinistryCount != 2)
                     throw new Exception("Design-time MinistrySelectionModal sample data missing.");
-                if (designVm.TurnTilesTopRow.Count != 5 || designVm.TurnTilesBottomRow.Count != 4)
-                    throw new Exception($"Design-time Investment Tile grid must be 5+4, got {designVm.TurnTilesTopRow.Count}+{designVm.TurnTilesBottomRow.Count}");
+                if (designVm.TurnTilesAll.Count != 9 || designVm.TurnTilesTopRow.Count != 5 || designVm.TurnTilesBottomRow.Count != 4)
+                    throw new Exception($"Design-time Investment Tile grid must be 3x3 (9 total), got {designVm.TurnTilesAll.Count}");
                 var designAllTiles = designVm.TurnTilesTopRow.Concat(designVm.TurnTilesBottomRow).ToList();
                 if (!designAllTiles.Any(t => t.IsActiveTile) ||
                     designAllTiles.Count(t => t.IsUsedByBritain && t.DraftOrder is 1 or 2) != 2 ||
@@ -252,10 +337,13 @@ public partial class App : Application
 
             if (instantiateWindow)
             {
-                // Verify Startup TitleSplashWindow + TitleSplashViewModel render & bind cleanly off-screen
-                var splashVm = new TitleSplashViewModel(forceDesignSample: true);
-                if (!splashVm.HasCoverArtImage || !splashVm.HasGmtLogoImage || !splashVm.CanResume || !splashVm.AutosaveSummaryText.Contains("Turn 4"))
-                    throw new Exception("TitleSplashViewModel failed to load cover artwork, GMT logo, or design-time autosave summary.");
+                // Verify borderless Startup & In-Session Main Menu TitleSplashWindow + TitleSplashViewModel
+                var splashVm = new TitleSplashViewModel(forceDesignSample: true, hasActiveSession: true);
+                if (!splashVm.HasCoverArtImage || !splashVm.HasGmtLogoImage || !splashVm.CanResume ||
+                    !splashVm.HasActiveSession || !splashVm.CanSaveGame ||
+                    !splashVm.ReturnToGameCommand.CanExecute(null) || !splashVm.SaveGameCommand.CanExecute(null) ||
+                    !splashVm.ExitCommand.CanExecute(null) || !splashVm.AutosaveSummaryText.Contains("Turn 4"))
+                    throw new Exception("TitleSplashViewModel failed to initialize borderless in-session Main Menu state.");
                 var splashTestWin = new TitleSplashWindow
                 {
                     DataContext = splashVm,
@@ -264,6 +352,8 @@ public partial class App : Application
                     Left = -32000,
                     Top = -32000
                 };
+                if (splashTestWin.WindowStyle != WindowStyle.None || splashTestWin.ResizeMode != ResizeMode.NoResize)
+                    throw new Exception("TitleSplashWindow must be borderless (WindowStyle=None, ResizeMode=NoResize).");
                 splashTestWin.Show();
                 splashTestWin.UpdateLayout();
                 splashVm.OpenNewGameSetupCommand.Execute(null);
@@ -271,7 +361,7 @@ public partial class App : Application
                     throw new Exception("TitleSplashViewModel OpenNewGameSetupCommand did not toggle New Game Setup card.");
                 splashVm.CancelNewGameSetupCommand.Execute(null);
                 splashTestWin.Close();
-                Console.WriteLine("[SmokeTest] TitleSplashWindow (Cover Box + GMT Logo + New Game/Resume/Load + Setup Card) instantiated and rendered cleanly!");
+                Console.WriteLine("[SmokeTest] Borderless TitleSplashWindow (Main Menu: Return/Save/New/Resume/Load/Exit + Setup Card) verified!");
 
                 testWindow = new MainWindow
                 {
@@ -431,6 +521,30 @@ public partial class App : Application
             if (!vm.IsWarTileModalOpen || vm.WarTileModalItems.Count != 1 || !vm.WarTileModalItems[0].HasTileImage)
                 throw new Exception("Clicking human's WSS Position 1 square failed to open War Tile viewer with decoded artwork.");
             vm.CloseWarTileModalCommand.Execute(null);
+
+            // Verify data/wars.json loaded all 4 Wars (15 Theaters) & clicking a Region War title opens borderless TheaterDetailWindow
+            if (catalog.Wars.Wars.Count != 4 || catalog.Wars.Wars.Sum(w => w.Theaters.Count) != 15)
+                throw new Exception($"Expected 4 Wars (15 Theaters) in data/wars.json, got {catalog.Wars.Wars.Count} wars / {catalog.Wars.Wars.Sum(w => w.Theaters.Count)} theaters.");
+            vm.PendingWarTheaters[0].InspectTheaterDetailCommand?.Execute(null);
+            await Task.Delay(100);
+            if (!vm.IsTheaterDetailOpen || vm.SelectedTheaterDetail is null ||
+                vm.SelectedTheaterDetail.Tag != "WSS1" ||
+                vm.SelectedTheaterDetail.Tiers.Count != 3 ||
+                !vm.SelectedTheaterDetail.HasAdditionalTerritories ||
+                !vm.SelectedTheaterDetail.HasSpecial)
+                throw new Exception("Clicking Pending War Region title failed to populate TheaterDetailWindow from data/wars.json.");
+            if (instantiateWindow)
+            {
+                var detailWin = Windows.OfType<TheaterDetailWindow>().FirstOrDefault()
+                    ?? throw new Exception("TheaterDetailWindow did not open when IsTheaterDetailOpen became true.");
+                if (detailWin.WindowStyle != WindowStyle.None || detailWin.ResizeMode != ResizeMode.NoResize)
+                    throw new Exception("TheaterDetailWindow must be borderless (WindowStyle=None, ResizeMode=NoResize).");
+            }
+            vm.CloseTheaterDetailCommand.Execute(null);
+            await Task.Delay(80);
+            if (vm.IsTheaterDetailOpen)
+                throw new Exception("CloseTheaterDetailCommand failed to close TheaterDetailWindow.");
+            Console.WriteLine("[SmokeTest] Verified data/wars.json (4 Wars, 15 Theaters) & borderless clickable Pending War -> TheaterDetailWindow inspector!");
             if (trackMarkerCount != 7)
                 throw new Exception($"Expected 7 General Records Track markers with decoded images, got {trackMarkerCount}");
             if (turnMarkerCount != 1)
@@ -451,6 +565,13 @@ public partial class App : Application
 
             Console.WriteLine($"[SmokeTest] Live ViewModel Art: Hand={loadedHandArt}, Tiles={loadedTileArt}, GD={loadedGdArt}, Flags={loadedFlagArt}, Advantages={loadedAdvArt}, GeneralRecords={trackMarkerCount}/7, Turn={turnMarkerCount}, Init={initMarkerCount}, NavyBox={navyBoxSquadronCount}");
             Console.WriteLine($"[SmokeTest] Script Banner: '{vm.TurnPhaseScriptLabel}'");
+
+            // Verify live Right Pane Peace Time Scoring Status Box is populated during active Peace Turn (and does NOT pop up Scoring Modal)
+            if (!vm.HasLiveScoringStatus || vm.HasActiveScoringModal ||
+                vm.LiveScoringRegionalAwards.Count != 4 || vm.LiveScoringGlobalDemands.Count != 3 ||
+                string.IsNullOrWhiteSpace(vm.LiveScoringProjectedNetText))
+                throw new Exception($"Expected live Peace Time Scoring Status (4 Regional + Prestige + 3 Global Demand, modal closed), got HasLive={vm.HasLiveScoringStatus}, ModalOpen={vm.HasActiveScoringModal}, Reg={vm.LiveScoringRegionalAwards.Count}, GD={vm.LiveScoringGlobalDemands.Count}.");
+            Console.WriteLine($"[SmokeTest] Verified Live Peace Time Scoring Status Box (4 Regional + Prestige + 3 Global Demand, Projected: {vm.LiveScoringProjectedNetText})!");
 
             // Human (Britain) selects 2 Ministry cards via the MinistrySelectionModal toggle + Confirm flow!
             if (vm.IsMinistrySelectionPhase)

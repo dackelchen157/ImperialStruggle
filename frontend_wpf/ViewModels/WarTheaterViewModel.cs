@@ -88,11 +88,55 @@ public sealed class WarTheaterSlotViewModel : ViewModelBase
 
     public string BritainSquareToolTip { get; init; } = string.Empty;
     public string FranceSquareToolTip { get; init; } = string.Empty;
+    public string TitleToolTip => IsUsed
+        ? $"Click to inspect {Name} War Card details (Bonus Strength, Margins, Spoils)"
+        : "Not Used in this War";
 
     public ICommand? InspectBritainCommand { get; init; }
     public ICommand? InspectFranceCommand { get; init; }
+    public ICommand? InspectTheaterDetailCommand { get; init; }
 
     public IReadOnlyList<WarTileVisualViewModel> HumanTiles { get; init; } = new List<WarTileVisualViewModel>();
+}
+
+/// <summary>
+/// One Margin of Victory row inside <see cref="TheaterDetailViewModel"/>.
+/// </summary>
+public sealed class TheaterMarginTierViewModel : ViewModelBase
+{
+    public string Margin { get; init; } = string.Empty;
+    public string WinnerGets { get; init; } = string.Empty;
+    public string LoserGets { get; init; } = string.Empty;
+}
+
+/// <summary>
+/// Full active War Card details displayed inside <see cref="Views.TheaterDetailWindow"/>
+/// when a player clicks any Region War title inside the Pending War box.
+/// </summary>
+public sealed class TheaterDetailViewModel : ViewModelBase
+{
+    public string WarFullName { get; init; } = string.Empty;
+    public string WarAbbreviation { get; init; } = string.Empty;
+    public int Position { get; init; }
+    public string Tag { get; init; } = string.Empty;
+    public string TheaterName { get; init; } = string.Empty;
+    public string Region { get; init; } = string.Empty;
+    public string HeaderTitle => $"{Position}. {TheaterName.ToUpperInvariant()}";
+    public string HeaderSubtitle => $"{WarFullName} ({WarAbbreviation}) • Region: {Region}";
+
+    public string BonusAlliances { get; init; } = "None";
+    public string BonusForts { get; init; } = "None";
+    public string BonusSquadrons { get; init; } = "None";
+    public string BonusOther { get; init; } = string.Empty;
+    public bool HasBonusOther => !string.IsNullOrWhiteSpace(BonusOther);
+
+    public IReadOnlyList<TheaterMarginTierViewModel> Tiers { get; init; } = new List<TheaterMarginTierViewModel>();
+
+    public string AdditionalTerritories { get; init; } = string.Empty;
+    public bool HasAdditionalTerritories => !string.IsNullOrWhiteSpace(AdditionalTerritories);
+
+    public string Special { get; init; } = string.Empty;
+    public bool HasSpecial => !string.IsNullOrWhiteSpace(Special);
 }
 
 /// <summary>
@@ -258,50 +302,82 @@ public sealed class WarTileCasualtyOptionItemViewModel : ViewModelBase
 }
 
 /// <summary>
-/// Step 1 Regional Award row inside the Peace Turn Scoring Summary Modal (Rule 4.1.12).
+/// Step 1 Regional Award row inside the Peace Turn Scoring Summary Modal &amp; Live Right Pane Scoring Box (Rule 4.1.12).
 /// </summary>
 public sealed class RegionalAwardScoreItemViewModel : ViewModelBase
 {
     public string RegionName { get; init; } = string.Empty;
+    public string ShortRegionName => RegionName == "North America" ? "N. America" : RegionName;
     public string AwardName { get; init; } = string.Empty;
     public BitmapImage? AwardImage { get; init; }
     public bool HasAwardImage => AwardImage is not null;
     public int MinMargin { get; init; } = 1;
     public bool RequiresRedMargin => MinMargin >= 2;
     public string MarginBadgeText => RequiresRedMargin ? $"Req. +{MinMargin} margin" : "Majority (+1)";
+    public string MarginPillText => $"+{MinMargin}";
     public int BritainCount { get; init; }
     public int FranceCount { get; init; }
+    public int VpAwarded { get; init; }
+    public int TrpAwarded { get; init; }
     public string TallyText => $"Britain {BritainCount}  vs  France {FranceCount}";
     public string? Winner { get; init; }
     public bool IsBritainWinner => string.Equals(Winner, "Britain", System.StringComparison.OrdinalIgnoreCase);
     public bool IsFranceWinner => string.Equals(Winner, "France", System.StringComparison.OrdinalIgnoreCase);
+    public string LiveWinnerBadgeText
+    {
+        get
+        {
+            if (IsBritainWinner)
+                return FormatAwardWinner("BR", VpAwarded, TrpAwarded);
+            if (IsFranceWinner)
+                return FormatAwardWinner("FR", VpAwarded, TrpAwarded);
+            return BritainCount == FranceCount ? "Tie" : $"<{MinMargin}";
+        }
+    }
     public string OutcomeText { get; init; } = string.Empty;
     public string NotesText { get; init; } = string.Empty;
     public bool HasNotes => !string.IsNullOrWhiteSpace(NotesText);
     public string BritainAuditListText { get; init; } = string.Empty;
     public string FranceAuditListText { get; init; } = string.Empty;
+    public string LiveRowToolTip =>
+        $"{RegionName} — {AwardName} (Req. +{MinMargin} margin)\n{BritainAuditListText}\n{FranceAuditListText}\nProjected: {OutcomeText}";
+
+    private static string FormatAwardWinner(string fac, int vp, int trp)
+    {
+        if (vp > 0 && trp > 0) return $"{fac} +{vp}VP/{trp}TP";
+        if (vp > 0) return $"{fac} +{vp} VP";
+        if (trp > 0) return $"{fac} +{trp} TP";
+        return fac;
+    }
 }
 
 /// <summary>
-/// Step 3 Global Demand row (Slot 1 -> Slot 2 -> Slot 3) inside the Peace Turn Scoring Summary Modal.
+/// Step 3 Global Demand row (Slot 1 -> Slot 2 -> Slot 3) inside the Peace Turn Scoring Summary Modal &amp; Live Right Pane Scoring Box.
 /// </summary>
 public sealed class GlobalDemandScoreItemViewModel : ViewModelBase
 {
     public int SlotNumber { get; init; }
     public string SlotBadgeText => $"SLOT {SlotNumber}";
     public string CommodityName { get; init; } = string.Empty;
+    public string SlotCommodityLabel => $"{SlotNumber}. {CommodityName}";
     public BitmapImage? TileImage { get; init; }
     public bool HasTileImage => TileImage is not null;
     public string RewardText { get; init; } = string.Empty;
     public int BritainMarkets { get; init; }
     public int FranceMarkets { get; init; }
+    public int VpAwarded { get; init; }
+    public int TrpAwarded { get; init; }
+    public int DebtDelta { get; init; }
     public string TallyText => $"Britain {BritainMarkets}  vs  France {FranceMarkets}";
     public string? Winner { get; init; }
     public bool IsBritainWinner => string.Equals(Winner, "Britain", System.StringComparison.OrdinalIgnoreCase);
     public bool IsFranceWinner => string.Equals(Winner, "France", System.StringComparison.OrdinalIgnoreCase);
+    public string LiveLeaderBadgeText => IsBritainWinner ? "BR" : IsFranceWinner ? "FR" : "Tie";
     public string OutcomeText { get; init; } = string.Empty;
     public string NotesText { get; init; } = string.Empty;
     public bool HasNotes => !string.IsNullOrWhiteSpace(NotesText);
     public string BritainAuditListText { get; init; } = string.Empty;
     public string FranceAuditListText { get; init; } = string.Empty;
+    public string LiveRowToolTip =>
+        $"Slot {SlotNumber}: {CommodityName} ({RewardText})\n{BritainAuditListText}\n{FranceAuditListText}\nProjected: {OutcomeText}";
 }

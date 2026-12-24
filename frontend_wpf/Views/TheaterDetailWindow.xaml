@@ -1,0 +1,299 @@
+<Window x:Class="ImperialStruggle.WPF.Views.TheaterDetailWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:vm="clr-namespace:ImperialStruggle.WPF.ViewModels"
+        mc:Ignorable="d"
+        d:DataContext="{d:DesignInstance Type=vm:MainWindowViewModel, IsDesignTimeCreatable=True}"
+        d:DesignWidth="620" d:DesignHeight="520"
+        Width="620" Height="520"
+        WindowStyle="None"
+        ResizeMode="NoResize"
+        Title="Imperial Struggle — War Theater Card Inspector"
+        Background="#290E2D"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="True">
+
+    <Window.Resources>
+        <!-- Sleek Borderless Top-Right Close Button matching TitleSplashWindow -->
+        <Style x:Key="BorderlessCloseButtonStyle" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Foreground" Value="#E6C97F" />
+            <Setter Property="Background" Value="#4C195C" />
+            <Setter Property="BorderBrush" Value="#A87BC0" />
+            <Setter Property="BorderThickness" Value="1.2" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Width" Value="30" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="CloseBd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="5">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="CloseBd" Property="Background" Value="#8F1D2B" />
+                                <Setter TargetName="CloseBd" Property="BorderBrush" Value="#FFD700" />
+                                <Setter Property="Foreground" Value="#FFFFFF" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="CloseBd" Property="Opacity" Value="0.85" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Border BorderBrush="#C5A345" BorderThickness="2" Background="#290E2D">
+        <Grid Background="#290E2D" DataContext="{Binding SelectedTheaterDetail}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- Header Bar (matching AI AP Audit Ledger Royal Purple & Antique Gold styling, draggable borderless chrome) -->
+            <Border Grid.Row="0"
+                    Background="#401449"
+                    BorderBrush="#6B3178"
+                    BorderThickness="0,0,0,1.5"
+                    Padding="14,10">
+                <DockPanel LastChildFill="True">
+                    <Button DockPanel.Dock="Right"
+                            Content="✕"
+                            ToolTip="Close War Card Inspector (Esc)"
+                            Command="{Binding DataContext.CloseTheaterDetailCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                            Style="{StaticResource BorderlessCloseButtonStyle}"
+                            VerticalAlignment="Center" />
+
+                <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Border Background="#290E2D"
+                                BorderBrush="#FFD700"
+                                BorderThickness="1"
+                                CornerRadius="4"
+                                Padding="6,1.5"
+                                Margin="0,0,8,0"
+                                VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Tag}"
+                                       FontSize="10.5"
+                                       FontWeight="Bold"
+                                       Foreground="#FFD700" />
+                        </Border>
+                        <TextBlock Text="{Binding HeaderTitle}"
+                                   FontSize="14.5"
+                                   FontWeight="Bold"
+                                   Foreground="#FFD700" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding HeaderSubtitle}"
+                               FontSize="11"
+                               Foreground="#DEC9E8"
+                               Margin="0,2,0,0"
+                               TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- Scrollable War Card Details -->
+        <ScrollViewer Grid.Row="1"
+                      VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled"
+                      Padding="12">
+            <StackPanel>
+
+                <!-- 1. Theater & Region Summary -->
+                <Border Background="#381240"
+                        BorderBrush="#6B3178"
+                        BorderThickness="1.2"
+                        CornerRadius="6"
+                        Padding="10,8"
+                        Margin="0,0,0,10">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                            <TextBlock Text="THEATER" FontSize="9.5" FontWeight="Bold" Foreground="#C8A96B" />
+                            <TextBlock Text="{Binding TheaterName}" FontSize="13" FontWeight="Bold" Foreground="#FFF4D1" Margin="0,2,0,0" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1">
+                            <TextBlock Text="REGION" FontSize="9.5" FontWeight="Bold" Foreground="#C8A96B" />
+                            <TextBlock Text="{Binding Region}" FontSize="13" FontWeight="Bold" Foreground="#E6D5F0" Margin="0,2,0,0" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- 2. Bonus Strength Box (Forts, Squadrons, Alliances, Keywords/Conflicts) -->
+                <Border Background="#381240"
+                        BorderBrush="#6B3178"
+                        BorderThickness="1.2"
+                        CornerRadius="6"
+                        Padding="10,8"
+                        Margin="0,0,0,10">
+                    <StackPanel>
+                        <TextBlock Text="BONUS STRENGTH (RULE 7.1.3)"
+                                   FontSize="11"
+                                   FontWeight="Bold"
+                                   Foreground="#FFD700"
+                                   Margin="0,0,0,6" />
+
+                        <Grid Margin="0,0,0,4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="92" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="Alliances:" FontSize="11" FontWeight="Bold" Foreground="#C8A96B" />
+                            <TextBlock Grid.Column="1" Text="{Binding BonusAlliances}" FontSize="11" Foreground="#F5EEDB" TextWrapping="Wrap" />
+                        </Grid>
+
+                        <Grid Margin="0,0,0,4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="92" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="Forts:" FontSize="11" FontWeight="Bold" Foreground="#C8A96B" />
+                            <TextBlock Grid.Column="1" Text="{Binding BonusForts}" FontSize="11" Foreground="#F5EEDB" TextWrapping="Wrap" />
+                        </Grid>
+
+                        <Grid Margin="0,0,0,4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="92" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="Squadrons:" FontSize="11" FontWeight="Bold" Foreground="#C8A96B" />
+                            <TextBlock Grid.Column="1" Text="{Binding BonusSquadrons}" FontSize="11" Foreground="#F5EEDB" TextWrapping="Wrap" />
+                        </Grid>
+
+                        <Grid Visibility="{Binding HasBonusOther, Converter={StaticResource BoolToVis}}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="92" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="Modifiers:" FontSize="11" FontWeight="Bold" Foreground="#C8A96B" />
+                            <TextBlock Grid.Column="1" Text="{Binding BonusOther}" FontSize="11" Foreground="#FFE8A3" TextWrapping="Wrap" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- 3. Margin of Victory / Winner Gets / Loser Gets Table -->
+                <Border Background="#381240"
+                        BorderBrush="#6B3178"
+                        BorderThickness="1.2"
+                        CornerRadius="6"
+                        Padding="10,8"
+                        Margin="0,0,0,10">
+                    <StackPanel>
+                        <TextBlock Text="SPOILS OF VICTORY &amp; DEFEAT"
+                                   FontSize="11"
+                                   FontWeight="Bold"
+                                   Foreground="#FFD700"
+                                   Margin="0,0,0,6" />
+
+                        <Grid Margin="4,0,4,4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="90" />
+                                <ColumnDefinition Width="1.35*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="Margin of Victory" FontSize="10.2" FontWeight="Bold" Foreground="#C8A96B" />
+                            <TextBlock Grid.Column="1" Text="Winner Gets" FontSize="10.2" FontWeight="Bold" Foreground="#5EE08D" Margin="8,0,0,0" />
+                            <TextBlock Grid.Column="2" Text="Loser Gets" FontSize="10.2" FontWeight="Bold" Foreground="#FF9E9E" Margin="8,0,0,0" />
+                        </Grid>
+
+                        <Border Height="1" Background="#5A2866" Margin="0,0,0,4" />
+
+                        <ItemsControl ItemsSource="{Binding Tiers}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:TheaterMarginTierViewModel}">
+                                    <Border Padding="4,5"
+                                            BorderBrush="#471D52"
+                                            BorderThickness="0,0,0,1">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="90" />
+                                                <ColumnDefinition Width="1.35*" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0"
+                                                       Text="{Binding Margin}"
+                                                       FontSize="11.5"
+                                                       FontWeight="Bold"
+                                                       Foreground="#FFE8A3"
+                                                       VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="1"
+                                                       Text="{Binding WinnerGets}"
+                                                       FontSize="11"
+                                                       Foreground="#E6FFF0"
+                                                       TextWrapping="Wrap"
+                                                       Margin="8,0,0,0"
+                                                       VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="2"
+                                                       Text="{Binding LoserGets}"
+                                                       FontSize="11"
+                                                       Foreground="#FFD4D8"
+                                                       TextWrapping="Wrap"
+                                                       Margin="8,0,0,0"
+                                                       VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+
+                <!-- 4. Additional Territories (shown only when applicable) -->
+                <Border Visibility="{Binding HasAdditionalTerritories, Converter={StaticResource BoolToVis}}"
+                        Background="#381240"
+                        BorderBrush="#6B3178"
+                        BorderThickness="1.2"
+                        CornerRadius="6"
+                        Padding="10,8"
+                        Margin="0,0,0,10">
+                    <StackPanel>
+                        <TextBlock Text="ADDITIONAL TERRITORIES"
+                                   FontSize="11"
+                                   FontWeight="Bold"
+                                   Foreground="#FFD700"
+                                   Margin="0,0,0,4" />
+                        <TextBlock Text="{Binding AdditionalTerritories}"
+                                   FontSize="11.5"
+                                   Foreground="#F5EEDB"
+                                   TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+
+                <!-- 5. Special Rules (shown only when applicable) -->
+                <Border Visibility="{Binding HasSpecial, Converter={StaticResource BoolToVis}}"
+                        Background="#2D0F34"
+                        BorderBrush="#C8A96B"
+                        BorderThickness="1.2"
+                        CornerRadius="6"
+                        Padding="10,8">
+                    <StackPanel>
+                        <TextBlock Text="SPECIAL"
+                                   FontSize="11"
+                                   FontWeight="Bold"
+                                   Foreground="#FFE599"
+                                   Margin="0,0,0,4" />
+                        <TextBlock Text="{Binding Special}"
+                                   FontSize="11.5"
+                                   Foreground="#F2E4FA"
+                                   TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+
+            </StackPanel>
+        </ScrollViewer>
+        </Grid>
+    </Border>
+</Window>

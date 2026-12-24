@@ -159,6 +159,17 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     private bool _isHandDrawerOpen = true;
     private bool _isHandPoppedOut;
     private bool _isAiApAuditOpen;
+    private bool _isTheaterDetailOpen;
+    private TheaterDetailViewModel? _selectedTheaterDetail;
+    private bool _hasLiveScoringStatus;
+    private string _liveScoringProjectedNetText = "Even";
+    private int _liveScoringNetVpDelta;
+    private string _livePrestigeLabel = "Prestige";
+    private int _livePrestigeBritainCount;
+    private int _livePrestigeFranceCount;
+    private string _livePrestigeWinnerBadgeText = "Tie";
+    private string? _livePrestigeWinner;
+    private string _livePrestigeToolTip = string.Empty;
     private bool _showAllFactionsInApAudit;
     private int _requiredMinistrySelections = 2;
     private bool _isMinistryExchangeStep;
@@ -222,6 +233,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         ToggleHandDrawerCommand = new RelayCommand(() => IsHandDrawerOpen = !IsHandDrawerOpen);
         ToggleHandPopoutCommand = new RelayCommand(() => IsHandPoppedOut = !IsHandPoppedOut);
         ToggleAiApAuditCommand = new RelayCommand(() => IsAiApAuditOpen = !IsAiApAuditOpen);
+        CloseTheaterDetailCommand = new RelayCommand(() => IsTheaterDetailOpen = false);
         ConfirmMinistrySelectionCommand = new AsyncRelayCommand(ConfirmMinistrySelectionAsync, () => CanConfirmMinistrySelection);
 
         BoardMapImage = AssetImageLoader.TryLoad("Assets/board_map.png");
@@ -479,6 +491,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         for (int i = 0; i < designTurnTiles.Length; i++)
         {
             var dt = designTurnTiles[i];
+            TurnTilesAll.Add(dt);
             if (i < 5) TurnTilesTopRow.Add(dt);
             else TurnTilesBottomRow.Add(dt);
 
@@ -724,9 +737,32 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                 BritainSquareToolTip = $"Click to inspect your British War Tiles in {captured.Name}",
                 FranceSquareToolTip = $"France has {captured.FrCnt} hidden War Tile(s) in {captured.Name}",
                 HumanTiles = captured.Tiles,
-                InspectBritainCommand = new RelayCommand(() => OpenWarTileModal(captured.Name, "Britain", captured.Tiles))
+                InspectBritainCommand = new RelayCommand(() => OpenWarTileModal(captured.Name, "Britain", captured.Tiles)),
+                InspectTheaterDetailCommand = new RelayCommand(() => OpenTheaterDetail("WSS", "War of the Spanish Succession", captured.Pos, captured.Name))
             });
         }
+
+        SelectedTheaterDetail = new TheaterDetailViewModel
+        {
+            WarAbbreviation = "WSS",
+            WarFullName = "War of the Spanish Succession",
+            Position = 1,
+            Tag = "WSS1",
+            TheaterName = "Central Europe",
+            Region = "Europe",
+            BonusAlliances = "Denmark • Norway, Dutch Republic, German States • Saxony (×2), Bavaria, Austria (×2), Savoy",
+            BonusForts = "None",
+            BonusSquadrons = "None",
+            BonusOther = "Byng Marker (+1 if owned)",
+            Tiers = new[]
+            {
+                new TheaterMarginTierViewModel { Margin = "1–2", WinnerGets = "+2 VP", LoserGets = "+1 TRP" },
+                new TheaterMarginTierViewModel { Margin = "3–4", WinnerGets = "+2 VP, 1 CP", LoserGets = "+2 TRP" },
+                new TheaterMarginTierViewModel { Margin = "5+", WinnerGets = "+3 VP, 2 CP", LoserGets = "+3 TRP" }
+            },
+            AdditionalTerritories = "San Agustín, Asiento, Hudson Bay, Acadia (plus Gibraltar, Minorca)",
+            Special = "France starts Turn 1 with 1 extra Bonus War Tile in Central Europe (2 tiles total)."
+        };
 
         ActionLog.Add("[T2 AR3] Britain: Shifted Scotland (Alliance) (Diplomacy)");
         ActionLog.Add("[T2 AR3] Britain: Drafted Tile [Diplomacy 3 / Economic 2 + Event]");
@@ -761,6 +797,23 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         });
         OnPropertyChanged(nameof(AiApAuditCountSummary));
         OnPropertyChanged(nameof(HasNoAiApAuditRounds));
+
+        // Sample Live Peace Time Scoring Status for Blend preview of RightSidebarView.xaml
+        LiveScoringRegionalAwards.Add(new RegionalAwardScoreItemViewModel { RegionName = "Europe", AwardName = "2 VP / 1 TRP", MinMargin = 1, BritainCount = 6, FranceCount = 5, VpAwarded = 2, TrpAwarded = 1, Winner = "Britain", OutcomeText = "Britain +2 VP, +1 TRP" });
+        LiveScoringRegionalAwards.Add(new RegionalAwardScoreItemViewModel { RegionName = "North America", AwardName = "3 VP (+2)", MinMargin = 2, BritainCount = 5, FranceCount = 4, VpAwarded = 0, TrpAwarded = 0, Winner = null, OutcomeText = "No Award (margin 1 < 2)" });
+        LiveScoringRegionalAwards.Add(new RegionalAwardScoreItemViewModel { RegionName = "Caribbean", AwardName = "1 VP / 1 TRP", MinMargin = 1, BritainCount = 2, FranceCount = 4, VpAwarded = 1, TrpAwarded = 1, Winner = "France", OutcomeText = "France +1 VP, +1 TRP" });
+        LiveScoringRegionalAwards.Add(new RegionalAwardScoreItemViewModel { RegionName = "India", AwardName = "2 VP", MinMargin = 1, BritainCount = 3, FranceCount = 3, VpAwarded = 0, TrpAwarded = 0, Winner = null, OutcomeText = "Tie" });
+        LiveScoringGlobalDemands.Add(new GlobalDemandScoreItemViewModel { SlotNumber = 1, CommodityName = "Spices", RewardText = "+1 VP, +1 TRP", BritainMarkets = 2, FranceMarkets = 1, Winner = "Britain", OutcomeText = "Britain +1 VP, +1 TRP" });
+        LiveScoringGlobalDemands.Add(new GlobalDemandScoreItemViewModel { SlotNumber = 2, CommodityName = "Sugar", RewardText = "+1 VP, -1 Debt", BritainMarkets = 1, FranceMarkets = 2, Winner = "France", OutcomeText = "France +1 VP, -1 Debt" });
+        LiveScoringGlobalDemands.Add(new GlobalDemandScoreItemViewModel { SlotNumber = 3, CommodityName = "Tobacco", RewardText = "+1 VP", BritainMarkets = 2, FranceMarkets = 2, Winner = null, OutcomeText = "Tie" });
+        LivePrestigeLabel = "Prestige";
+        LivePrestigeBritainCount = 3;
+        LivePrestigeFranceCount = 2;
+        LivePrestigeWinnerBadgeText = "BR +2 VP";
+        _livePrestigeWinner = "Britain";
+        _liveScoringNetVpDelta = -3;
+        LiveScoringProjectedNetText = "BR +3 VP";
+        HasLiveScoringStatus = true;
     }
 
     public static string ResolveDataDir()
@@ -1367,6 +1420,66 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         set => SetProperty(ref _isAiApAuditOpen, value);
     }
 
+    public bool IsTheaterDetailOpen
+    {
+        get => _isTheaterDetailOpen;
+        set => SetProperty(ref _isTheaterDetailOpen, value);
+    }
+
+    public TheaterDetailViewModel? SelectedTheaterDetail
+    {
+        get => _selectedTheaterDetail;
+        private set => SetProperty(ref _selectedTheaterDetail, value);
+    }
+
+    public bool HasLiveScoringStatus
+    {
+        get => _hasLiveScoringStatus;
+        private set => SetProperty(ref _hasLiveScoringStatus, value);
+    }
+
+    public string LiveScoringProjectedNetText
+    {
+        get => _liveScoringProjectedNetText;
+        private set => SetProperty(ref _liveScoringProjectedNetText, value);
+    }
+
+    public bool IsLiveScoringNetBritain => _liveScoringNetVpDelta < 0;
+    public bool IsLiveScoringNetFrance => _liveScoringNetVpDelta > 0;
+
+    public string LivePrestigeLabel
+    {
+        get => _livePrestigeLabel;
+        private set => SetProperty(ref _livePrestigeLabel, value);
+    }
+
+    public int LivePrestigeBritainCount
+    {
+        get => _livePrestigeBritainCount;
+        private set => SetProperty(ref _livePrestigeBritainCount, value);
+    }
+
+    public int LivePrestigeFranceCount
+    {
+        get => _livePrestigeFranceCount;
+        private set => SetProperty(ref _livePrestigeFranceCount, value);
+    }
+
+    public string LivePrestigeWinnerBadgeText
+    {
+        get => _livePrestigeWinnerBadgeText;
+        private set => SetProperty(ref _livePrestigeWinnerBadgeText, value);
+    }
+
+    public bool IsLivePrestigeBritainWinner => string.Equals(_livePrestigeWinner, "Britain", StringComparison.OrdinalIgnoreCase);
+    public bool IsLivePrestigeFranceWinner => string.Equals(_livePrestigeWinner, "France", StringComparison.OrdinalIgnoreCase);
+
+    public string LivePrestigeToolTip
+    {
+        get => _livePrestigeToolTip;
+        private set => SetProperty(ref _livePrestigeToolTip, value);
+    }
+
     public bool ShowAllFactionsInApAudit
     {
         get => _showAllFactionsInApAudit;
@@ -1418,6 +1531,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     public ObservableCollection<CardViewModel> SelectableMinistries { get; } = new();
     public ObservableCollection<TileViewModel> AvailableTiles { get; } = new();
     public ObservableCollection<TileViewModel> UsedTiles { get; } = new();
+    public ObservableCollection<TileViewModel> TurnTilesAll { get; } = new();
     public ObservableCollection<TileViewModel> TurnTilesTopRow { get; } = new();
     public ObservableCollection<TileViewModel> TurnTilesBottomRow { get; } = new();
     public ObservableCollection<AdvantageTileViewModel> HumanAdvantages { get; } = new();
@@ -1433,6 +1547,8 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     public ObservableCollection<BasicWarTheaterProgressViewModel> BasicWarSetupTheaters { get; } = new();
     public ObservableCollection<FaceDownWarTileSlotViewModel> BonusWarFaceDownPool { get; } = new();
     public ObservableCollection<BonusWarTheaterOptionViewModel> BonusWarTheaterOptions { get; } = new();
+    public ObservableCollection<RegionalAwardScoreItemViewModel> LiveScoringRegionalAwards { get; } = new();
+    public ObservableCollection<GlobalDemandScoreItemViewModel> LiveScoringGlobalDemands { get; } = new();
     public ObservableCollection<BumpIncumbentTileOptionViewModel> BumpIncumbentTiles { get; } = new();
     public ObservableCollection<RelocateDestinationOptionViewModel> BumpRelocateDestinations { get; } = new();
     public ObservableCollection<WarTheaterResolutionItemViewModel> WarResolutionTheaters { get; } = new();
@@ -1483,6 +1599,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     public RelayCommand ToggleHandDrawerCommand { get; }
     public RelayCommand ToggleHandPopoutCommand { get; }
     public RelayCommand ToggleAiApAuditCommand { get; }
+    public RelayCommand CloseTheaterDetailCommand { get; }
     public AsyncRelayCommand ConfirmMinistrySelectionCommand { get; }
 
     public bool CanSaveGame => !_isAiThinking && _bridge is not null && !IsInDesignMode;
@@ -2014,6 +2131,29 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         {
             StatusBanner = BuildHumanPromptBanner();
         }
+    }
+
+    /// <summary>
+    /// Saves the active session directly into <see cref="SavesDirectoryPath"/> with a descriptive filename
+    /// (and updates the rolling autosave if enabled), returning the written path for confirmation UI.
+    /// </summary>
+    public string SaveGameToSavesFolder()
+    {
+        if (!CanSaveGame)
+            throw new InvalidOperationException("No active game session available to save.");
+
+        Directory.CreateDirectory(SavesDirectoryPath);
+        string fileName = $"ImperialStruggle_T{Turn}_AR{ActionRound}_{SelectedHumanFaction}.json";
+        string targetPath = Path.Combine(SavesDirectoryPath, fileName);
+        SaveGameToFile(targetPath);
+        if (EnableAutosave)
+        {
+            SaveGameToFile(AutosaveFilePath);
+            RefreshAutosaveStatus();
+        }
+        AddLog($"Saved game to {fileName}");
+        StatusBanner = $"Game saved: {fileName}";
+        return targetPath;
     }
 
     private void SaveGameViaDialog()
@@ -2832,9 +2972,10 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         RebuildScoringModal(snap);
         RebuildAiApAuditRounds();
 
-        // Rebuild Investment Tiles lists (unified fixed-order 5 + 4 grid + legacy Available/Used collections)
+        // Rebuild Investment Tiles lists (unified fixed-order 3x3 grid + legacy 5+4 / Available / Used collections)
         AvailableTiles.Clear();
         UsedTiles.Clear();
+        TurnTilesAll.Clear();
         TurnTilesTopRow.Clear();
         TurnTilesBottomRow.Clear();
 
@@ -2853,6 +2994,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                     draftedBy: slot.DraftedBy,
                     draftOrder: slot.DraftOrder);
 
+                TurnTilesAll.Add(vmTile);
                 if (i < 5) TurnTilesTopRow.Add(vmTile);
                 else TurnTilesBottomRow.Add(vmTile);
 
@@ -2884,6 +3026,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             }
             for (int i = 0; i < allFallback.Count; i++)
             {
+                TurnTilesAll.Add(allFallback[i]);
                 if (i < 5) TurnTilesTopRow.Add(allFallback[i]);
                 else TurnTilesBottomRow.Add(allFallback[i]);
             }
@@ -4792,6 +4935,9 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                     : $"France has {th.FranceTileCount} hidden War Tile(s) in {th.Name}";
 
             string capturedName = th.Name;
+            int capturedPos = th.Position;
+            string capturedWarAbbr = uw.Abbreviation;
+            string capturedWarFull = uw.FullName;
             PendingWarTheaters.Add(new WarTheaterSlotViewModel
             {
                 Position = th.Position,
@@ -4809,9 +4955,58 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                     : null,
                 InspectFranceCommand = frClick
                     ? new RelayCommand(() => OpenWarTileModal(capturedName, "France", humanVisuals))
+                    : null,
+                InspectTheaterDetailCommand = th.IsUsed
+                    ? new RelayCommand(() => OpenTheaterDetail(capturedWarAbbr, capturedWarFull, capturedPos, capturedName))
                     : null
             });
         }
+    }
+
+    private void OpenTheaterDetail(string warAbbreviation, string warFullName, int position, string fallbackName)
+    {
+        var card = _catalog?.FindTheaterCard(warAbbreviation, position);
+        if (card is not null)
+        {
+            SelectedTheaterDetail = new TheaterDetailViewModel
+            {
+                WarAbbreviation = warAbbreviation,
+                WarFullName = warFullName,
+                Position = card.Position,
+                Tag = card.Tag,
+                TheaterName = card.Name,
+                Region = card.Region,
+                BonusAlliances = string.IsNullOrWhiteSpace(card.BonusAlliances) ? "None" : card.BonusAlliances,
+                BonusForts = string.IsNullOrWhiteSpace(card.BonusForts) ? "None" : card.BonusForts,
+                BonusSquadrons = string.IsNullOrWhiteSpace(card.BonusSquadrons) ? "None" : card.BonusSquadrons,
+                BonusOther = card.BonusOther,
+                Tiers = card.Tiers.Select(t => new TheaterMarginTierViewModel
+                {
+                    Margin = t.Margin,
+                    WinnerGets = t.WinnerGets,
+                    LoserGets = t.LoserGets
+                }).ToList(),
+                AdditionalTerritories = card.AdditionalTerritories,
+                Special = card.Special
+            };
+        }
+        else
+        {
+            SelectedTheaterDetail = new TheaterDetailViewModel
+            {
+                WarAbbreviation = warAbbreviation,
+                WarFullName = warFullName,
+                Position = position,
+                Tag = $"{warAbbreviation}{position}",
+                TheaterName = fallbackName,
+                Region = "—",
+                BonusAlliances = "See War Display sheet",
+                BonusForts = "None",
+                BonusSquadrons = "None"
+            };
+        }
+
+        IsTheaterDetailOpen = true;
     }
 
     private void OpenWarTileModal(string theaterName, string faction, IReadOnlyList<WarTileVisualViewModel> tiles)
@@ -4885,7 +5080,91 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
     private void RebuildScoringModal(UiStateSnapshotDto snap)
     {
+        static string FormatAuditLine(string faction, List<string> names) =>
+            names.Count > 0
+                ? $"{faction} ({names.Count}): {string.Join(", ", names)}"
+                : $"{faction} (0): None";
+
         var sc = snap.ScoringSummary;
+
+        // Always update the live Right Pane Peace Time Scoring Status Box whenever scoring_summary is present
+        LiveScoringRegionalAwards.Clear();
+        LiveScoringGlobalDemands.Clear();
+        if (sc is not null)
+        {
+            foreach (var ra in sc.RegionalAwards)
+            {
+                LiveScoringRegionalAwards.Add(new RegionalAwardScoreItemViewModel
+                {
+                    RegionName = ra.RegionName,
+                    AwardName = ra.AwardName,
+                    AwardImage = AssetImageLoader.TryLoad(ra.AwardImagePath),
+                    MinMargin = ra.MinMargin,
+                    BritainCount = ra.BritainCount,
+                    FranceCount = ra.FranceCount,
+                    VpAwarded = ra.VpAwarded,
+                    TrpAwarded = ra.TrpAwarded,
+                    Winner = ra.Winner,
+                    OutcomeText = ra.OutcomeText,
+                    NotesText = string.Join("  •  ", ra.Notes),
+                    BritainAuditListText = FormatAuditLine("Britain", ra.BritainCountedNames),
+                    FranceAuditListText = FormatAuditLine("France", ra.FranceCountedNames)
+                });
+            }
+
+            foreach (var gd in sc.GlobalDemand)
+            {
+                LiveScoringGlobalDemands.Add(new GlobalDemandScoreItemViewModel
+                {
+                    SlotNumber = gd.SlotNumber,
+                    CommodityName = gd.CommodityName,
+                    TileImage = AssetImageLoader.TryLoad(gd.ImagePath),
+                    RewardText = gd.RewardText,
+                    BritainMarkets = gd.BritainMarkets,
+                    FranceMarkets = gd.FranceMarkets,
+                    VpAwarded = gd.VpAwarded,
+                    TrpAwarded = gd.TrpAwarded,
+                    DebtDelta = gd.DebtDelta,
+                    Winner = gd.Winner,
+                    OutcomeText = gd.OutcomeText,
+                    NotesText = string.Join("  •  ", gd.Notes),
+                    BritainAuditListText = FormatAuditLine("Britain", gd.BritainCountedNames),
+                    FranceAuditListText = FormatAuditLine("France", gd.FranceCountedNames)
+                });
+            }
+
+            LivePrestigeLabel = sc.Prestige.UsaIncluded ? "Prestige + USA" : "Prestige";
+            LivePrestigeBritainCount = sc.Prestige.BritainCount;
+            LivePrestigeFranceCount = sc.Prestige.FranceCount;
+            _livePrestigeWinner = sc.Prestige.Winner;
+            LivePrestigeWinnerBadgeText = IsLivePrestigeBritainWinner
+                ? $"BR +{sc.Prestige.VpAwarded} VP"
+                : IsLivePrestigeFranceWinner
+                    ? $"FR +{sc.Prestige.VpAwarded} VP"
+                    : "Tie";
+            LivePrestigeToolTip =
+                $"{LivePrestigeLabel} (Un-conflicted Europe{(sc.Prestige.UsaIncluded ? " + post-AWI USA" : "")})\n" +
+                $"{FormatAuditLine("Britain", sc.Prestige.BritainCountedNames)}\n" +
+                $"{FormatAuditLine("France", sc.Prestige.FranceCountedNames)}\n" +
+                $"Projected: {sc.Prestige.OutcomeText}";
+            OnPropertyChanged(nameof(IsLivePrestigeBritainWinner));
+            OnPropertyChanged(nameof(IsLivePrestigeFranceWinner));
+
+            _liveScoringNetVpDelta = sc.NetVpDelta;
+            LiveScoringProjectedNetText = sc.NetVpDelta < 0
+                ? $"BR +{-sc.NetVpDelta} VP"
+                : sc.NetVpDelta > 0
+                    ? $"FR +{sc.NetVpDelta} VP"
+                    : "Even";
+            OnPropertyChanged(nameof(IsLiveScoringNetBritain));
+            OnPropertyChanged(nameof(IsLiveScoringNetFrance));
+            HasLiveScoringStatus = LiveScoringRegionalAwards.Count > 0;
+        }
+        else
+        {
+            HasLiveScoringStatus = false;
+        }
+
         if (sc is null || snap.State.Phase != "Scoring")
         {
             HasActiveScoringModal = false;
@@ -4896,11 +5175,6 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             OnPropertyChanged(nameof(HasScoringPostNotes));
             return;
         }
-
-        static string FormatAuditLine(string faction, List<string> names) =>
-            names.Count > 0
-                ? $"{faction} ({names.Count}): {string.Join(", ", names)}"
-                : $"{faction} (0): None";
 
         ScoringModalTitle = $"Peace Turn {sc.Turn} ({sc.Era} Era) Scoring — Rule 4.1.12";
         string deltaStr = sc.NetVpDelta > 0

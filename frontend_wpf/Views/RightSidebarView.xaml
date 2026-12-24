@@ -14,15 +14,15 @@
             <Setter Property="Background" Value="#401449" />
             <Setter Property="BorderBrush" Value="#6B3178" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="6" />
-            <Setter Property="Padding" Value="10" />
+            <Setter Property="CornerRadius" Value="5" />
+            <Setter Property="Padding" Value="7,5" />
         </Style>
 
         <Style x:Key="SectionHeaderStyle" TargetType="TextBlock">
             <Setter Property="Foreground" Value="#E6C97F" />
             <Setter Property="FontWeight" Value="Bold" />
-            <Setter Property="FontSize" Value="12" />
-            <Setter Property="Margin" Value="0,0,0,8" />
+            <Setter Property="FontSize" Value="10.5" />
+            <Setter Property="Margin" Value="0,0,0,4" />
         </Style>
 
         <!-- Hover-elevating section card so hovered Ministry / Advantage cards always rise cleanly above sibling cards -->
@@ -35,10 +35,15 @@
             </Style.Triggers>
         </Style>
 
-        <!-- 2 x 6 Opponent Advantage Tile Slot Style (Right Sidebar: Right-edge anchored 1.65x hover-zoom expanding leftward over board) -->
+        <!-- 3 x 4 Square Opponent Advantage Tile Slot Style (exact square matching 60x60 tile size, zero wasted space) -->
         <Style x:Key="OpponentAdvantageSlotStyle" TargetType="Border">
-            <Setter Property="Height" Value="40" />
-            <Setter Property="Margin" Value="1.5" />
+            <Setter Property="MinHeight" Value="28" />
+            <Setter Property="MaxHeight" Value="60" />
+            <Setter Property="MaxWidth" Value="60" />
+            <Setter Property="Width" Value="{Binding ActualHeight, RelativeSource={RelativeSource Self}}" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Stretch" />
+            <Setter Property="Margin" Value="2" />
             <Setter Property="Padding" Value="1.5" />
             <Setter Property="Background" Value="#220A26" />
             <Setter Property="BorderBrush" Value="#4E2359" />
@@ -99,15 +104,16 @@
             </Style.Triggers>
         </Style>
 
-        <!-- AI Opponent Ministry Card Frame: Right-edge anchored hover-zoom (1.85x) expanding leftward over board when revealed -->
+        <!-- AI Opponent Ministry Card Frame: Full-size (~100% larger matching Human Ministries) with leftward hover-zoom (1.75x) -->
         <Style x:Key="OpponentMinistryCardStyle" TargetType="Border">
-            <Setter Property="Height" Value="168" />
+            <Setter Property="MaxHeight" Value="228" />
+            <Setter Property="VerticalAlignment" Value="Stretch" />
             <Setter Property="Background" Value="#290E2D" />
             <Setter Property="BorderBrush" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="2.5" />
+            <Setter Property="BorderThickness" Value="2.2" />
             <Setter Property="CornerRadius" Value="6" />
             <Setter Property="Padding" Value="2" />
-            <Setter Property="Margin" Value="3" />
+            <Setter Property="Margin" Value="2" />
             <Setter Property="RenderTransformOrigin" Value="1,0.5" />
             <Setter Property="Panel.ZIndex" Value="1" />
             <Style.Triggers>
@@ -118,7 +124,7 @@
                 </DataTrigger>
                 <DataTrigger Binding="{Binding IsRevealed}" Value="True">
                     <Setter Property="BorderBrush" Value="#2ECC71" />
-                    <Setter Property="BorderThickness" Value="2.5" />
+                    <Setter Property="BorderThickness" Value="2.2" />
                 </DataTrigger>
                 <MultiDataTrigger>
                     <MultiDataTrigger.Conditions>
@@ -135,9 +141,9 @@
                         <BeginStoryboard>
                             <Storyboard>
                                 <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)"
-                                                 To="1.85" Duration="0:0:0.15" />
+                                                 To="1.75" Duration="0:0:0.15" />
                                 <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)"
-                                                 To="1.85" Duration="0:0:0.15" />
+                                                 To="1.75" Duration="0:0:0.15" />
                             </Storyboard>
                         </BeginStoryboard>
                     </MultiDataTrigger.EnterActions>
@@ -184,6 +190,29 @@
             </Style.Triggers>
         </Style>
 
+        <!-- Last Played Event Thumbnail Style (Right Sidebar: paired with leftward Popup over the map) -->
+        <Style x:Key="RightLastPlayedEventThumbStyle" TargetType="Border">
+            <Setter Property="Background" Value="#1E0822" />
+            <Setter Property="BorderBrush" Value="#8F6D45" />
+            <Setter Property="BorderThickness" Value="1.5" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Padding" Value="1" />
+            <Setter Property="Panel.ZIndex" Value="1" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="BorderBrush" Value="#FFD700" />
+                    <Setter Property="BorderThickness" Value="2" />
+                    <Setter Property="Panel.ZIndex" Value="100" />
+                    <Setter Property="Effect">
+                        <Setter.Value>
+                            <DropShadowEffect Color="#FFD700" BlurRadius="10" ShadowDepth="0" Opacity="0.75" />
+                        </Setter.Value>
+                    </Setter>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
         <!-- Clean dark ListBoxItem container so Action Log rows don't flash bright Win32 blue -->
         <Style x:Key="LogItemStyle" TargetType="ListBoxItem">
             <Setter Property="Background" Value="Transparent" />
@@ -211,16 +240,32 @@
         </Style>
     </UserControl.Resources>
 
-    <Border Background="#290E2D" BorderBrush="#6B3178" BorderThickness="1.5,0,0,0" Padding="10" ClipToBounds="False">
-        <DockPanel LastChildFill="True" ClipToBounds="False">
+    <Border Background="#290E2D" BorderBrush="#6B3178" BorderThickness="1.5,0,0,0" Padding="8,5" ClipToBounds="False">
+        <Grid ClipToBounds="False">
+            <Grid.RowDefinitions>
+                <!-- Top ~45%: AI Ministries, 3x4 Square Advantages, Turn Status, & Last Played Event -->
+                <RowDefinition Height="0.45*" />
+                <!-- Middle ~33%: Live High-Legibility Peace Time Scoring Status Box (13-14px crisp typography) -->
+                <RowDefinition Height="0.33*" MinHeight="265" />
+                <!-- Bottom ~22%: Action & Combat Log (22-25% height, keeping inline AP Audit button in header) -->
+                <RowDefinition Height="0.22*" MinHeight="125" />
+            </Grid.RowDefinitions>
 
-            <!-- Top Section: AI Opponent's 2 Ministry Card Slots (Card_Back while hidden, flips & zooms leftward when revealed) -->
-            <Border DockPanel.Dock="Top"
+            <Grid Grid.Row="0" Margin="0,0,0,5" ClipToBounds="False">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" MinHeight="120" MaxHeight="240" />
+                    <RowDefinition Height="0.78*" MinHeight="88" MaxHeight="198" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+            <!-- Top Section: AI Opponent's 2 Ministry Card Slots (~100% larger matching Human Ministries) -->
+            <Border Grid.Row="0"
                     Style="{StaticResource HoverLiftSectionCardStyle}"
-                    Margin="0,0,0,10"
+                    Margin="0,0,0,5"
                     ClipToBounds="False">
-                <StackPanel ClipToBounds="False">
-                    <TextBlock Text="OPPONENT MINISTRIES (2 SLOTS)" Style="{StaticResource SectionHeaderStyle}" Margin="0,0,0,6" />
+                <DockPanel LastChildFill="True" ClipToBounds="False">
+                    <TextBlock DockPanel.Dock="Top" Text="OPPONENT MINISTRIES (2 SLOTS)" Style="{StaticResource SectionHeaderStyle}" Margin="0,0,0,3" />
                     <ItemsControl ItemsSource="{Binding OpponentActiveMinistries}" ClipToBounds="False">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
@@ -292,20 +337,23 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                </StackPanel>
+                </DockPanel>
             </Border>
 
-            <!-- Second Section: AI Opponent's 2 x 6 Advantage Tiles Tray (1.65x right-edge hover-zoom expanding leftward) -->
-            <Border DockPanel.Dock="Top"
+            <!-- Second Section: AI Opponent's 3 x 4 Square Advantage Tiles Tray (matching Human 3x4 square slots) -->
+            <Border Grid.Row="1"
                     Style="{StaticResource HoverLiftSectionCardStyle}"
-                    Margin="0,0,0,10"
+                    Margin="0,0,0,5"
                     ClipToBounds="False">
-                <StackPanel ClipToBounds="False">
-                    <TextBlock Text="OPPONENT ADVANTAGE TILES (2 × 6)" Style="{StaticResource SectionHeaderStyle}" Margin="0,0,0,6" />
-                    <ItemsControl ItemsSource="{Binding OpponentAdvantages}" ClipToBounds="False">
+                <DockPanel LastChildFill="True" ClipToBounds="False">
+                    <TextBlock DockPanel.Dock="Top" Text="OPPONENT ADVANTAGE TILES (3 × 4)" Style="{StaticResource SectionHeaderStyle}" Margin="0,0,0,3" />
+                    <ItemsControl ItemsSource="{Binding OpponentAdvantages}"
+                                  HorizontalAlignment="Center"
+                                  MaxWidth="256"
+                                  ClipToBounds="False">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
-                                <UniformGrid Rows="2" Columns="6" ClipToBounds="False" />
+                                <UniformGrid Rows="3" Columns="4" ClipToBounds="False" />
                             </ItemsPanelTemplate>
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemContainerStyle>
@@ -345,90 +393,457 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                </StackPanel>
+                </DockPanel>
             </Border>
 
-            <!-- Middle Section: Turn/Phase Status & Action Round Controls -->
-            <Border DockPanel.Dock="Top" Style="{StaticResource SectionCardStyle}" Margin="0,0,0,10">
+            <!-- Third Section: Compact Turn & AI Status Feed -->
+            <Border Grid.Row="2" Style="{StaticResource SectionCardStyle}" Margin="0,0,0,5">
                 <StackPanel>
-                    <TextBlock Text="TURN &amp; PHASE CONTROLS" Style="{StaticResource SectionHeaderStyle}" />
-
+                    <DockPanel Margin="0,0,0,2">
+                        <TextBlock DockPanel.Dock="Right"
+                                   Text="{Binding ActionRound, StringFormat='AR {0}/8'}"
+                                   FontSize="9.5"
+                                   FontWeight="Bold"
+                                   Foreground="#D8BC7E" />
+                        <TextBlock Text="TURN &amp; PHASE STATUS" Style="{StaticResource SectionHeaderStyle}" Margin="0" />
+                    </DockPanel>
                     <Border Background="#290E2D"
                             BorderBrush="#6B3178"
                             BorderThickness="1"
-                            CornerRadius="5"
-                            Padding="10,8"
-                            Margin="0,0,0,10">
+                            CornerRadius="4"
+                            Padding="6,3">
                         <StackPanel>
-                            <TextBlock Text="{Binding Phase, StringFormat='Phase: {0}'}"
-                                       FontSize="11.5"
-                                       Foreground="#DEC9E8"
-                                       TextTrimming="CharacterEllipsis"
-                                       Margin="0,0,0,3" />
-                            <TextBlock Text="{Binding ActivePlayer, StringFormat='Active: {0}'}"
-                                       FontSize="13"
-                                       FontWeight="Bold"
-                                       Foreground="#FFE599"
-                                       Margin="0,0,0,3" />
-                            <TextBlock Text="{Binding ActionRound, StringFormat='Action Round: {0} / 8'}"
-                                       FontSize="11.5"
-                                       Foreground="#C9B3D6"
-                                       Margin="0,0,0,3" />
+                            <DockPanel Margin="0,0,0,1.5">
+                                <TextBlock DockPanel.Dock="Right"
+                                           Text="{Binding Initiative, StringFormat='Init: {0}'}"
+                                           FontSize="9.8"
+                                           Foreground="#D8BC7E"
+                                           VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding ActivePlayer, StringFormat='Active: {0}'}"
+                                           FontSize="11"
+                                           FontWeight="Bold"
+                                           Foreground="#FFE599" />
+                            </DockPanel>
                             <DockPanel>
-                                <TextBlock Text="{Binding Era, StringFormat='Era: {0}'}"
-                                           FontSize="11"
-                                           Foreground="#B89EC9" />
-                                <TextBlock Text="{Binding Initiative, StringFormat='Init: {0}'}"
-                                           DockPanel.Dock="Right"
-                                           HorizontalAlignment="Right"
-                                           FontSize="11"
-                                           Foreground="#D8BC7E" />
+                                <TextBlock DockPanel.Dock="Right"
+                                           Text="{Binding Era}"
+                                           FontSize="9.8"
+                                           Foreground="#B89EC9"
+                                           Margin="6,0,0,0" />
+                                <TextBlock Text="{Binding Phase}"
+                                           FontSize="10"
+                                           Foreground="#DEC9E8"
+                                           TextTrimming="CharacterEllipsis" />
                             </DockPanel>
                         </StackPanel>
                     </Border>
-                    <Button Content="Skip Event"
-                            Command="{Binding SkipEventCommand}"
-                            IsEnabled="{Binding CanSkipEvent}"
-                            Style="{StaticResource RoyalButtonStyle}"
-                            Background="#542060"
-                            BorderBrush="#7D3E8C"
-                            Foreground="#FFFFFF"
-                            FontWeight="SemiBold"
-                            Padding="10,8"
-                            Margin="0,0,0,6" />
-                    <Button Content="End Action Round"
-                            Command="{Binding EndActionRoundCommand}"
-                            IsEnabled="{Binding CanEndActionRound}"
-                            Style="{StaticResource RoyalButtonStyle}"
-                            Background="#9E2A2B"
-                            BorderBrush="#D9534F"
-                            Foreground="#FFFFFF"
-                            FontWeight="Bold"
-                            Padding="10,10" />
                 </StackPanel>
             </Border>
 
-            <!-- Prominent Floating AI Action Point Audit Toggle (always visible above Action & Combat Log) -->
-            <Button DockPanel.Dock="Top"
-                    Content="AI AP Audit Ledger"
-                    Command="{Binding ToggleAiApAuditCommand}"
-                    ToolTip="Open/close the floating AI Action Point Accounting Ledger window"
-                    Style="{StaticResource RoyalButtonStyle}"
-                    Background="#592266"
-                    BorderBrush="#FFD700"
-                    BorderThickness="1.2"
-                    Foreground="#FFE8A3"
-                    FontSize="12"
-                    FontWeight="Bold"
-                    Padding="10,7"
-                    Margin="0,0,0,10" />
+            <!-- Fourth Section: Last Played Event (Hover thumbnail to zoom cleanly leftward over the board) -->
+            <Border Grid.Row="3" Style="{StaticResource SectionCardStyle}" Margin="0" ClipToBounds="False">
+                <StackPanel ClipToBounds="False">
+                    <TextBlock Text="LAST PLAYED EVENT (HOVER CARD TO ZOOM)" Style="{StaticResource SectionHeaderStyle}" Margin="0,0,0,2.5" />
+                    <Border Background="#290E2D" BorderBrush="#6B3178" BorderThickness="1" CornerRadius="4" Padding="4" ClipToBounds="False">
+                        <DockPanel ClipToBounds="False">
+                            <Grid DockPanel.Dock="Left"
+                                  Visibility="{Binding HasLastPlayedEventImage, Converter={StaticResource BoolToVis}}"
+                                  Margin="0,0,7,0"
+                                  ClipToBounds="False">
+                                <Border x:Name="RightLastPlayedEventThumb"
+                                        Style="{StaticResource RightLastPlayedEventThumbStyle}"
+                                        ClipToBounds="False">
+                                    <Border CornerRadius="3" ClipToBounds="True">
+                                        <Image Source="{Binding LastPlayedEventImage}"
+                                               Width="46"
+                                               Height="64"
+                                               Stretch="Uniform"
+                                               RenderOptions.BitmapScalingMode="HighQuality" />
+                                    </Border>
+                                </Border>
 
-            <!-- Remaining Vertical Space: Full-Height Scrollable Action & Combat Log -->
-            <Border Style="{StaticResource SectionCardStyle}">
+                                <!-- Unclipped Right-Edge-Safe Hover Fly-Up expanding cleanly leftward over the map -->
+                                <Popup IsOpen="{Binding IsMouseOver, ElementName=RightLastPlayedEventThumb, Mode=OneWay}"
+                                       PlacementTarget="{Binding ElementName=RightLastPlayedEventThumb}"
+                                       Placement="Left"
+                                       HorizontalOffset="-14"
+                                       VerticalOffset="-140"
+                                       AllowsTransparency="True"
+                                       PopupAnimation="Fade"
+                                       IsHitTestVisible="False"
+                                       StaysOpen="True">
+                                    <Border Background="#F2290E2D"
+                                            BorderBrush="#FFD700"
+                                            BorderThickness="2.2"
+                                            CornerRadius="8"
+                                            Padding="8"
+                                            Margin="12"
+                                            IsHitTestVisible="False">
+                                        <Border.Effect>
+                                            <DropShadowEffect Color="#000000" BlurRadius="26" ShadowDepth="0" Opacity="0.92" />
+                                        </Border.Effect>
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding LastPlayedEventHeader}"
+                                                       FontSize="11.5"
+                                                       FontWeight="Bold"
+                                                       Foreground="#FFD700"
+                                                       HorizontalAlignment="Center"
+                                                       Margin="0,0,0,6" />
+                                            <Border CornerRadius="6" ClipToBounds="True" Background="#1A071E">
+                                                <Image Source="{Binding LastPlayedEventImage}"
+                                                       Width="280"
+                                                       Height="392"
+                                                       Stretch="Uniform"
+                                                       RenderOptions.BitmapScalingMode="HighQuality" />
+                                            </Border>
+                                        </StackPanel>
+                                    </Border>
+                                </Popup>
+                            </Grid>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="{Binding LastPlayedEventSummary}"
+                                           TextWrapping="Wrap"
+                                           FontSize="10.2"
+                                           Foreground="#F2E9D8" />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                </StackPanel>
+            </Border>
+            </Grid>
+
+            <!-- Middle ~33%: Live, High-Legibility Peace Time Scoring Status Box (updates after every move) -->
+            <Border Grid.Row="1"
+                    Style="{StaticResource SectionCardStyle}"
+                    BorderBrush="#C8A96B"
+                    BorderThickness="1.2"
+                    Padding="8,6"
+                    Margin="0,0,0,5"
+                    Visibility="{Binding HasLiveScoringStatus, Converter={StaticResource BoolToVis}}">
                 <DockPanel LastChildFill="True">
-                    <TextBlock DockPanel.Dock="Top"
-                               Text="ACTION &amp; COMBAT LOG"
-                               Style="{StaticResource SectionHeaderStyle}" />
+                    <!-- Box Header + Projected Net VP Pill -->
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,5">
+                        <Border DockPanel.Dock="Right"
+                                CornerRadius="4"
+                                BorderThickness="1.2"
+                                Padding="8,2"
+                                VerticalAlignment="Center"
+                                ToolTip="Projected net Peace Turn Scoring swing from currently visible un-conflicted board flags">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="Background" Value="#341B40" />
+                                    <Setter Property="BorderBrush" Value="#9E7EB0" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsLiveScoringNetBritain}" Value="True">
+                                            <Setter Property="Background" Value="#8F1B28" />
+                                            <Setter Property="BorderBrush" Value="#FF8A94" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding IsLiveScoringNetFrance}" Value="True">
+                                            <Setter Property="Background" Value="#18427A" />
+                                            <Setter Property="BorderBrush" Value="#7CC4FF" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <TextBlock Text="{Binding LiveScoringProjectedNetText}"
+                                       FontSize="13"
+                                       FontWeight="Bold"
+                                       Foreground="#FFFFFF" />
+                        </Border>
+
+                        <TextBlock Text="PEACE TIME SCORING"
+                                   FontSize="13"
+                                   FontWeight="Bold"
+                                   Foreground="#FFD700"
+                                   VerticalAlignment="Center" />
+                    </DockPanel>
+
+                    <ScrollViewer VerticalScrollBarVisibility="Auto"
+                                  HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel>
+
+                            <!-- 1. Regional Scoring (Europe, North America, Caribbean, India) -->
+                            <TextBlock Text="REGIONAL AWARDS"
+                                       FontSize="10.5"
+                                       FontWeight="Bold"
+                                       Foreground="#D8BC7E"
+                                       Margin="0,0,0,3" />
+
+                            <ItemsControl ItemsSource="{Binding LiveScoringRegionalAwards}" Margin="0,0,0,5">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:RegionalAwardScoreItemViewModel}">
+                                        <Border Background="#240B29"
+                                                BorderBrush="#592866"
+                                                BorderThickness="1"
+                                                CornerRadius="4"
+                                                Padding="7,3.5"
+                                                Margin="0,0,0,3"
+                                                ToolTip="{Binding LiveRowToolTip}">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+
+                                                <!-- Region Name + Required Margin Pill (+2 red / +1 standard) -->
+                                                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding ShortRegionName}"
+                                                               FontSize="13.5"
+                                                               FontWeight="Bold"
+                                                               Foreground="#FFF9EC"
+                                                               VerticalAlignment="Center" />
+                                                    <Border CornerRadius="3"
+                                                            BorderThickness="1"
+                                                            Padding="4,0.5"
+                                                            Margin="6,0,0,0"
+                                                            VerticalAlignment="Center">
+                                                        <Border.Style>
+                                                            <Style TargetType="Border">
+                                                                <Setter Property="Background" Value="#381D42" />
+                                                                <Setter Property="BorderBrush" Value="#7A528C" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding RequiresRedMargin}" Value="True">
+                                                                        <Setter Property="Background" Value="#9E1D2A" />
+                                                                        <Setter Property="BorderBrush" Value="#FF9AA4" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Border.Style>
+                                                        <TextBlock Text="{Binding MarginPillText}"
+                                                                   FontSize="11"
+                                                                   FontWeight="Bold"
+                                                                   Foreground="#FFFFFF" />
+                                                    </Border>
+                                                </StackPanel>
+
+                                                <!-- Live Un-Conflicted BR vs FR Tally -->
+                                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,8,0">
+                                                    <TextBlock Text="{Binding BritainCount, StringFormat='BR {0}'}"
+                                                               FontSize="13.5"
+                                                               FontWeight="Bold"
+                                                               Foreground="#FF8A94" />
+                                                    <TextBlock Text=" – "
+                                                               FontSize="13"
+                                                               Foreground="#C9B5D6" />
+                                                    <TextBlock Text="{Binding FranceCount, StringFormat='{}{0} FR'}"
+                                                               FontSize="13.5"
+                                                               FontWeight="Bold"
+                                                               Foreground="#7CC4FF" />
+                                                </StackPanel>
+
+                                                <!-- Live Winner / VP Badge -->
+                                                <Border Grid.Column="2"
+                                                        CornerRadius="4"
+                                                        BorderThickness="1"
+                                                        Padding="6,1.5"
+                                                        MinWidth="76"
+                                                        VerticalAlignment="Center">
+                                                    <Border.Style>
+                                                        <Style TargetType="Border">
+                                                            <Setter Property="Background" Value="#361C40" />
+                                                            <Setter Property="BorderBrush" Value="#7D5B8E" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsBritainWinner}" Value="True">
+                                                                    <Setter Property="Background" Value="#8F1B28" />
+                                                                    <Setter Property="BorderBrush" Value="#FF8A94" />
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding IsFranceWinner}" Value="True">
+                                                                    <Setter Property="Background" Value="#18427A" />
+                                                                    <Setter Property="BorderBrush" Value="#7CC4FF" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Border.Style>
+                                                    <TextBlock Text="{Binding LiveWinnerBadgeText}"
+                                                               FontSize="12.5"
+                                                               FontWeight="Bold"
+                                                               Foreground="#FFFFFF"
+                                                               HorizontalAlignment="Center" />
+                                                </Border>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <!-- 2. Prestige Scoring (+2 VP Leader, including post-AWI USA when active) -->
+                            <Border Background="#2D1036"
+                                    BorderBrush="#C8A96B"
+                                    BorderThickness="1"
+                                    CornerRadius="4"
+                                    Padding="7,4"
+                                    Margin="0,0,0,6"
+                                    ToolTip="{Binding LivePrestigeToolTip}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <TextBlock Grid.Column="0"
+                                               Text="{Binding LivePrestigeLabel}"
+                                               FontSize="13.5"
+                                               FontWeight="Bold"
+                                               Foreground="#FFE58F"
+                                               VerticalAlignment="Center" />
+
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,8,0">
+                                        <TextBlock Text="{Binding LivePrestigeBritainCount, StringFormat='BR {0}'}"
+                                                   FontSize="13.5"
+                                                   FontWeight="Bold"
+                                                   Foreground="#FF8A94" />
+                                        <TextBlock Text=" – "
+                                                   FontSize="13"
+                                                   Foreground="#C9B5D6" />
+                                        <TextBlock Text="{Binding LivePrestigeFranceCount, StringFormat='{}{0} FR'}"
+                                                   FontSize="13.5"
+                                                   FontWeight="Bold"
+                                                   Foreground="#7CC4FF" />
+                                    </StackPanel>
+
+                                    <Border Grid.Column="2"
+                                            CornerRadius="4"
+                                            BorderThickness="1"
+                                            Padding="6,1.5"
+                                            MinWidth="76"
+                                            VerticalAlignment="Center">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Background" Value="#361C40" />
+                                                <Setter Property="BorderBrush" Value="#7D5B8E" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsLivePrestigeBritainWinner}" Value="True">
+                                                        <Setter Property="Background" Value="#8F1B28" />
+                                                        <Setter Property="BorderBrush" Value="#FF8A94" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding IsLivePrestigeFranceWinner}" Value="True">
+                                                        <Setter Property="Background" Value="#18427A" />
+                                                        <Setter Property="BorderBrush" Value="#7CC4FF" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <TextBlock Text="{Binding LivePrestigeWinnerBadgeText}"
+                                                   FontSize="12.5"
+                                                   FontWeight="Bold"
+                                                   Foreground="#FFFFFF"
+                                                   HorizontalAlignment="Center" />
+                                    </Border>
+                                </Grid>
+                            </Border>
+
+                            <!-- 3. Global Demand Scoring (Slots 1-3: dynamically tracks active commodities & Era payouts) -->
+                            <TextBlock Text="GLOBAL DEMAND (SLOTS 1–3)"
+                                       FontSize="10.5"
+                                       FontWeight="Bold"
+                                       Foreground="#D8BC7E"
+                                       Margin="0,0,0,3" />
+
+                            <ItemsControl ItemsSource="{Binding LiveScoringGlobalDemands}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:GlobalDemandScoreItemViewModel}">
+                                        <Border Background="#240B29"
+                                                BorderBrush="#592866"
+                                                BorderThickness="1"
+                                                CornerRadius="4"
+                                                Padding="7,3.5"
+                                                Margin="0,0,0,3"
+                                                ToolTip="{Binding LiveRowToolTip}">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+
+                                                <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding SlotCommodityLabel}"
+                                                               FontSize="13.5"
+                                                               FontWeight="Bold"
+                                                               Foreground="#FFF9EC" />
+                                                    <TextBlock Text="{Binding RewardText}"
+                                                               FontSize="11.5"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="#FFE58F"
+                                                               Margin="0,-1,0,0" />
+                                                </StackPanel>
+
+                                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,8,0">
+                                                    <TextBlock Text="{Binding BritainMarkets, StringFormat='BR {0}'}"
+                                                               FontSize="13.5"
+                                                               FontWeight="Bold"
+                                                               Foreground="#FF8A94" />
+                                                    <TextBlock Text=" – "
+                                                               FontSize="13"
+                                                               Foreground="#C9B5D6" />
+                                                    <TextBlock Text="{Binding FranceMarkets, StringFormat='{}{0} FR'}"
+                                                               FontSize="13.5"
+                                                               FontWeight="Bold"
+                                                               Foreground="#7CC4FF" />
+                                                </StackPanel>
+
+                                                <Border Grid.Column="2"
+                                                        CornerRadius="4"
+                                                        BorderThickness="1"
+                                                        Padding="6,1.5"
+                                                        MinWidth="46"
+                                                        VerticalAlignment="Center">
+                                                    <Border.Style>
+                                                        <Style TargetType="Border">
+                                                            <Setter Property="Background" Value="#361C40" />
+                                                            <Setter Property="BorderBrush" Value="#7D5B8E" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsBritainWinner}" Value="True">
+                                                                    <Setter Property="Background" Value="#8F1B28" />
+                                                                    <Setter Property="BorderBrush" Value="#FF8A94" />
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding IsFranceWinner}" Value="True">
+                                                                    <Setter Property="Background" Value="#18427A" />
+                                                                    <Setter Property="BorderBrush" Value="#7CC4FF" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Border.Style>
+                                                    <TextBlock Text="{Binding LiveLeaderBadgeText}"
+                                                               FontSize="13"
+                                                               FontWeight="Bold"
+                                                               Foreground="#FFFFFF"
+                                                               HorizontalAlignment="Center" />
+                                                </Border>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                        </StackPanel>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+
+            <!-- Bottom ~22%: Scrollable Action & Combat Log with nested top-right AP Audit button -->
+            <Border Grid.Row="2" Style="{StaticResource SectionCardStyle}">
+                <DockPanel LastChildFill="True">
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,5">
+                        <Button DockPanel.Dock="Right"
+                                Content="AP Audit"
+                                Command="{Binding ToggleAiApAuditCommand}"
+                                ToolTip="Open/close the floating AI Action Point Accounting Ledger window"
+                                Style="{StaticResource RoyalButtonStyle}"
+                                Background="#592266"
+                                BorderBrush="#FFD700"
+                                BorderThickness="1.1"
+                                Foreground="#FFE8A3"
+                                FontSize="10"
+                                FontWeight="Bold"
+                                Padding="8,2" />
+                        <TextBlock Text="ACTION &amp; COMBAT LOG"
+                                   Style="{StaticResource SectionHeaderStyle}"
+                                   VerticalAlignment="Center"
+                                   Margin="0" />
+                    </DockPanel>
                     <Border Background="#290E2D"
                             BorderBrush="#6B3178"
                             BorderThickness="1"
@@ -440,13 +855,13 @@
                                  BorderThickness="0"
                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                  ScrollViewer.VerticalScrollBarVisibility="Auto"
-                                 FontSize="11">
+                                 FontSize="10.8">
                             <ListBox.ItemTemplate>
                                 <DataTemplate>
                                     <TextBlock Text="{Binding}"
                                                TextWrapping="Wrap"
                                                Foreground="#EFE6F5"
-                                               FontSize="11" />
+                                               FontSize="10.8" />
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
                         </ListBox>
@@ -454,6 +869,6 @@
                 </DockPanel>
             </Border>
 
-        </DockPanel>
+        </Grid>
     </Border>
 </UserControl>

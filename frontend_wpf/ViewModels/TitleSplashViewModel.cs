@@ -11,12 +11,15 @@ using ImperialStruggle.WPF.Helpers;
 namespace ImperialStruggle.WPF.ViewModels;
 
 /// <summary>
-/// ViewModel for the Royal Purple &amp; Gold Startup Splash / Title Screen (<see cref="Views.TitleSplashWindow"/>).
-/// Supports Resume (most recent autosave with Turn/Era/Faction metadata), Load Game (file browser),
-/// and an inline New Game Setup card (Faction + AI Difficulty -> Start Campaign).
+/// ViewModel for the borderless Royal Purple &amp; Gold Startup Splash / In-Session Main Menu
+/// (<see cref="Views.TitleSplashWindow"/>).
+/// Supports Return to Game (when an active session exists), Save Game (directly to Saves folder),
+/// Resume (most recent autosave with Turn/Era/Faction metadata), Load Game (file browser),
+/// inline New Game Setup (Faction + AI Difficulty -> Start Campaign), and Exit.
 /// </summary>
 public sealed class TitleSplashViewModel : ViewModelBase
 {
+    private readonly bool _hasActiveSession;
     private bool _isNewGameSetupVisible;
     private bool _hasAutosave;
     private string _latestAutosavePath = string.Empty;
@@ -24,17 +27,42 @@ public sealed class TitleSplashViewModel : ViewModelBase
     private string _autosaveToolTip = "No autosave available yet";
     private string _selectedFaction = "Britain";
     private string _selectedDifficulty = "Normal";
+    private string _statusMessage = string.Empty;
     private string _errorMessage = string.Empty;
     private bool _isBusy;
 
-    public TitleSplashViewModel(bool forceDesignSample = false)
+    public TitleSplashViewModel(bool forceDesignSample = false, bool hasActiveSession = false)
     {
+        _hasActiveSession = hasActiveSession;
         CoverArtImage = AssetImageLoader.TryLoad("Assets/Title/cover_box.jpg");
         GmtLogoImage = AssetImageLoader.TryLoad("Assets/Title/gmt_logo.png");
+
+        ReturnToGameCommand = new RelayCommand(() =>
+        {
+            if (!HasActiveSession)
+                return;
+            ErrorMessage = string.Empty;
+            StatusMessage = string.Empty;
+            ReturnToGameRequested?.Invoke();
+        }, () => HasActiveSession && !IsBusy);
+
+        SaveGameCommand = new RelayCommand(() =>
+        {
+            if (!CanSaveGame)
+                return;
+            ErrorMessage = string.Empty;
+            SaveGameRequested?.Invoke();
+        }, () => CanSaveGame && !IsBusy);
+
+        ExitCommand = new RelayCommand(() =>
+        {
+            ExitRequested?.Invoke();
+        }, () => !IsBusy);
 
         OpenNewGameSetupCommand = new RelayCommand(() =>
         {
             ErrorMessage = string.Empty;
+            StatusMessage = string.Empty;
             IsNewGameSetupVisible = true;
         }, () => !IsBusy);
 
@@ -50,6 +78,7 @@ public sealed class TitleSplashViewModel : ViewModelBase
         StartCampaignCommand = new RelayCommand(() =>
         {
             ErrorMessage = string.Empty;
+            StatusMessage = string.Empty;
             StartNewGameRequested?.Invoke(SelectedFaction, SelectedDifficulty);
         }, () => !IsBusy);
 
@@ -58,6 +87,7 @@ public sealed class TitleSplashViewModel : ViewModelBase
             if (!CanResume)
                 return;
             ErrorMessage = string.Empty;
+            StatusMessage = string.Empty;
             LoadSaveRequested?.Invoke(_latestAutosavePath);
         }, () => CanResume && !IsBusy);
 
@@ -77,8 +107,17 @@ public sealed class TitleSplashViewModel : ViewModelBase
         }
     }
 
+    public event Action? ReturnToGameRequested;
+    public event Action? SaveGameRequested;
+    public event Action? ExitRequested;
     public event Action<string, string>? StartNewGameRequested;
     public event Action<string>? LoadSaveRequested;
+
+    public bool HasActiveSession => _hasActiveSession;
+    public bool CanSaveGame => _hasActiveSession;
+    public string SaveGameToolTip => _hasActiveSession
+        ? $"Save active game directly to {MainWindowViewModel.SavesDirectoryPath}"
+        : "Start or load a campaign before saving";
 
     public BitmapImage? CoverArtImage { get; }
     public bool HasCoverArtImage => CoverArtImage is not null;
@@ -158,6 +197,18 @@ public sealed class TitleSplashViewModel : ViewModelBase
         set => SetProperty(ref _selectedDifficulty, value);
     }
 
+    public string StatusMessage
+    {
+        get => _statusMessage;
+        set
+        {
+            if (SetProperty(ref _statusMessage, value))
+                OnPropertyChanged(nameof(HasStatusMessage));
+        }
+    }
+
+    public bool HasStatusMessage => !string.IsNullOrWhiteSpace(_statusMessage);
+
     public string ErrorMessage
     {
         get => _errorMessage;
@@ -177,6 +228,9 @@ public sealed class TitleSplashViewModel : ViewModelBase
         {
             if (SetProperty(ref _isBusy, value))
             {
+                ReturnToGameCommand.RaiseCanExecuteChanged();
+                SaveGameCommand.RaiseCanExecuteChanged();
+                ExitCommand.RaiseCanExecuteChanged();
                 OpenNewGameSetupCommand.RaiseCanExecuteChanged();
                 CancelNewGameSetupCommand.RaiseCanExecuteChanged();
                 SelectBritainCommand.RaiseCanExecuteChanged();
@@ -188,6 +242,9 @@ public sealed class TitleSplashViewModel : ViewModelBase
         }
     }
 
+    public RelayCommand ReturnToGameCommand { get; }
+    public RelayCommand SaveGameCommand { get; }
+    public RelayCommand ExitCommand { get; }
     public RelayCommand OpenNewGameSetupCommand { get; }
     public RelayCommand CancelNewGameSetupCommand { get; }
     public RelayCommand SelectBritainCommand { get; }

@@ -13,6 +13,8 @@ public partial class MainWindow : Window
     private bool _isClosingPopoutProgrammatically;
     private AiApAuditWindow? _aiApAuditWindow;
     private bool _isClosingAuditProgrammatically;
+    private TheaterDetailWindow? _theaterDetailWindow;
+    private bool _isClosingTheaterDetailProgrammatically;
 
     /// <summary>
     /// Disabled for off-screen automated smoke tests so test runs never overwrite user settings.
@@ -55,6 +57,7 @@ public partial class MainWindow : Window
             {
                 SyncHandPopoutWindow(_boundViewModel.IsHandPoppedOut);
                 SyncAiApAuditWindow(_boundViewModel.IsAiApAuditOpen);
+                SyncTheaterDetailWindow(_boundViewModel.IsTheaterDetailOpen);
             }
         }
     }
@@ -71,6 +74,14 @@ public partial class MainWindow : Window
         else if (e.PropertyName == nameof(MainWindowViewModel.IsAiApAuditOpen))
         {
             Dispatcher.BeginInvoke(() => SyncAiApAuditWindow(_boundViewModel.IsAiApAuditOpen));
+        }
+        else if (e.PropertyName == nameof(MainWindowViewModel.IsTheaterDetailOpen))
+        {
+            Dispatcher.BeginInvoke(() => SyncTheaterDetailWindow(_boundViewModel.IsTheaterDetailOpen));
+        }
+        else if (e.PropertyName == nameof(MainWindowViewModel.SelectedTheaterDetail) && _boundViewModel.IsTheaterDetailOpen)
+        {
+            Dispatcher.BeginInvoke(() => _theaterDetailWindow?.Activate());
         }
     }
 
@@ -200,6 +211,68 @@ public partial class MainWindow : Window
         }
     }
 
+    private void SyncTheaterDetailWindow(bool shouldOpen)
+    {
+        if (shouldOpen)
+        {
+            if (_theaterDetailWindow is not null)
+            {
+                _theaterDetailWindow.Activate();
+                return;
+            }
+
+            if (_boundViewModel is null)
+                return;
+
+            var detailWin = new TheaterDetailWindow
+            {
+                DataContext = _boundViewModel
+            };
+
+            if (IsLoaded && IsVisible)
+                detailWin.Owner = this;
+
+            if (!PersistWindowBounds || Left <= -10000 || Top <= -10000)
+            {
+                detailWin.ShowInTaskbar = false;
+                detailWin.WindowStartupLocation = WindowStartupLocation.Manual;
+                detailWin.Left = -32000;
+                detailWin.Top = -32000;
+            }
+
+            detailWin.Closed += OnTheaterDetailWindowClosed;
+            _theaterDetailWindow = detailWin;
+            detailWin.Show();
+        }
+        else if (_theaterDetailWindow is not null)
+        {
+            _isClosingTheaterDetailProgrammatically = true;
+            try
+            {
+                _theaterDetailWindow.Close();
+            }
+            finally
+            {
+                _theaterDetailWindow = null;
+                _isClosingTheaterDetailProgrammatically = false;
+            }
+        }
+    }
+
+    private void OnTheaterDetailWindowClosed(object? sender, EventArgs e)
+    {
+        if (_theaterDetailWindow is not null)
+        {
+            _theaterDetailWindow.Closed -= OnTheaterDetailWindowClosed;
+            _theaterDetailWindow = null;
+        }
+
+        if (!_isClosingTheaterDetailProgrammatically && _boundViewModel is not null && _boundViewModel.IsTheaterDetailOpen)
+        {
+            _boundViewModel.IsTheaterDetailOpen = false;
+        }
+    }
+
     private void OnMainWindowClosed(object? sender, EventArgs e)
     {
         if (_boundViewModel is not null)
@@ -230,6 +303,20 @@ public partial class MainWindow : Window
             {
                 _aiApAuditWindow = null;
                 _isClosingAuditProgrammatically = false;
+            }
+        }
+
+        if (_theaterDetailWindow is not null)
+        {
+            _isClosingTheaterDetailProgrammatically = true;
+            try
+            {
+                _theaterDetailWindow.Close();
+            }
+            finally
+            {
+                _theaterDetailWindow = null;
+                _isClosingTheaterDetailProgrammatically = false;
             }
         }
     }

@@ -1351,17 +1351,104 @@ public sealed class MinistryCardMetaDto
     public string? ImageFile { get; set; }
 }
 
+public sealed class WarsCatalogFile
+{
+    [JsonPropertyName("wars")]
+    public List<WarDefinitionDto> Wars { get; set; } = new();
+}
+
+public sealed class WarDefinitionDto
+{
+    [JsonPropertyName("war_code")]
+    public string WarCode { get; set; } = string.Empty;
+
+    [JsonPropertyName("abbreviation")]
+    public string Abbreviation { get; set; } = string.Empty;
+
+    [JsonPropertyName("full_name")]
+    public string FullName { get; set; } = string.Empty;
+
+    [JsonPropertyName("turn_after")]
+    public int TurnAfter { get; set; }
+
+    [JsonPropertyName("theaters")]
+    public List<WarTheaterCardDto> Theaters { get; set; } = new();
+}
+
+public sealed class WarTheaterCardDto
+{
+    [JsonPropertyName("position")]
+    public int Position { get; set; }
+
+    [JsonPropertyName("tag")]
+    public string Tag { get; set; } = string.Empty;
+
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = string.Empty;
+
+    [JsonPropertyName("region")]
+    public string Region { get; set; } = string.Empty;
+
+    [JsonPropertyName("bonus_alliances")]
+    public string BonusAlliances { get; set; } = string.Empty;
+
+    [JsonPropertyName("bonus_forts")]
+    public string BonusForts { get; set; } = string.Empty;
+
+    [JsonPropertyName("bonus_squadrons")]
+    public string BonusSquadrons { get; set; } = string.Empty;
+
+    [JsonPropertyName("bonus_other")]
+    public string BonusOther { get; set; } = string.Empty;
+
+    [JsonPropertyName("tiers")]
+    public List<WarTheaterTierDto> Tiers { get; set; } = new();
+
+    [JsonPropertyName("additional_territories")]
+    public string AdditionalTerritories { get; set; } = string.Empty;
+
+    [JsonPropertyName("special")]
+    public string Special { get; set; } = string.Empty;
+}
+
+public sealed class WarTheaterTierDto
+{
+    [JsonPropertyName("margin")]
+    public string Margin { get; set; } = string.Empty;
+
+    [JsonPropertyName("winner_gets")]
+    public string WinnerGets { get; set; } = string.Empty;
+
+    [JsonPropertyName("loser_gets")]
+    public string LoserGets { get; set; } = string.Empty;
+}
+
 public sealed class StaticGameCatalog
 {
     public SpacesCatalogFile Spaces { get; }
     public TilesCatalogFile Tiles { get; }
     public CardsCatalogFile Cards { get; }
+    public WarsCatalogFile Wars { get; }
 
-    private StaticGameCatalog(SpacesCatalogFile spaces, TilesCatalogFile tiles, CardsCatalogFile cards)
+    private StaticGameCatalog(SpacesCatalogFile spaces, TilesCatalogFile tiles, CardsCatalogFile cards, WarsCatalogFile wars)
     {
         Spaces = spaces;
         Tiles = tiles;
         Cards = cards;
+        Wars = wars;
+    }
+
+    public WarTheaterCardDto? FindTheaterCard(string warAbbreviationOrCode, int position)
+    {
+        foreach (var w in Wars.Wars)
+        {
+            if (string.Equals(w.Abbreviation, warAbbreviationOrCode, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(w.WarCode, warAbbreviationOrCode, StringComparison.OrdinalIgnoreCase))
+            {
+                return w.Theaters.Find(t => t.Position == position);
+            }
+        }
+        return null;
     }
 
     public static StaticGameCatalog Load(string dataDir)
@@ -1373,6 +1460,10 @@ public sealed class StaticGameCatalog
             ?? new TilesCatalogFile();
         var cards = JsonSerializer.Deserialize<CardsCatalogFile>(File.ReadAllText(Path.Combine(dataDir, "cards.json")), opts)
             ?? new CardsCatalogFile();
-        return new StaticGameCatalog(spaces, tiles, cards);
+        string warsPath = Path.Combine(dataDir, "wars.json");
+        var wars = File.Exists(warsPath)
+            ? (JsonSerializer.Deserialize<WarsCatalogFile>(File.ReadAllText(warsPath), opts) ?? new WarsCatalogFile())
+            : new WarsCatalogFile();
+        return new StaticGameCatalog(spaces, tiles, cards, wars);
     }
 }

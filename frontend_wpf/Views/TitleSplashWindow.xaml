@@ -8,7 +8,8 @@
         d:DataContext="{d:DesignInstance Type=vm:TitleSplashViewModel, IsDesignTimeCreatable=True}"
         d:DesignWidth="1180" d:DesignHeight="680"
         Width="1180" Height="680"
-        MinWidth="920" MinHeight="560"
+        WindowStyle="None"
+        ResizeMode="NoResize"
         WindowStartupLocation="CenterScreen"
         Title="Imperial Struggle — The Global Rivalry (1697–1789)"
         Background="#2B0944">
@@ -16,12 +17,12 @@
     <Window.Resources>
         <!-- Beveled Antique Gold Action Button matching the Startup Title Screen mockup -->
         <Style x:Key="SplashGoldButtonStyle" TargetType="Button">
-            <Setter Property="Width" Value="228" />
-            <Setter Property="Height" Value="58" />
+            <Setter Property="Width" Value="232" />
+            <Setter Property="Height" Value="50" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Foreground" Value="#1E1004" />
             <Setter Property="FontFamily" Value="Segoe Script, Script MT Bold, Brush Script MT, Georgia" />
-            <Setter Property="FontSize" Value="21" />
+            <Setter Property="FontSize" Value="19.5" />
             <Setter Property="FontWeight" Value="Bold" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
@@ -117,16 +118,63 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <!-- Sleek Borderless Top-Right Exit Button -->
+        <Style x:Key="SplashExitButtonStyle" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Foreground" Value="#E6C97F" />
+            <Setter Property="Background" Value="#3E1159" />
+            <Setter Property="BorderBrush" Value="#8E5AA6" />
+            <Setter Property="BorderThickness" Value="1.2" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Padding" Value="11,5" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="ExitBorder"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="6"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ExitBorder" Property="Background" Value="#8F1D2B" />
+                                <Setter TargetName="ExitBorder" Property="BorderBrush" Value="#FFD700" />
+                                <Setter Property="Foreground" Value="#FFFFFF" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="ExitBorder" Property="Opacity" Value="0.85" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
-    <Grid Background="#2B0944">
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="62*" />
-            <ColumnDefinition Width="38*" />
-        </Grid.ColumnDefinitions>
+    <Border BorderBrush="#C5A345" BorderThickness="2" Background="#2B0944">
+        <Grid Background="#2B0944">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="62*" />
+                <ColumnDefinition Width="38*" />
+            </Grid.ColumnDefinitions>
 
-        <!-- LEFT PANE (~62%): Gold-Framed Imperial Struggle Cover Artwork -->
-        <Grid Grid.Column="0" Margin="18,12,8,12">
+            <!-- Sleek Top-Right Exit Button (borderless window close) -->
+            <Button Grid.Column="1"
+                    Content="✕  Exit"
+                    Command="{Binding ExitCommand}"
+                    ToolTip="Exit Imperial Struggle"
+                    Style="{StaticResource SplashExitButtonStyle}"
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Top"
+                    Margin="0,12,14,0"
+                    Panel.ZIndex="20" />
+
+            <!-- LEFT PANE (~62%): Gold-Framed Imperial Struggle Cover Artwork -->
+            <Grid Grid.Column="0" Margin="18,12,8,12">
             <Border BorderBrush="#C5A345"
                     BorderThickness="6"
                     Background="#1B062B"
@@ -171,7 +219,7 @@
         </Grid>
 
         <!-- RIGHT PANE (~38%): Deep Royal Purple with GMT Games Logo + Stacked Gold Action Buttons -->
-        <Grid Grid.Column="1" Background="#2B0944" Margin="8,24,24,24">
+        <Grid Grid.Column="1" Background="#2B0944" Margin="8,24,24,18">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
@@ -180,15 +228,15 @@
 
             <!-- Top: GMT Games Logo -->
             <Border Grid.Row="0"
-                    Width="124"
-                    Height="124"
-                    CornerRadius="18"
+                    Width="108"
+                    Height="108"
+                    CornerRadius="16"
                     BorderBrush="#D9C5D8"
                     BorderThickness="1.5"
                     Background="#B91D20"
                     ClipToBounds="True"
                     HorizontalAlignment="Center"
-                    Margin="0,12,0,18">
+                    Margin="0,14,0,10">
                 <Border.Effect>
                     <DropShadowEffect Color="#000000" BlurRadius="14" ShadowDepth="3" Opacity="0.55" />
                 </Border.Effect>
@@ -208,35 +256,50 @@
                                 </Style.Triggers>
                             </Style>
                         </StackPanel.Style>
-                        <TextBlock Text="GMT" FontSize="42" FontWeight="ExtraBold" Foreground="#FFFFFF" TextAlignment="Center" />
-                        <TextBlock Text="GAMES" FontSize="18" FontWeight="Bold" Foreground="#FFFFFF" TextAlignment="Center" Margin="0,-6,0,0" />
+                        <TextBlock Text="GMT" FontSize="38" FontWeight="ExtraBold" Foreground="#FFFFFF" TextAlignment="Center" />
+                        <TextBlock Text="GAMES" FontSize="16" FontWeight="Bold" Foreground="#FFFFFF" TextAlignment="Center" Margin="0,-6,0,0" />
                     </StackPanel>
                 </Grid>
             </Border>
 
-            <!-- Center Mode A: Main Menu (New Game / Resume / Load Game) -->
+            <!-- Center Mode A: Main Menu (Return to Game / Save Game / New Game / Resume / Load Game) -->
             <StackPanel Grid.Row="1"
                         Visibility="{Binding IsMainMenuVisible, Converter={StaticResource BoolToVis}}"
                         VerticalAlignment="Center"
                         HorizontalAlignment="Center">
+                <Button Content="Return to Game"
+                        Command="{Binding ReturnToGameCommand}"
+                        Visibility="{Binding HasActiveSession, Converter={StaticResource BoolToVis}}"
+                        ToolTip="Resume your current campaign (Esc)"
+                        Style="{StaticResource SplashGoldButtonStyle}"
+                        Margin="0,0,0,14" />
+
+                <Button Content="Save Game"
+                        Command="{Binding SaveGameCommand}"
+                        ToolTip="{Binding SaveGameToolTip}"
+                        ToolTipService.ShowOnDisabled="True"
+                        Style="{StaticResource SplashGoldButtonStyle}"
+                        Margin="0,0,0,14" />
+
                 <Button Content="New Game"
                         Command="{Binding OpenNewGameSetupCommand}"
                         ToolTip="Configure Faction &amp; AI Difficulty to begin a fresh 1697–1789 campaign"
                         Style="{StaticResource SplashGoldButtonStyle}"
-                        Margin="0,0,0,26" />
+                        Margin="0,0,0,14" />
 
-                <StackPanel HorizontalAlignment="Center" Margin="0,0,0,26">
+                <StackPanel HorizontalAlignment="Center" Margin="0,0,0,14">
                     <Button Content="Resume"
                             Command="{Binding ResumeCommand}"
                             ToolTip="{Binding AutosaveToolTip}"
+                            ToolTipService.ShowOnDisabled="True"
                             Style="{StaticResource SplashGoldButtonStyle}" />
                     <TextBlock Text="{Binding AutosaveSummaryText}"
                                Visibility="{Binding HasAutosaveSummary, Converter={StaticResource BoolToVis}}"
-                               FontSize="11.5"
+                               FontSize="11"
                                FontWeight="SemiBold"
                                Foreground="#E6C97F"
                                TextAlignment="Center"
-                               Margin="0,6,0,0" />
+                               Margin="0,4,0,0" />
                 </StackPanel>
 
                 <Button Content="Load Game"
@@ -352,21 +415,36 @@
                 </StackPanel>
             </Border>
 
-            <!-- Bottom: Error / Status Notice -->
-            <Border Grid.Row="2"
-                    Visibility="{Binding HasErrorMessage, Converter={StaticResource BoolToVis}}"
-                    Background="#5A1525"
-                    BorderBrush="#FF7B89"
-                    BorderThickness="1"
-                    CornerRadius="6"
-                    Padding="10,6"
-                    Margin="0,12,0,0">
-                <TextBlock Text="{Binding ErrorMessage}"
-                           FontSize="11.5"
-                           Foreground="#FFE6E9"
-                           TextWrapping="Wrap"
-                           TextAlignment="Center" />
-            </Border>
+            <!-- Bottom: Confirmation Status / Error Notice -->
+            <StackPanel Grid.Row="2" Margin="0,8,0,0">
+                <Border Visibility="{Binding HasStatusMessage, Converter={StaticResource BoolToVis}}"
+                        Background="#1A4A36"
+                        BorderBrush="#5EE08D"
+                        BorderThickness="1.2"
+                        CornerRadius="6"
+                        Padding="10,6"
+                        Margin="0,0,0,6">
+                    <TextBlock Text="{Binding StatusMessage}"
+                               FontSize="11.5"
+                               FontWeight="SemiBold"
+                               Foreground="#E6FFF0"
+                               TextWrapping="Wrap"
+                               TextAlignment="Center" />
+                </Border>
+                <Border Visibility="{Binding HasErrorMessage, Converter={StaticResource BoolToVis}}"
+                        Background="#5A1525"
+                        BorderBrush="#FF7B89"
+                        BorderThickness="1"
+                        CornerRadius="6"
+                        Padding="10,6">
+                    <TextBlock Text="{Binding ErrorMessage}"
+                               FontSize="11.5"
+                               Foreground="#FFE6E9"
+                               TextWrapping="Wrap"
+                               TextAlignment="Center" />
+                </Border>
+            </StackPanel>
         </Grid>
-    </Grid>
+        </Grid>
+    </Border>
 </Window>
