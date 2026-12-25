@@ -1457,17 +1457,10 @@ fn execute_card_effect_inner(
             }
         }
         CardEffect::AddOpponentDebt { amount } => {
-            state.add_debt(faction.opponent(), *amount, data);
+            let _ = state.add_debt(faction.opponent(), *amount, data);
         }
         CardEffect::ReduceOpponentDebtLimit { amount } => {
-            let opp = faction.opponent();
-            let at_limit = state.tracks(opp).debt >= state.tracks(opp).debt_limit;
-            let t = state.tracks_mut(opp);
-            t.debt_limit = t.debt_limit.saturating_sub(*amount).max(1);
-            if at_limit {
-                t.debt = t.debt.saturating_sub(*amount);
-                state.score_vp_for(faction, 1);
-            }
+            let _ = state.reduce_debt_limit(faction.opponent(), *amount, data);
         }
         CardEffect::PlaceConflict {
             region,
@@ -2483,11 +2476,13 @@ pub fn count_prestige_spaces(
         .count() as u8
 }
 
-/// Returns `true` if at least one USA space on the map is flagged by Britain or France (post-AWI Turn 6 check).
+/// Returns `true` if at least one USA Flag (`Alignment::Usa`) or flagged USA space exists on the map
+/// (Section 7.3 AWI USA Independence reward / post-AWI Turn 6 Prestige check).
 pub fn has_any_usa_flag_on_map(state: &GameState, data: &GameData) -> bool {
     data.map_space_indices.iter().any(|&i| {
         let sd = &data.spaces[i];
-        sd.name.starts_with("USA")
-            && matches!(state.spaces[i].alignment, Alignment::Britain | Alignment::France)
+        state.spaces[i].alignment == Alignment::Usa
+            || (sd.name.starts_with("USA")
+                && matches!(state.spaces[i].alignment, Alignment::Britain | Alignment::France))
     })
 }

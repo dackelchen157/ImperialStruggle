@@ -297,6 +297,75 @@ public sealed class WarTileCasualtyViewDto
     public List<WarTileCasualtyOptionViewDto> Options { get; set; } = new();
 }
 
+public sealed class WarConquestRefusalViewDto
+{
+    [JsonPropertyName("attacker")]
+    public string Attacker { get; set; } = string.Empty;
+
+    [JsonPropertyName("defender")]
+    public string Defender { get; set; } = string.Empty;
+
+    [JsonPropertyName("space_idx")]
+    public int SpaceIdx { get; set; }
+
+    [JsonPropertyName("space_name")]
+    public string SpaceName { get; set; } = string.Empty;
+
+    [JsonPropertyName("theater_name")]
+    public string TheaterName { get; set; } = string.Empty;
+
+    [JsonPropertyName("cp_spent")]
+    public int CpSpent { get; set; }
+
+    [JsonPropertyName("refusal_vp_cost")]
+    public int RefusalVpCost { get; set; }
+
+    [JsonPropertyName("uses_so_far")]
+    public int UsesSoFar { get; set; }
+
+    [JsonPropertyName("prompt")]
+    public string Prompt { get; set; } = string.Empty;
+}
+
+public sealed class WarAwiOptionViewDto
+{
+    [JsonPropertyName("space_idx")]
+    public int SpaceIdx { get; set; }
+
+    [JsonPropertyName("space_id")]
+    public string SpaceId { get; set; } = string.Empty;
+
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = string.Empty;
+
+    [JsonPropertyName("current_alignment")]
+    public string CurrentAlignment { get; set; } = string.Empty;
+
+    [JsonPropertyName("action_label")]
+    public string ActionLabel { get; set; } = string.Empty;
+}
+
+public sealed class WarAwiSpecialRewardViewDto
+{
+    [JsonPropertyName("include_usa_reward")]
+    public bool IncludeUsaReward { get; set; }
+
+    [JsonPropertyName("include_canada_reward")]
+    public bool IncludeCanadaReward { get; set; }
+
+    [JsonPropertyName("theater_name")]
+    public string TheaterName { get; set; } = string.Empty;
+
+    [JsonPropertyName("prompt")]
+    public string Prompt { get; set; } = string.Empty;
+
+    [JsonPropertyName("territory_options")]
+    public List<WarAwiOptionViewDto> TerritoryOptions { get; set; } = new();
+
+    [JsonPropertyName("fort_options")]
+    public List<WarAwiOptionViewDto> FortOptions { get; set; } = new();
+}
+
 public sealed class WarResolutionViewDto
 {
     [JsonPropertyName("war_code")]
@@ -343,6 +412,12 @@ public sealed class WarResolutionViewDto
 
     [JsonPropertyName("pending_casualty")]
     public WarTileCasualtyViewDto? PendingCasualty { get; set; }
+
+    [JsonPropertyName("pending_conquest_refusal")]
+    public WarConquestRefusalViewDto? PendingConquestRefusal { get; set; }
+
+    [JsonPropertyName("pending_awi_reward")]
+    public WarAwiSpecialRewardViewDto? PendingAwiReward { get; set; }
 }
 
 public sealed class RegionalAwardScoreLineDto
@@ -1013,6 +1088,10 @@ public sealed class ActionDto
     [JsonPropertyName("bump_tile_idx")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? BumpTileIdx { get; set; }
+
+    [JsonPropertyName("refuse")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? Refuse { get; set; }
 
     [JsonPropertyName("relocate_theater_idx")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

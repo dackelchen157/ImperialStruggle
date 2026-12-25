@@ -893,6 +893,7 @@ public partial class App : Application
             AssertLoads($"AdvantageFaceDown/{adv.Name}", adv.ImageFile);
             AssertLoads($"AdvantageFaceUp/{adv.Name}", adv.FaceUpImageFile ?? AssetImageLoader.ResolveFaceUpAdvantagePath(adv.ImageFile));
         }
+        AssertLoads("Counter/Control_USA", "Assets/Counters/Control_USA.png");
 
         if (missing.Count > 0)
             throw new Exception($"Missing or undecodable artwork ({missing.Count}/{checkedCount}):\n  " + string.Join("\n  ", missing.Take(20)));

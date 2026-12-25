@@ -173,6 +173,14 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     private bool _isWarCasualtyChoiceActive;
     private string _warCasualtyHeader = string.Empty;
     private string _warCasualtyPrompt = string.Empty;
+    private bool _isWarAwiRewardActive;
+    private string _warAwiRewardHeader = string.Empty;
+    private string _warAwiRewardPrompt = string.Empty;
+    private bool _isWarConquestRefusalActive;
+    private string _warConquestRefusalHeader = string.Empty;
+    private string _warConquestRefusalPrompt = string.Empty;
+    private string _warConquestRefuseButtonText = "Refuse Conquest";
+    private string _warConquestCedeButtonText = "Cede Territory";
     private bool _canAdvanceWarTheater;
     private string _advanceWarTheaterButtonText = "Continue to Next Theater";
     private bool _hasActiveScoringModal;
@@ -260,6 +268,15 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         FinishWarConquestCommand = new AsyncRelayCommand(
             () => ExecuteHumanActionAsync(new ActionDto { Type = "FinishWarConquest" }),
             () => IsWarConquestActive && !_isAiThinking);
+        FinishWarAwiRewardCommand = new AsyncRelayCommand(
+            () => ExecuteHumanActionAsync(new ActionDto { Type = "FinishAwiSpecialReward" }),
+            () => IsWarAwiRewardActive && !_isAiThinking);
+        RefuseWarConquestCommand = new AsyncRelayCommand(
+            () => ExecuteHumanActionAsync(new ActionDto { Type = "RespondToConquestRefusal", Refuse = true }),
+            () => IsWarConquestRefusalActive && !_isAiThinking);
+        CedeWarConquestCommand = new AsyncRelayCommand(
+            () => ExecuteHumanActionAsync(new ActionDto { Type = "RespondToConquestRefusal", Refuse = false }),
+            () => IsWarConquestRefusalActive && !_isAiThinking);
         ToggleWarModalMinimizedCommand = new RelayCommand(() => IsWarModalMinimized = !IsWarModalMinimized);
         ConfirmScoringCommand = new AsyncRelayCommand(
             () => ExecuteHumanActionAsync(new ActionDto { Type = "ResolveScoring" }),
@@ -1357,6 +1374,57 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         private set => SetProperty(ref _warCasualtyPrompt, value);
     }
 
+    public bool IsWarAwiRewardActive
+    {
+        get => _isWarAwiRewardActive;
+        private set => SetProperty(ref _isWarAwiRewardActive, value);
+    }
+
+    public string WarAwiRewardHeader
+    {
+        get => _warAwiRewardHeader;
+        private set => SetProperty(ref _warAwiRewardHeader, value);
+    }
+
+    public string WarAwiRewardPrompt
+    {
+        get => _warAwiRewardPrompt;
+        private set => SetProperty(ref _warAwiRewardPrompt, value);
+    }
+
+    public bool HasWarAwiTerritoryOptions => WarAwiTerritoryOptions.Count > 0;
+    public bool HasWarAwiFortOptions => WarAwiFortOptions.Count > 0;
+
+    public bool IsWarConquestRefusalActive
+    {
+        get => _isWarConquestRefusalActive;
+        private set => SetProperty(ref _isWarConquestRefusalActive, value);
+    }
+
+    public string WarConquestRefusalHeader
+    {
+        get => _warConquestRefusalHeader;
+        private set => SetProperty(ref _warConquestRefusalHeader, value);
+    }
+
+    public string WarConquestRefusalPrompt
+    {
+        get => _warConquestRefusalPrompt;
+        private set => SetProperty(ref _warConquestRefusalPrompt, value);
+    }
+
+    public string WarConquestRefuseButtonText
+    {
+        get => _warConquestRefuseButtonText;
+        private set => SetProperty(ref _warConquestRefuseButtonText, value);
+    }
+
+    public string WarConquestCedeButtonText
+    {
+        get => _warConquestCedeButtonText;
+        private set => SetProperty(ref _warConquestCedeButtonText, value);
+    }
+
     public bool CanAdvanceWarTheater
     {
         get => _canAdvanceWarTheater;
@@ -1657,6 +1725,8 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     public ObservableCollection<WarTheaterResolutionItemViewModel> WarResolutionTheaters { get; } = new();
     public ObservableCollection<WarConquestTargetItemViewModel> WarConquestTargets { get; } = new();
     public ObservableCollection<WarTileCasualtyOptionItemViewModel> WarCasualtyOptions { get; } = new();
+    public ObservableCollection<WarAwiOptionItemViewModel> WarAwiTerritoryOptions { get; } = new();
+    public ObservableCollection<WarAwiOptionItemViewModel> WarAwiFortOptions { get; } = new();
     public ObservableCollection<RegionalAwardScoreItemViewModel> ScoringRegionalAwards { get; } = new();
     public ObservableCollection<GlobalDemandScoreItemViewModel> ScoringGlobalDemands { get; } = new();
     public ObservableCollection<string> ScoringPostNotes { get; } = new();
@@ -1693,6 +1763,9 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     public RelayCommand CancelBumpSelectionCommand { get; }
     public AsyncRelayCommand AdvanceWarTheaterCommand { get; }
     public AsyncRelayCommand FinishWarConquestCommand { get; }
+    public AsyncRelayCommand FinishWarAwiRewardCommand { get; }
+    public AsyncRelayCommand RefuseWarConquestCommand { get; }
+    public AsyncRelayCommand CedeWarConquestCommand { get; }
     public RelayCommand ToggleWarModalMinimizedCommand { get; }
     public AsyncRelayCommand ConfirmScoringCommand { get; }
     public RelayCommand ToggleScoringModalMinimizedCommand { get; }
@@ -2664,6 +2737,26 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                         }
                         // AI must choose which Squadron to retire or Fort to damage -> run AI move live
                     }
+                    else if (warView.PhaseStep == "SelectingAwiSpecialReward")
+                    {
+                        if (string.Equals("France", _selectedHumanFaction, StringComparison.OrdinalIgnoreCase))
+                        {
+                            // Section 7.3: Pause so human France chooses USA Flag Territories & Northern Colonies Fort removals
+                            StatusBanner = BuildHumanPromptBanner();
+                            break;
+                        }
+                        // AI France chooses USA Flags & Fort removals -> run AI move live
+                    }
+                    else if (warView.PhaseStep == "RespondingToConquestRefusal")
+                    {
+                        if (string.Equals(warView.PendingConquestRefusal?.Defender, _selectedHumanFaction, StringComparison.OrdinalIgnoreCase))
+                        {
+                            // Section 7.2.2: Pause so human defender chooses Cede vs Refuse Conquest (3 VP / 5 VP)
+                            StatusBanner = BuildHumanPromptBanner();
+                            break;
+                        }
+                        // AI defender evaluates whether to Cede or Refuse Territory Conquest -> run AI move live
+                    }
                     else if (warView.PhaseStep == "SpendingConquestPoints")
                     {
                         if (string.Equals(warView.ConquestWinner, _selectedHumanFaction, StringComparison.OrdinalIgnoreCase))
@@ -2720,6 +2813,8 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                 IsAiThinking = true;
                 string aiFaction = _snapshot.PendingBonusWarTile?.Faction
                     ?? _snapshot.PendingBasicWarSetup?.Faction
+                    ?? (_snapshot.WarResolution?.PhaseStep == "SelectingAwiSpecialReward" ? "France" : null)
+                    ?? _snapshot.WarResolution?.PendingConquestRefusal?.Defender
                     ?? _snapshot.WarResolution?.PendingCasualty?.AffectedFaction
                     ?? _snapshot.WarResolution?.ConquestWinner
                     ?? _snapshot.State.ActivePlayer;
@@ -2932,6 +3027,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         BitmapImage? flagBr = LoadCounter("control_britain");
         BitmapImage? flagFr = LoadCounter("control_france");
         BitmapImage? flagSp = LoadCounter("control_spain");
+        BitmapImage? flagUsa = LoadCounter("control_usa");
         BitmapImage? fortDmg = LoadCounter("fort_damaged");
         BitmapImage? sqBr = LoadCounter("squadron_britain");
         BitmapImage? sqFr = LoadCounter("squadron_france");
@@ -2971,6 +3067,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                     "Britain" => flagBr,
                     "France" => flagFr,
                     "Spain" => flagSp,
+                    "Usa" => flagUsa,
                     _ => null
                 };
                 vm.FortImage = (vm.IsFort && ss.FortDamaged) ? fortDmg : null;
@@ -3816,6 +3913,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             "initiative_france" => "Assets/Counters/Initiative_France.png",
             "squadron_britain" => "Assets/Counters/Squadron_Britain.png",
             "squadron_france" => "Assets/Counters/Squadron_France.png",
+            "control_usa" => "Assets/Counters/Control_USA.png",
             _ => null
         };
         return AssetImageLoader.TryLoad(fallbackPath);
@@ -5177,6 +5275,8 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         ConfirmBumpPlacementCommand.RaiseCanExecuteChanged();
         AdvanceWarTheaterCommand.RaiseCanExecuteChanged();
         FinishWarConquestCommand.RaiseCanExecuteChanged();
+        RefuseWarConquestCommand.RaiseCanExecuteChanged();
+        CedeWarConquestCommand.RaiseCanExecuteChanged();
         ConfirmScoringCommand.RaiseCanExecuteChanged();
         RaiseMinistrySelectionState();
     }
@@ -5357,10 +5457,16 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             IsWarModalMinimized = false;
             IsWarConquestActive = false;
             IsWarCasualtyChoiceActive = false;
+            IsWarAwiRewardActive = false;
+            IsWarConquestRefusalActive = false;
             CanAdvanceWarTheater = false;
             WarResolutionTheaters.Clear();
             WarConquestTargets.Clear();
             WarCasualtyOptions.Clear();
+            WarAwiTerritoryOptions.Clear();
+            WarAwiFortOptions.Clear();
+            OnPropertyChanged(nameof(HasWarAwiTerritoryOptions));
+            OnPropertyChanged(nameof(HasWarAwiFortOptions));
             return;
         }
 
@@ -5375,11 +5481,19 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         bool humanCasualty = wr.PhaseStep == "SelectingWarTileCasualty"
             && wr.PendingCasualty is not null
             && string.Equals(wr.PendingCasualty.AffectedFaction, _selectedHumanFaction, StringComparison.OrdinalIgnoreCase);
+        bool humanAwiReward = wr.PhaseStep == "SelectingAwiSpecialReward"
+            && wr.PendingAwiReward is not null
+            && string.Equals("France", _selectedHumanFaction, StringComparison.OrdinalIgnoreCase);
+        bool humanRefusal = wr.PhaseStep == "RespondingToConquestRefusal"
+            && wr.PendingConquestRefusal is not null
+            && string.Equals(wr.PendingConquestRefusal.Defender, _selectedHumanFaction, StringComparison.OrdinalIgnoreCase);
         bool humanConquest = wr.PhaseStep == "SpendingConquestPoints"
             && string.Equals(wr.ConquestWinner, _selectedHumanFaction, StringComparison.OrdinalIgnoreCase);
         bool canAdvance = wr.PhaseStep is "ShowingTheaterResult" or "WarSummary";
 
         IsWarCasualtyChoiceActive = humanCasualty;
+        IsWarAwiRewardActive = humanAwiReward;
+        IsWarConquestRefusalActive = humanRefusal;
         IsWarConquestActive = humanConquest;
         CanAdvanceWarTheater = canAdvance;
         AdvanceWarTheaterButtonText = wr.PhaseStep == "WarSummary" || wr.IsFinalTheater
@@ -5392,6 +5506,37 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             WarCasualtyPrompt = pc.Prompt;
             WarConquestHeader = string.Empty;
             WarResPhaseStatus = pc.Prompt;
+        }
+        else if (humanAwiReward && wr.PendingAwiReward is { } awi)
+        {
+            WarAwiRewardHeader = awi.IncludeCanadaReward
+                ? "SECTION 7.3 — AWI SPECIAL REWARD: USA INDEPENDENCE & CANADA"
+                : "SECTION 7.3 — AWI SPECIAL REWARD: USA INDEPENDENCE";
+            WarAwiRewardPrompt = awi.Prompt;
+            WarConquestHeader = string.Empty;
+            WarResPhaseStatus = awi.Prompt;
+        }
+        else if (wr.PhaseStep == "SelectingAwiSpecialReward")
+        {
+            WarAwiRewardHeader = string.Empty;
+            WarAwiRewardPrompt = string.Empty;
+            WarConquestHeader = string.Empty;
+            WarResPhaseStatus = "France is resolving Section 7.3 AWI Special Rewards (USA Flags & Fort removals)...";
+        }
+        else if (humanRefusal && wr.PendingConquestRefusal is { } pcr)
+        {
+            string useOrd = pcr.UsesSoFar == 0 ? "1ST USE IN WAR" : "2ND / FINAL USE IN WAR";
+            WarConquestRefusalHeader = $"SECTION 7.2.2 — DEFEND {pcr.SpaceName.ToUpperInvariant()} ({useOrd})";
+            WarConquestRefusalPrompt = pcr.Prompt;
+            WarConquestRefuseButtonText = $"Refuse Conquest (Pay {pcr.RefusalVpCost} VP to {pcr.Attacker})";
+            WarConquestCedeButtonText = $"Cede {pcr.SpaceName} to {pcr.Attacker}";
+            WarConquestHeader = string.Empty;
+            WarResPhaseStatus = pcr.Prompt;
+        }
+        else if (wr.PhaseStep == "RespondingToConquestRefusal" && wr.PendingConquestRefusal is { } aiPcr)
+        {
+            WarConquestHeader = string.Empty;
+            WarResPhaseStatus = $"{aiPcr.Defender} is deciding whether to Cede or Refuse Conquest of {aiPcr.SpaceName} ({aiPcr.RefusalVpCost} VP)...";
         }
         else if (wr.PhaseStep == "SelectingWarTileCasualty" && wr.PendingCasualty is { } aiPc)
         {
@@ -5503,6 +5648,50 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                 });
             }
         }
+
+        WarAwiTerritoryOptions.Clear();
+        WarAwiFortOptions.Clear();
+        if (humanAwiReward && wr.PendingAwiReward is { } hawi)
+        {
+            foreach (var opt in hawi.TerritoryOptions)
+            {
+                int capturedIdx = opt.SpaceIdx;
+                WarAwiTerritoryOptions.Add(new WarAwiOptionItemViewModel
+                {
+                    SpaceIndex = opt.SpaceIdx,
+                    SpaceId = opt.SpaceId,
+                    Name = opt.Name,
+                    CurrentAlignment = opt.CurrentAlignment,
+                    IsFortRemoval = false,
+                    ActionLabel = opt.ActionLabel,
+                    SelectCommand = new AsyncRelayCommand(() => ExecuteHumanActionAsync(new ActionDto
+                    {
+                        Type = "ApplyAwiUsaFlag",
+                        SpaceIdx = capturedIdx
+                    }))
+                });
+            }
+            foreach (var opt in hawi.FortOptions)
+            {
+                int capturedIdx = opt.SpaceIdx;
+                WarAwiFortOptions.Add(new WarAwiOptionItemViewModel
+                {
+                    SpaceIndex = opt.SpaceIdx,
+                    SpaceId = opt.SpaceId,
+                    Name = opt.Name,
+                    CurrentAlignment = opt.CurrentAlignment,
+                    IsFortRemoval = true,
+                    ActionLabel = opt.ActionLabel,
+                    SelectCommand = new AsyncRelayCommand(() => ExecuteHumanActionAsync(new ActionDto
+                    {
+                        Type = "RemoveAwiFortFlag",
+                        SpaceIdx = capturedIdx
+                    }))
+                });
+            }
+        }
+        OnPropertyChanged(nameof(HasWarAwiTerritoryOptions));
+        OnPropertyChanged(nameof(HasWarAwiFortOptions));
 
         WarConquestTargets.Clear();
         if (humanConquest)

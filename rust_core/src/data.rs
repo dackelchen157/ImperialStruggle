@@ -33,6 +33,7 @@ pub enum Alignment {
     Britain,
     France,
     Spain,
+    Usa,
 }
 
 impl Alignment {
@@ -56,6 +57,7 @@ impl Alignment {
             "Britain" => Alignment::Britain,
             "France" => Alignment::France,
             "Spain" => Alignment::Spain,
+            "Usa" | "USA" => Alignment::Usa,
             _ => Alignment::Neutral,
         }
     }

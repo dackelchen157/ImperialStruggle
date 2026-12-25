@@ -1812,6 +1812,145 @@
                         </StackPanel>
                     </Border>
 
+                    <!-- Section 7.3 Interactive AWI USA / Canada Special Reward Panel (France) -->
+                    <Border DockPanel.Dock="Top"
+                            Visibility="{Binding IsWarAwiRewardActive, Converter={StaticResource BoolToVis}}"
+                            Background="#193354"
+                            BorderBrush="#60A5FA"
+                            BorderThickness="1.8"
+                            CornerRadius="7"
+                            Padding="12,10"
+                            Margin="0,0,0,10">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,6">
+                                <Button DockPanel.Dock="Right"
+                                        Content="Finish AWI Reward ✓"
+                                        Command="{Binding FinishWarAwiRewardCommand}"
+                                        Style="{StaticResource RoyalButtonStyle}"
+                                        Background="#235C3E"
+                                        BorderBrush="#7CE8A8"
+                                        Foreground="#FFFFFF"
+                                        FontSize="11.5"
+                                        FontWeight="Bold"
+                                        Padding="12,5" />
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding WarAwiRewardHeader}"
+                                               FontSize="13"
+                                               FontWeight="Bold"
+                                               Foreground="#FFD700" />
+                                    <TextBlock Text="{Binding WarAwiRewardPrompt}"
+                                               FontSize="11"
+                                               Foreground="#DCEEFF"
+                                               TextWrapping="Wrap"
+                                               Margin="0,2,0,0" />
+                                </StackPanel>
+                            </DockPanel>
+
+                            <StackPanel Visibility="{Binding HasWarAwiTerritoryOptions, Converter={StaticResource BoolToVis}}" Margin="0,2,0,4">
+                                <TextBlock Text="PLACE USA FLAGS (IMMUNE TO CP &amp; CANNOT BE REFUSED — IMMEDIATELY REMOVES NEWLY ISOLATED MARKETS):"
+                                           FontSize="10"
+                                           FontWeight="Bold"
+                                           Foreground="#93C5FD"
+                                           Margin="0,0,0,4" />
+                                <ItemsControl ItemsSource="{Binding WarAwiTerritoryOptions}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel Orientation="Horizontal" />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate DataType="{x:Type vm:WarAwiOptionItemViewModel}">
+                                            <Button Content="{Binding ActionLabel}"
+                                                    Command="{Binding SelectCommand}"
+                                                    ToolTip="{Binding ToolTipText}"
+                                                    Style="{StaticResource RoyalButtonStyle}"
+                                                    Background="#1E4A84"
+                                                    BorderBrush="#FFD700"
+                                                    Foreground="#FFFFFF"
+                                                    FontSize="11.5"
+                                                    FontWeight="Bold"
+                                                    Padding="11,6"
+                                                    Margin="0,0,8,6" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+
+                            <StackPanel Visibility="{Binding HasWarAwiFortOptions, Converter={StaticResource BoolToVis}}" Margin="0,2,0,0">
+                                <TextBlock Text="REMOVE NORTHERN COLONIES FORT FLAGS (OPTIONAL):"
+                                           FontSize="10"
+                                           FontWeight="Bold"
+                                           Foreground="#FDE68A"
+                                           Margin="0,0,0,4" />
+                                <ItemsControl ItemsSource="{Binding WarAwiFortOptions}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel Orientation="Horizontal" />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate DataType="{x:Type vm:WarAwiOptionItemViewModel}">
+                                            <Button Content="{Binding ActionLabel}"
+                                                    Command="{Binding SelectCommand}"
+                                                    ToolTip="{Binding ToolTipText}"
+                                                    Style="{StaticResource RoyalButtonStyle}"
+                                                    Background="#5B2130"
+                                                    BorderBrush="#FCA5A5"
+                                                    Foreground="#FFFFFF"
+                                                    FontSize="11.5"
+                                                    FontWeight="Bold"
+                                                    Padding="11,6"
+                                                    Margin="0,0,8,6" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Section 7.2.2 Interactive Territory Conquest Refusal Prompt (Cede vs Refuse for 3 VP / 5 VP) -->
+                    <Border DockPanel.Dock="Top"
+                            Visibility="{Binding IsWarConquestRefusalActive, Converter={StaticResource BoolToVis}}"
+                            Background="#52162A"
+                            BorderBrush="#FFD700"
+                            BorderThickness="1.8"
+                            CornerRadius="7"
+                            Padding="12,10"
+                            Margin="0,0,0,10">
+                        <StackPanel>
+                            <TextBlock Text="{Binding WarConquestRefusalHeader}"
+                                       FontSize="13"
+                                       FontWeight="Bold"
+                                       Foreground="#FFD700" />
+                            <TextBlock Text="{Binding WarConquestRefusalPrompt}"
+                                       FontSize="11.5"
+                                       Foreground="#FFE8EE"
+                                       TextWrapping="Wrap"
+                                       Margin="0,3,0,10" />
+                            <StackPanel Orientation="Horizontal">
+                                <Button Content="{Binding WarConquestRefuseButtonText}"
+                                        Command="{Binding RefuseWarConquestCommand}"
+                                        Style="{StaticResource RoyalButtonStyle}"
+                                        Background="#8F1D2B"
+                                        BorderBrush="#FFD700"
+                                        Foreground="#FFFFFF"
+                                        FontSize="12"
+                                        FontWeight="Bold"
+                                        Padding="14,7"
+                                        Margin="0,0,10,0" />
+                                <Button Content="{Binding WarConquestCedeButtonText}"
+                                        Command="{Binding CedeWarConquestCommand}"
+                                        Style="{StaticResource RoyalButtonStyle}"
+                                        Background="#331A45"
+                                        BorderBrush="#B99AD4"
+                                        Foreground="#F5EEDB"
+                                        FontSize="12"
+                                        FontWeight="SemiBold"
+                                        Padding="14,7" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
                     <!-- Rule 7.2.1 Interactive Conquest Point Spending Bar -->
                     <Border DockPanel.Dock="Top"
                             Visibility="{Binding IsWarConquestActive, Converter={StaticResource BoolToVis}}"

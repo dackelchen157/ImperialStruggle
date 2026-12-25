@@ -193,18 +193,23 @@ fn test_debt_limit_penalty_and_james_watt() {
     let data = load_repo_data();
     let mut state = GameState::new(&data, 19);
     state.tracks_mut(Faction::Britain).debt = 6; // at limit
-    state.add_debt(Faction::Britain, 2, &data);
-    assert_eq!(state.tracks(Faction::Britain).debt, 8);
+    let (added, ovf_vp) = state.add_debt(Faction::Britain, 2, &data);
+    assert_eq!(added, 0);
+    assert_eq!(ovf_vp, 2);
+    // Rule 6.3 Hard Cap: Debt clamps at debt_limit (6), never exceeding it!
+    assert_eq!(state.tracks(Faction::Britain).debt, 6);
     // Excess 2 Debt awards 2 VP to France (15 -> 17 toward France's 30 Auto Win)
     assert_eq!(state.vp, 17);
 
-    // With James Watt (M-19), no VP penalty for exceeding Debt Limit
+    // With James Watt (M-19), no VP penalty for overflowing Debt Limit (still clamped at 6)
     let watt_idx = data.ministry_cards.iter().find(|c| c.id == "M-19").unwrap().idx;
     state.tracks_mut(Faction::Britain).active_ministries[0] = Some(ActiveMinistrySlot {
         ministry_idx: watt_idx,
         is_revealed: false,
     });
-    state.add_debt(Faction::Britain, 2, &data);
+    let (_, watt_vp) = state.add_debt(Faction::Britain, 2, &data);
+    assert_eq!(watt_vp, 0);
+    assert_eq!(state.tracks(Faction::Britain).debt, 6);
     assert_eq!(state.vp, 17);
     assert!(
         state.tracks(Faction::Britain).active_ministries[0]
@@ -4933,9 +4938,16 @@ fn test_section_4_1_12_scoring_sequence_section_3_8_conflict_exclusion_global_de
     assert_eq!(preview.global_demand[1].winner, Some(Faction::France)); // Fish: -2 VP, +1 Debt
     assert_eq!(preview.global_demand[2].slot_number, 3);
     assert_eq!(preview.global_demand[2].winner, Some(Faction::France)); // Spice: -1 VP, -1 Debt
-    assert_eq!(preview.britain_debt_after, 6, "Britain excess Debt 7 > 6 must reset to Debt Limit 6");
+    assert_eq!(preview.britain_debt_after, 6, "Britain excess Debt must clamp at Debt Limit 6 under Rule 6.3");
     assert_eq!(preview.france_debt_after, 2, "France Debt 2 + 1 (Fish) - 1 (Spice) = 2");
-    assert!(preview.post_scoring_notes.iter().any(|n| n.contains("Debt Limit: Britain Debt 7 > Limit 6")));
+    assert!(
+        preview.global_demand[0]
+            .notes
+            .iter()
+            .any(|n| n.contains("Rule 6.3 Debt Limit Overflow: Britain clamped at 6")),
+        "Global Demand Tobacco +1 Debt at limit 6/6 must immediately clamp and log Rule 6.3 overflow: {:?}",
+        preview.global_demand[0].notes
+    );
 
     // Commit ResolveScoring -> MUST match preview 100% AND transition cleanly into Phase::WarResolution (WSS)!
     apply_action(&mut state, &data, &Action::ResolveScoring).unwrap();
@@ -6820,4 +6832,688 @@ fn test_section_5_6_5_and_5_6_6_squadron_construct_and_deploy_3mp_vs_2mp_audit()
         "AI AP Audit Ledger breakdown must show 2 MP (Relocate On-Map vs Enemy Squadron), got: {}",
         map_step.cost_breakdown
     );
+}
+
+#[test]
+fn test_rule_6_3_debt_limit_hard_cap_overflow_and_pushdown() {
+    use crate::data::ApType;
+    use crate::rules::{collect_public_action_logs, record_ap_audit_action, ApAuditRound};
+
+    let data = load_repo_data();
+    let mut state = GameState::new(&data, 6301);
+    apply_action(&mut state, &data, &Action::SetupTurn).unwrap();
+
+    // (a) Voluntary Debt (TakeDebtForAp) strictly blocked at debt_limit
+    state.phase = Phase::ActionRoundSpendAp;
+    state.active_player = Faction::Britain;
+    state.action_round = 1;
+    state.selected_tile = Some(0);
+    state.major_ap_type = Some(ApType::Economic);
+    state.major_ap_remaining = 3;
+    state.econ_ap = 3;
+    state.tracks_mut(Faction::Britain).debt_limit = 6;
+    state.tracks_mut(Faction::Britain).debt = 6;
+    state.debt_taken_this_ar = 0;
+
+    let legal = get_legal_actions(&state, &data);
+    assert!(
+        !legal.iter().any(|a| matches!(a, Action::TakeDebtForAp { .. })),
+        "Rule 6.3: TakeDebtForAp must be illegal when current_debt == debt_limit"
+    );
+    assert!(
+        apply_action(
+            &mut state,
+            &data,
+            &Action::TakeDebtForAp {
+                ap_type: ApType::Economic
+            }
+        )
+        .is_err(),
+        "Rule 6.3: apply_action must reject voluntary TakeDebtForAp at debt_limit"
+    );
+
+    // (b) Forced Debt overflow clamps at debt_limit and immediately awards 1 VP per overflow point to opponent
+    state.vp = 15;
+    state.tracks_mut(Faction::France).debt_limit = 6;
+    state.tracks_mut(Faction::France).debt = 5;
+    let (added_fr, ovf_fr) = state.add_debt(Faction::France, 3, &data);
+    assert_eq!(added_fr, 1, "Only 1 Debt fits between 5 and limit 6");
+    assert_eq!(ovf_fr, 2, "2 overflow points must become VP for Britain");
+    assert_eq!(
+        state.tracks(Faction::France).debt,
+        6,
+        "Rule 6.3: France current_debt must clamp at debt_limit (6)"
+    );
+    assert_eq!(
+        state.vp, 13,
+        "Britain gaining +2 VP from France overflow must move VP 15 -> 13 toward Britain (0)"
+    );
+
+    // (c) Reducing debt_limit below current_debt pushes current_debt down and awards 1 VP per point pushed down
+    state.last_debt_notes.clear();
+    state.vp = 15;
+    state.tracks_mut(Faction::Britain).debt_limit = 6;
+    state.tracks_mut(Faction::Britain).debt = 5;
+    let (lim_red, push_vp) = state.reduce_debt_limit(Faction::Britain, 3, &data);
+    assert_eq!(lim_red, 3);
+    assert_eq!(push_vp, 2, "Limit 6->3 pushes Debt 5->3 (2 points pushed down -> +2 VP to France)");
+    assert_eq!(state.tracks(Faction::Britain).debt_limit, 3);
+    assert_eq!(
+        state.tracks(Faction::Britain).debt,
+        3,
+        "Rule 6.3: current_debt must be pushed down to equal new debt_limit (3)"
+    );
+    assert_eq!(
+        state.vp, 17,
+        "France gaining +2 VP from Britain Debt Limit push-down must move VP 15 -> 17 toward France (30)"
+    );
+    assert!(
+        state
+            .last_debt_notes
+            .iter()
+            .any(|n| n.contains("Debt Limit Push-Down") && n.contains("5 → 3") && n.contains("+2 VP")),
+        "Push-down must emit clear Rule 6.3 audit note: {:?}",
+        state.last_debt_notes
+    );
+
+    // Verify Event Card ReduceOpponentDebtLimit (EV_13 Interest Payments or any card with ReduceOpponentDebtLimit)
+    // logs push-down cleanly into BOTH Action Log and AI AP Audit Ledger!
+    if let Some(ev_idx) = data.event_cards.iter().position(|c| {
+        matches!(
+            crate::effects::event_card_effect(c.number),
+            crate::effects::CardEffect::ReduceOpponentDebtLimit { .. }
+        )
+    }) {
+        let mut ev_state = GameState::new(&data, 6302);
+        apply_action(&mut ev_state, &data, &Action::SetupTurn).unwrap();
+        ev_state.phase = Phase::ActionRoundPlayEvent;
+        ev_state.active_player = Faction::Britain;
+        ev_state.action_round = 1;
+        ev_state.selected_tile = Some(0);
+        ev_state.card_zones[ev_idx] = CardZone::InBritainHand;
+        ev_state.tracks_mut(Faction::France).debt_limit = 6;
+        ev_state.tracks_mut(Faction::France).debt = 6;
+        ev_state.vp = 15;
+
+        let mut ledger: Vec<ApAuditRound> = vec![ApAuditRound {
+            turn: ev_state.turn,
+            action_round: ev_state.action_round,
+            faction: Faction::Britain,
+            tile_summary: "Test Tile".into(),
+            accrued_summary: "Test".into(),
+            start_dip: 0,
+            start_mil: 0,
+            start_econ: 3,
+            steps: Vec::new(),
+        }];
+        let before_ev = ev_state.clone();
+        let play_act = Action::PlayEventCard {
+            card_idx: ev_idx,
+            pay_tp: false,
+            target_space_idx: None,
+        };
+        apply_action(&mut ev_state, &data, &play_act).unwrap();
+        assert!(
+            ev_state.tracks(Faction::France).debt <= ev_state.tracks(Faction::France).debt_limit,
+            "Event ReduceOpponentDebtLimit must never leave debt > debt_limit"
+        );
+        assert!(ev_state.vp < 15, "Britain must gain VP from pushing down France's Debt at limit");
+
+        let pub_logs = collect_public_action_logs(&before_ev, &ev_state, &play_act, &data);
+        record_ap_audit_action(&mut ledger, &before_ev, &ev_state, &play_act, &data);
+        assert!(
+            pub_logs.iter().any(|l| l.contains("Rule 6.3 Debt Limit Push-Down")),
+            "Public Action Log must record Rule 6.3 Debt Limit push-down: {:?}",
+            pub_logs
+        );
+        assert!(
+            ledger[0]
+                .steps
+                .last()
+                .map_or(false, |s| s.cost_breakdown.contains("Rule 6.3 Debt Limit Push-Down")),
+            "AI AP Audit Ledger must record Rule 6.3 Debt Limit push-down: {:?}",
+            ledger[0].steps
+        );
+    }
+}
+
+#[test]
+fn test_section_7_2_1_cp_targets_and_7_2_2_refusing_territory_conquest() {
+    use crate::ai::heuristic::score_action_prior;
+    use crate::rules::{collect_public_action_logs, eligible_conquest_targets};
+    use crate::state::{ActiveWarResolutionState, ResolvedTheaterSummary, WarResolutionStep};
+
+    let data = load_repo_data();
+    let mut state = GameState::new(&data, 7220);
+    apply_action(&mut state, &data, &Action::SetupTurn).unwrap();
+
+    let gibraltar = data.space_idx("Space_056").unwrap();
+    let minorca = data.space_idx("Space_059").unwrap();
+    let hudson = data.space_idx("Space_001").unwrap();
+    let acadia = data.space_idx("Space_017").unwrap();
+    let biscay = data.space_idx("Space_044").unwrap(); // Naval space in WSS2
+
+    // Set up WSS1 & WSS2 interactive War Resolution with Britain holding 6 CP in WSS1
+    state.spaces[gibraltar].alignment = Alignment::France;
+    state.spaces[minorca].alignment = Alignment::France;
+    state.spaces[hudson].alignment = Alignment::France;
+    state.spaces[acadia].alignment = Alignment::France;
+    state.vp = 15;
+    state.phase = Phase::WarResolution;
+    state.active_player = Faction::Britain;
+
+    let war_snap = state.upcoming_war.clone().unwrap();
+    let make_th = |idx: usize, pos: u8, tag: &str, name: &str| ResolvedTheaterSummary {
+        theater_idx: idx,
+        position: pos,
+        tag: tag.into(),
+        name: name.into(),
+        is_used: true,
+        is_resolved: idx == 0,
+        ..Default::default()
+    };
+    state.active_war_resolution = Some(ActiveWarResolutionState {
+        war_code: WarCode::Wss,
+        abbreviation: "WSS".into(),
+        full_name: "War of the Spanish Succession".into(),
+        war_start_vp: 15,
+        current_theater_idx: 0,
+        phase_step: WarResolutionStep::SpendingConquestPoints,
+        theaters: vec![
+            make_th(0, 1, "WSS1", "Central Europe"),
+            make_th(1, 2, "WSS2", "Spain"),
+            make_th(2, 3, "WSS3", "Queen Anne's War"),
+            make_th(3, 4, "WSS4", "Jacobite Rebellion"),
+        ],
+        conquest_winner: Some(Faction::Britain),
+        conquest_cp_remaining: 6,
+        conquest_theater_tag: "WSS1".into(),
+        pending_casualties: Vec::new(),
+        pending_awi_reward: None,
+        refuse_conquest_used_this_war: [0, 0],
+        refused_territories_this_war: Vec::new(),
+        cp_naval_taken_this_war: Vec::new(),
+        pending_conquest_refusal: None,
+        atlantic_dominance_winner: None,
+        was_carryover_bonus: [0, 0],
+        war_snapshot: war_snap,
+    });
+
+    // 1. First refusal (3 VP): Britain spends 2 CP targeting French Gibraltar
+    let act_gib = Action::SpendWarConquestPoint {
+        space_idx: gibraltar,
+    };
+    apply_action(&mut state, &data, &act_gib).unwrap();
+    {
+        let awr = state.active_war_resolution.as_ref().unwrap();
+        assert_eq!(awr.phase_step, WarResolutionStep::RespondingToConquestRefusal);
+        assert_eq!(state.active_player, Faction::France);
+        assert_eq!(awr.conquest_cp_remaining, 4, "Attacker's 2 CP must be spent immediately");
+        let req = awr.pending_conquest_refusal.as_ref().unwrap();
+        assert_eq!(req.refusal_vp_cost, 3, "1st refusal in a War costs 3 VP");
+    }
+    assert_eq!(
+        state.spaces[gibraltar].alignment,
+        Alignment::France,
+        "Territory must not flip while awaiting defender's Section 7.2.2 decision"
+    );
+
+    // Legal actions for France are strictly Cede (false) and Refuse (true)
+    let legal_def = get_legal_actions(&state, &data);
+    assert_eq!(legal_def.len(), 2);
+    assert!(legal_def.contains(&Action::RespondToConquestRefusal { refuse: false }));
+    assert!(legal_def.contains(&Action::RespondToConquestRefusal { refuse: true }));
+
+    // France REFUSES Gibraltar -> pays 3 VP to Britain (15 -> 12), retains Gibraltar, Gibraltar blocked for rest of War!
+    let before_ref1 = state.clone();
+    apply_action(&mut state, &data, &Action::RespondToConquestRefusal { refuse: true }).unwrap();
+    let ref1_logs = collect_public_action_logs(
+        &before_ref1,
+        &state,
+        &Action::RespondToConquestRefusal { refuse: true },
+        &data,
+    );
+    assert!(
+        ref1_logs.iter().any(|l| l.contains("REFUSES") && l.contains("3 VP")),
+        "Action log must record Section 7.2.2 refusal and 3 VP payment: {:?}",
+        ref1_logs
+    );
+    assert_eq!(state.vp, 12, "Britain gains +3 VP (15 -> 12 toward 0)");
+    assert_eq!(state.spaces[gibraltar].alignment, Alignment::France, "Gibraltar remains French");
+    assert_eq!(state.active_player, Faction::Britain);
+    {
+        let awr = state.active_war_resolution.as_ref().unwrap();
+        assert_eq!(awr.phase_step, WarResolutionStep::SpendingConquestPoints);
+        assert_eq!(awr.conquest_cp_remaining, 4, "Britain's 2 CP stays spent");
+        assert_eq!(awr.refuse_conquest_used_this_war[Faction::France.idx()], 1);
+        assert!(awr.refused_territories_this_war.contains(&gibraltar));
+    }
+    assert!(
+        !eligible_conquest_targets(&state, Faction::Britain, 4, "WSS1", &data)
+            .iter()
+            .any(|&(idx, _)| idx == gibraltar),
+        "Section 7.2.2: Refused Territory (Gibraltar) must be blocked from CP conquest for the rest of this War!"
+    );
+
+    // 2. Second refusal (5 VP): Britain spends 2 CP targeting French Minorca -> France refuses for 5 VP (12 -> 7)
+    apply_action(
+        &mut state,
+        &data,
+        &Action::SpendWarConquestPoint { space_idx: minorca },
+    )
+    .unwrap();
+    assert_eq!(
+        state
+            .active_war_resolution
+            .as_ref()
+            .unwrap()
+            .pending_conquest_refusal
+            .as_ref()
+            .unwrap()
+            .refusal_vp_cost,
+        5,
+        "2nd refusal in a War must cost 5 VP"
+    );
+
+    // Verify AI heuristic refuses safely when comfortable, and NEVER refuses if paying 5 VP would cause Sudden-Death defeat!
+    state.vp = 5; // Paying 5 VP to Britain would drop VP to 0 -> instant British win!
+    let refuse_score_sd = score_action_prior(
+        &state,
+        &Action::RespondToConquestRefusal { refuse: true },
+        Faction::France,
+        &data,
+    );
+    let cede_score_sd = score_action_prior(
+        &state,
+        &Action::RespondToConquestRefusal { refuse: false },
+        Faction::France,
+        &data,
+    );
+    assert!(
+        cede_score_sd > refuse_score_sd,
+        "AI must NEVER refuse conquest if paying VP hands attacker Sudden-Death victory (cede={} vs refuse={})",
+        cede_score_sd,
+        refuse_score_sd
+    );
+    state.vp = 12;
+
+    apply_action(&mut state, &data, &Action::RespondToConquestRefusal { refuse: true }).unwrap();
+    assert_eq!(state.vp, 7, "2nd refusal pays 5 VP to Britain (12 -> 7)");
+    assert_eq!(state.spaces[minorca].alignment, Alignment::France);
+    assert_eq!(
+        state.active_war_resolution.as_ref().unwrap().refuse_conquest_used_this_war
+            [Faction::France.idx()],
+        2
+    );
+    assert!(
+        !eligible_conquest_targets(&state, Faction::Britain, 2, "WSS1", &data)
+            .iter()
+            .any(|&(idx, _)| idx == minorca),
+        "Minorca must also be blocked from CP conquest for the rest of this War"
+    );
+
+    // 3. Third enemy Territory in the same War (already 2/2 refusals used) -> flips immediately with NO refusal prompt!
+    apply_action(
+        &mut state,
+        &data,
+        &Action::SpendWarConquestPoint { space_idx: hudson },
+    )
+    .unwrap();
+    assert_eq!(
+        state.spaces[hudson].alignment,
+        Alignment::Britain,
+        "After 2/2 refusals used this War, 3rd enemy Territory must flip immediately"
+    );
+    assert_eq!(
+        state.active_war_resolution.as_ref().unwrap().phase_step,
+        WarResolutionStep::ShowingTheaterResult
+    );
+
+    // 4. Section 7.2.1.1: Verify Naval space takes 1 CP and can be taken at most once per War
+    state.tracks_mut(Faction::Britain).navy_box_squadrons = 1;
+    state.spaces[biscay].squadron = Some(Faction::France);
+    {
+        let awr = state.active_war_resolution.as_mut().unwrap();
+        awr.current_theater_idx = 1;
+        awr.conquest_theater_tag = "WSS2".into();
+        awr.conquest_winner = Some(Faction::Britain);
+        awr.conquest_cp_remaining = 2;
+        awr.phase_step = WarResolutionStep::SpendingConquestPoints;
+    }
+    state.active_player = Faction::Britain;
+    let wss2_targets = eligible_conquest_targets(&state, Faction::Britain, 2, "WSS2", &data);
+    assert!(
+        wss2_targets.contains(&(biscay, 1)),
+        "Section 7.2.1.1: Bay of Biscay Naval space in WSS2 must be eligible for 1 CP"
+    );
+    apply_action(
+        &mut state,
+        &data,
+        &Action::SpendWarConquestPoint { space_idx: biscay },
+    )
+    .unwrap();
+    assert_eq!(state.spaces[biscay].squadron, Some(Faction::Britain));
+    assert!(
+        state
+            .active_war_resolution
+            .as_ref()
+            .unwrap()
+            .cp_naval_taken_this_war
+            .contains(&biscay),
+        "Biscay must be recorded as taken via CP this War"
+    );
+    // Even if Biscay were vacated later in the same War, it cannot be taken via CP a second time in the same War!
+    state.spaces[biscay].squadron = None;
+    state.tracks_mut(Faction::Britain).navy_box_squadrons = 1;
+    assert!(
+        !eligible_conquest_targets(&state, Faction::Britain, 1, "WSS2", &data)
+            .iter()
+            .any(|&(idx, _)| idx == biscay),
+        "Section 7.2.1.1: Naval space taken via CP cannot be taken again in the same War"
+    );
+    let _ = acadia;
+}
+
+#[test]
+fn test_section_7_3_awi_usa_canada_rewards_isolated_market_removal_and_usa_immunity() {
+    use crate::data::{Region, SpaceCategory};
+    use crate::effects::has_any_usa_flag_on_map;
+    use crate::rules::{can_conquer_space_via_cp, compute_market_isolated};
+    use crate::state::{ActiveMinistrySlot, WarResolutionStep};
+    let data = load_repo_data();
+    let mut state = GameState::new(&data, 7301);
+
+    let nc = data.space_idx("Space_028").expect("Northern Colonies");
+    let carolinas = data.space_idx("Space_062").expect("Carolinas");
+    let san_agustin = data.space_idx("Space_065").expect("San Agustín");
+    let quebec = data.space_idx("Space_004").expect("Québec & Montreal");
+    let champlain = data.space_idx("Space_008").expect("Champlain Valley");
+    let ohio_forks = data.space_idx("Space_023").expect("Ohio Forks");
+
+    // Clear all map alignments & squadrons for deterministic isolation & bonus strength test
+    for sp in &mut state.spaces {
+        sp.alignment = Alignment::Neutral;
+        sp.squadron = None;
+        sp.conflict_markers = 0;
+        sp.conflict_source = None;
+        sp.fort_damaged = false;
+    }
+
+    // Set up British Territories & Forts in North America, plus a British Market anchored ONLY by Northern Colonies
+    state.spaces[nc].alignment = Alignment::Britain;
+    state.spaces[carolinas].alignment = Alignment::Britain;
+    state.spaces[san_agustin].alignment = Alignment::Britain;
+    state.spaces[quebec].alignment = Alignment::Britain;
+    state.spaces[champlain].alignment = Alignment::Britain;
+    state.spaces[ohio_forks].alignment = Alignment::Britain;
+
+    // Pick a North America Market directly adjacent to Northern Colonies (and make sure no other supply anchor touches it)
+    let isolated_mkt = data.spaces[nc]
+        .adjacent
+        .iter()
+        .copied()
+        .find(|&nb| data.spaces[nb].category == SpaceCategory::Market)
+        .expect("Northern Colonies must have at least one adjacent Market");
+    state.spaces[isolated_mkt].alignment = Alignment::Britain;
+    assert!(
+        !compute_market_isolated(&state, isolated_mkt, &data),
+        "Before USA Flag placement, Market adjacent to British Northern Colonies is NOT isolated"
+    );
+
+    // Also place a supplied British Market anchored by a British Naval Squadron so we verify it is NOT removed
+    let supplied_mkt = data
+        .map_space_indices
+        .iter()
+        .copied()
+        .find(|&idx| {
+            idx != isolated_mkt
+                && data.spaces[idx].category == SpaceCategory::Market
+                && data.spaces[idx].region == Region::NorthAmerica
+                && data.spaces[idx]
+                    .adjacent
+                    .iter()
+                    .any(|&nb| data.spaces[nb].category == SpaceCategory::Naval)
+        })
+        .expect("North America must have a coastal Market adjacent to a Naval space");
+    let anchor_naval = data.spaces[supplied_mkt]
+        .adjacent
+        .iter()
+        .copied()
+        .find(|&nb| data.spaces[nb].category == SpaceCategory::Naval)
+        .unwrap();
+    state.spaces[supplied_mkt].alignment = Alignment::Britain;
+    state.spaces[anchor_naval].squadron = Some(Faction::Britain);
+
+    // Configure AWI War Turn where France wins AWI1 by margin 5+ (triggering BOTH USA + Canada rewards!)
+    state.turn = 6;
+    state.era = Era::Revolution;
+    state.vp = 15;
+    state.pending_war = Some(WarCode::Awi);
+    state.setup_upcoming_war(WarCode::Awi, &data);
+    // Give France overwhelming tile strength in AWI1 (index 0) so France wins by >= 5
+    let mut strong_fr_tiles: Vec<(usize, i8)> = data
+        .war_tiles
+        .iter()
+        .enumerate()
+        .filter(|(_, wt)| wt.war_code == Some(WarCode::Awi) && wt.faction == Faction::France)
+        .map(|(i, wt)| (i, wt.strength))
+        .collect();
+    strong_fr_tiles.sort_by(|a, b| b.1.cmp(&a.1));
+    let strong_fr_tiles: Vec<usize> = strong_fr_tiles.into_iter().take(4).map(|(i, _)| i).collect();
+    let weak_br_tile = data
+        .war_tiles
+        .iter()
+        .enumerate()
+        .filter(|(_, wt)| wt.war_code == Some(WarCode::Awi) && wt.faction == Faction::Britain)
+        .min_by_key(|(_, wt)| wt.strength)
+        .map(|(i, _)| i)
+        .unwrap();
+    if let Some(ref mut uw) = state.upcoming_war {
+        uw.theaters[0].france_tiles = strong_fr_tiles.clone();
+        uw.theaters[0].france_tile_count = strong_fr_tiles.len() as u8;
+        uw.theaters[0].britain_tiles = vec![weak_br_tile];
+        uw.theaters[0].britain_tile_count = 1;
+    }
+    state.phase = Phase::WarResolution;
+    state.active_player = Faction::Britain;
+
+    // Start interactive War Resolution -> Theater 1 (AWI1) resolves -> enters SelectingAwiSpecialReward for France!
+    apply_action(&mut state, &data, &Action::ResolveNextWarTheater).unwrap();
+    {
+        let awr = state.active_war_resolution.as_ref().unwrap();
+        assert_eq!(awr.theaters[0].winner, Some(Faction::France));
+        assert!(
+            awr.theaters[0].margin >= 5,
+            "France must win AWI1 by 5+ to unlock both USA and Canada rewards (got {})",
+            awr.theaters[0].margin
+        );
+        assert_eq!(
+            awr.phase_step,
+            WarResolutionStep::SelectingAwiSpecialReward,
+            "AWI1 French win must pause in SelectingAwiSpecialReward (never Section 7.2.2 refusal!)"
+        );
+        assert_eq!(state.active_player, Faction::France);
+        let awi = awr.pending_awi_reward.as_ref().unwrap();
+        assert!(awi.include_usa_reward);
+        assert!(awi.include_canada_reward);
+        assert!(awi.remaining_usa_territories.contains(&nc));
+        assert!(awi.remaining_usa_territories.contains(&carolinas));
+        assert!(awi.remaining_usa_territories.contains(&san_agustin));
+        assert!(awi.remaining_usa_territories.contains(&quebec));
+        assert!(awi.remaining_nc_forts.contains(&champlain));
+        assert!(awi.remaining_nc_forts.contains(&ohio_forks));
+    }
+
+    // Place USA Flag on Northern Colonies -> NO Section 7.2.2 refusal prompt, Alignment::Usa set,
+    // and `isolated_mkt` loses its British flag IMMEDIATELY while `supplied_mkt` stays British!
+    apply_action(&mut state, &data, &Action::ApplyAwiUsaFlag { space_idx: nc }).unwrap();
+    assert_eq!(state.spaces[nc].alignment, Alignment::Usa);
+    assert!(has_any_usa_flag_on_map(&state, &data));
+    assert_eq!(
+        state.spaces[isolated_mkt].alignment,
+        Alignment::Neutral,
+        "Section 7.3: Market isolated by USA Flag placement must have its flag removed immediately"
+    );
+    assert_eq!(
+        state.spaces[supplied_mkt].alignment,
+        Alignment::Britain,
+        "Market still anchored by British Naval Squadron must retain its flag"
+    );
+    assert_eq!(
+        state.active_war_resolution.as_ref().unwrap().phase_step,
+        WarResolutionStep::SelectingAwiSpecialReward,
+        "Placing USA Flag must never trigger Section 7.2.2 refusal"
+    );
+
+    // Place USA Flag on Québec & Montreal (Canada 5+ reward) and remove British flag from Champlain Valley
+    apply_action(&mut state, &data, &Action::ApplyAwiUsaFlag { space_idx: quebec }).unwrap();
+    assert_eq!(state.spaces[quebec].alignment, Alignment::Usa);
+    apply_action(&mut state, &data, &Action::RemoveAwiFortFlag { space_idx: champlain }).unwrap();
+    assert_eq!(state.spaces[champlain].alignment, Alignment::Neutral);
+
+    // Finish AWI Special Reward -> advances cleanly to ShowingTheaterResult
+    apply_action(&mut state, &data, &Action::FinishAwiSpecialReward).unwrap();
+    assert_eq!(
+        state.active_war_resolution.as_ref().unwrap().phase_step,
+        WarResolutionStep::ShowingTheaterResult
+    );
+
+    // Section 7.3 USA Flag Immunity: Neither Britain nor France may take a USA-flagged Territory via CP!
+    assert!(
+        !can_conquer_space_via_cp(&state, Faction::Britain, nc, &data),
+        "Section 7.3: Britain cannot conquer a USA-flagged Territory with Conquest Points"
+    );
+    assert!(
+        !can_conquer_space_via_cp(&state, Faction::France, nc, &data),
+        "Section 7.3: France cannot conquer a USA-flagged Territory with Conquest Points"
+    );
+    assert!(
+        !can_conquer_space_via_cp(&state, Faction::Britain, quebec, &data),
+        "Section 7.3: Québec & Montreal with USA Flag is immune to Conquest Points"
+    );
+
+    // Also verify Section 7.3 Jacobite Defeat permanently removes M-4 Jacobite Uprisings
+    let m4_idx = data
+        .ministry_cards
+        .iter()
+        .position(|m| m.id == "M-4")
+        .expect("M-4 Jacobite Uprisings");
+    state.tracks_mut(Faction::France).active_ministries[0] = Some(ActiveMinistrySlot {
+        ministry_idx: m4_idx,
+        is_revealed: false,
+    });
+    state.removed_ministries[m4_idx] = false;
+    state.jacobite_defeated = false;
+    // Simulate WAS4 British win by 2+ via M-20 / apply_jacobite_defeat path (select M-20 in Turn 5)
+    let mut jb_state = GameState::new(&data, 7302);
+    jb_state.era = Era::Revolution;
+    jb_state.turn = 5;
+    jb_state.phase = Phase::MinistrySelection;
+    jb_state.active_player = Faction::Britain;
+    jb_state.tracks_mut(Faction::France).active_ministries[0] = Some(ActiveMinistrySlot {
+        ministry_idx: m4_idx,
+        is_revealed: false,
+    });
+    let m20_idx = data
+        .ministry_cards
+        .iter()
+        .position(|m| m.id == "M-20")
+        .expect("M-20 Papacy-Hanover Negotiations");
+    apply_action(&mut jb_state, &data, &Action::SelectMinistry { ministry_idx: m20_idx }).unwrap();
+    assert!(jb_state.jacobite_defeated);
+    assert!(jb_state.removed_ministries[m4_idx]);
+    assert!(
+        jb_state.tracks(Faction::France).active_ministries[0].is_none(),
+        "Jacobite Defeat must immediately remove M-4 from France's active Ministry slots"
+    );
+}
+
+#[test]
+fn test_section_7_4_war_victory_check_maximum_spoils_sweep() {
+    use crate::rules::{
+        check_war_max_spoils_sweep, collect_public_action_logs, theater_max_spoils_margin,
+    };
+    use crate::state::{ActiveWarResolutionState, ResolvedTheaterSummary, WarResolutionStep};
+    let data = load_repo_data();
+    let mut state = GameState::new(&data, 7401);
+    state.turn = 1;
+    state.vp = 15;
+    state.pending_war = Some(WarCode::Wss);
+    state.setup_upcoming_war(WarCode::Wss, &data);
+    let war_snap = state.upcoming_war.clone().unwrap();
+
+    // Helper to build a resolved WSS ActiveWarResolutionState with given British margins
+    let build_wss_awr = |margins: [u8; 4]| {
+        let tags = ["WSS1", "WSS2", "WSS3", "WSS4"];
+        let names = ["Central Europe", "Spain", "Queen Anne's War", "Jacobite Rebellion"];
+        let theaters: Vec<ResolvedTheaterSummary> = (0..4)
+            .map(|i| ResolvedTheaterSummary {
+                theater_idx: i,
+                position: (i + 1) as u8,
+                tag: tags[i].into(),
+                name: names[i].into(),
+                is_used: true,
+                is_resolved: true,
+                winner: Some(Faction::Britain),
+                margin: margins[i],
+                ..Default::default()
+            })
+            .collect();
+        ActiveWarResolutionState {
+            war_code: WarCode::Wss,
+            abbreviation: "WSS".into(),
+            full_name: "War of the Spanish Succession".into(),
+            war_start_vp: 15,
+            current_theater_idx: 3,
+            phase_step: WarResolutionStep::WarSummary,
+            theaters,
+            conquest_winner: None,
+            conquest_cp_remaining: 0,
+            conquest_theater_tag: String::new(),
+            pending_casualties: Vec::new(),
+            pending_awi_reward: None,
+            refuse_conquest_used_this_war: [0, 0],
+            refused_territories_this_war: Vec::new(),
+            cp_naval_taken_this_war: Vec::new(),
+            pending_conquest_refusal: None,
+            atlantic_dominance_winner: None,
+            was_carryover_bonus: [0, 0],
+            war_snapshot: war_snap.clone(),
+        }
+    };
+
+    // 1. Falling 1 short of max bracket in even ONE theater (WSS4 = 4 instead of 5) -> NO immediate victory!
+    let near_sweep = build_wss_awr([5, 4, 4, 4]);
+    assert_eq!(check_war_max_spoils_sweep(&near_sweep), None);
+    let mut s_no_sweep = state.clone();
+    s_no_sweep.phase = Phase::WarResolution;
+    s_no_sweep.active_war_resolution = Some(near_sweep);
+    apply_action(&mut s_no_sweep, &data, &Action::AdvanceWarTheater).unwrap();
+    assert_eq!(s_no_sweep.phase, Phase::TurnSetup, "Non-sweep must advance normally to Turn 2");
+    assert_eq!(s_no_sweep.turn, 2);
+    assert_eq!(s_no_sweep.winner, None);
+
+    // 2. Sweeping EVERY theater of WSS at max spoils (5, 4, 4, 5) -> IMMEDIATE VICTORY even with VP = 15!
+    let full_sweep = build_wss_awr([5, 4, 4, 5]);
+    assert_eq!(check_war_max_spoils_sweep(&full_sweep), Some(Faction::Britain));
+    let mut s_sweep = state.clone();
+    s_sweep.vp = 15; // Mid-track VP, NOT sudden death!
+    s_sweep.phase = Phase::WarResolution;
+    s_sweep.active_war_resolution = Some(full_sweep);
+    let before_finish = s_sweep.clone();
+    apply_action(&mut s_sweep, &data, &Action::AdvanceWarTheater).unwrap();
+    let logs = collect_public_action_logs(&before_finish, &s_sweep, &Action::AdvanceWarTheater, &data);
+    assert_eq!(s_sweep.phase, Phase::GameOver, "Section 7.4 max-spoils sweep must end game immediately");
+    assert_eq!(s_sweep.winner, Some(Faction::Britain));
+    assert!(
+        logs.iter().any(|l| l.contains("Section 7.4") && l.contains("IMMEDIATE VICTORY")),
+        "Action log must announce Section 7.4 Immediate Victory: {:?}",
+        logs
+    );
+
+    // 3. Verify asymmetric AWI1 max margin thresholds (France needs 5+, Britain needs 4+)
+    assert_eq!(theater_max_spoils_margin(WarCode::Awi, 0, Faction::France), 5);
+    assert_eq!(theater_max_spoils_margin(WarCode::Awi, 0, Faction::Britain), 4);
+    assert_eq!(theater_max_spoils_margin(WarCode::Was, 3, Faction::France), 4);
+    assert_eq!(theater_max_spoils_margin(WarCode::Was, 3, Faction::Britain), 3);
 }

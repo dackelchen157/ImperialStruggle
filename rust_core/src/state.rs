@@ -238,13 +238,47 @@ pub enum WarResolutionStep {
     /// Affected player must choose which eligible Squadron to retire or Fort to damage
     /// when a revealed War Tile effect has 2+ valid targets in the active Theater.
     SelectingWarTileCasualty,
+    /// Section 7.3: France chooses which eligible AWI Territories (`Northern Colonies`, `Carolinas`,
+    /// `San Agustín`, plus `Québec & Montreal` on 5+ Canada reward) receive USA Flags and which
+    /// Northern Colonies sub-Region Forts have their flags removed (immediately sweeping Isolated Markets).
+    SelectingAwiSpecialReward,
     /// Current theater's winner has Conquest Points (`conquest_cp_remaining > 0`) to spend immediately
-    /// on eligible Territories in this theater before the next theater resolves (Rule 7.2.1).
+    /// on eligible Territories/Forts/Markets/Naval spaces in this theater before the next theater resolves (Rule 7.2.1).
     SpendingConquestPoints,
+    /// Section 7.2.2: Defender must choose to Cede their targeted Territory or Refuse Territory Conquest
+    /// (paying 3 VP on 1st use in this War, or 5 VP on 2nd use; attacker's CP stays spent and Territory is blocked).
+    RespondingToConquestRefusal,
     /// Current theater is resolved and CP spending is complete; waiting to advance to the next theater.
     ShowingTheaterResult,
     /// All active theaters in this War are resolved; waiting to finish the War and advance to next Turn.
     WarSummary,
+}
+
+/// Section 7.3: Pending interactive AWI Theater 1 Special Reward for France
+/// (USA Independence reward on 1+ margin; Canada reward on 5+ margin).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PendingAwiSpecialReward {
+    pub include_usa_reward: bool,
+    pub include_canada_reward: bool,
+    pub theater_idx: usize,
+    /// Territories France may still choose to place a USA Flag on (`Alignment::Usa`).
+    pub remaining_usa_territories: Vec<usize>,
+    /// Flagged Northern Colonies sub-Region Forts (`Champlain Valley`, `Ohio Forks`)
+    /// whose flags France may choose to remove.
+    pub remaining_nc_forts: Vec<usize>,
+}
+
+/// Section 7.2.2: Pending decision for `defender` when `attacker` spends Conquest Points
+/// to seize an enemy-controlled Territory (and `defender` has < 2 refusals used this War).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PendingConquestRefusal {
+    pub attacker: Faction,
+    pub defender: Faction,
+    pub space_idx: usize,
+    pub theater_idx: usize,
+    pub cp_spent: u8,
+    /// 3 VP on 1st refusal in this War; 5 VP on 2nd refusal in this War.
+    pub refusal_vp_cost: i8,
 }
 
 /// Kind of interactive casualty choice triggered by a revealed War Tile effect.
@@ -314,6 +348,21 @@ pub struct ActiveWarResolutionState {
     /// Queued interactive War Tile casualty choices (when >= 2 eligible Squadrons/Forts exist).
     #[serde(default)]
     pub pending_casualties: Vec<PendingWarTileCasualty>,
+    /// Section 7.2.2: Number of times each faction `[Britain, France]` has refused Territory conquest this War (max 2).
+    #[serde(default)]
+    pub refuse_conquest_used_this_war: [u8; 2],
+    /// Section 7.2.2: Territories refused during this War (cannot be retaken with CP for the remainder of the War).
+    #[serde(default)]
+    pub refused_territories_this_war: Vec<usize>,
+    /// Section 7.2.1.1: Naval spaces taken via CP Squadron deployment during this War (at most once per War).
+    #[serde(default)]
+    pub cp_naval_taken_this_war: Vec<usize>,
+    /// Section 7.2.2: Pending Cede vs Refuse decision when an attacker targets an enemy Territory with CP.
+    #[serde(default)]
+    pub pending_conquest_refusal: Option<PendingConquestRefusal>,
+    /// Section 7.3: Pending AWI USA / Canada special reward choices for France.
+    #[serde(default)]
+    pub pending_awi_reward: Option<PendingAwiSpecialReward>,
     pub atlantic_dominance_winner: Option<Faction>,
     pub was_carryover_bonus: [u8; 2],
     /// Snapshot of the `UpcomingWarState` being resolved across theaters 0..theater_count.
@@ -583,6 +632,10 @@ pub struct GameState {
     pub active_war_resolution: Option<ActiveWarResolutionState>,
     /// Last War net signed VP swing (`after_vp - war_start_vp`, positive = Britain, negative = France).
     pub last_war_vp_swing: i8,
+    /// Rule 6.3: Transient Debt Limit overflow / Debt Limit push-down VP notes from the most recent action
+    /// (surfaced in both the Action Log and AI AP Audit Ledger).
+    #[serde(default)]
+    pub last_debt_notes: Vec<String>,
 
     /// Deterministic PRNG for shuffles, Global Demand draws, and War tile draws.
     pub rng: FastRng,
@@ -713,6 +766,7 @@ impl GameState {
             pending_bonus_war_tile: None,
             active_war_resolution: None,
             last_war_vp_swing: 0,
+            last_debt_notes: Vec::new(),
             rng,
         };
 
@@ -1264,30 +1318,108 @@ impl GameState {
         }
     }
 
-    /// Adds Debt to `faction`. Exceeding Debt Limit awards 1 VP per excess Debt to opponent
-    /// (unless blocked by James Watt Ministry card).
-    pub fn add_debt(&mut self, faction: Faction, amount: u8, data: &GameData) {
+    /// Rule 6.3: Adds forced Debt to `faction` while strictly enforcing the hard cap
+    /// `0 <= current_debt <= debt_limit`. Clamps `debt` at `debt_limit` and immediately
+    /// awards 1 VP to the opponent for every overflow point that cannot fit under `debt_limit`
+    /// (unless blocked by M-19 James Watt). Returns `(debt_added, overflow_vp_awarded)`.
+    pub fn add_debt(&mut self, faction: Faction, amount: u8, data: &GameData) -> (u8, u8) {
+        self.add_debt_internal(faction, amount, false, data)
+    }
+
+    /// Deferred-VP variant of `add_debt` used during Peace Step 12 Scoring (so Sudden-Death VP
+    /// is checked cleanly in Peace Step 13 after all scoring steps finish).
+    pub fn add_debt_deferred(&mut self, faction: Faction, amount: u8, data: &GameData) -> (u8, u8) {
+        self.add_debt_internal(faction, amount, true, data)
+    }
+
+    fn add_debt_internal(
+        &mut self,
+        faction: Faction,
+        amount: u8,
+        deferred_vp: bool,
+        data: &GameData,
+    ) -> (u8, u8) {
         if amount == 0 {
-            return;
+            return (0, 0);
         }
         let has_james_watt = self.has_active_ministry(faction, "M-19", data);
-        let t = self.tracks_mut(faction);
-        let prev = t.debt;
-        let new_debt = prev.saturating_add(amount);
-        t.debt = new_debt;
-        let limit = t.debt_limit;
-        if new_debt > limit {
+        let prev = self.tracks(faction).debt;
+        let limit = self.tracks(faction).debt_limit;
+        let new_raw = prev.saturating_add(amount);
+        let clamped = new_raw.min(limit);
+        let added = clamped.saturating_sub(prev);
+        let overflow = new_raw.saturating_sub(limit);
+        self.tracks_mut(faction).debt = clamped;
+
+        if overflow > 0 {
             if has_james_watt {
                 self.reveal_ministry(faction, "M-19", data);
+                self.last_debt_notes.push(format!(
+                    "Rule 6.3 Debt Limit: {:?} Debt clamped at limit {} (+{} overflow blocked by M-19 James Watt, 0 VP lost)",
+                    faction, limit, overflow
+                ));
+                return (added, 0);
             } else {
-                let excess_before = prev.saturating_sub(limit);
-                let excess_after = new_debt.saturating_sub(limit);
-                let penalty = excess_after.saturating_sub(excess_before) as i8;
-                if penalty > 0 {
-                    self.score_vp_for(faction.opponent(), penalty);
+                if deferred_vp {
+                    self.score_vp_for_deferred(faction.opponent(), overflow as i8);
+                } else {
+                    self.score_vp_for(faction.opponent(), overflow as i8);
                 }
+                self.last_debt_notes.push(format!(
+                    "Rule 6.3 Debt Limit Overflow: {:?} Debt clamped at {} (+{} overflow → {:?} gains +{} VP)",
+                    faction,
+                    limit,
+                    overflow,
+                    faction.opponent(),
+                    overflow
+                ));
+                return (added, overflow);
             }
         }
+        (added, 0)
+    }
+
+    /// Rule 6.3: Reduces `faction`'s `debt_limit` by `amount` (floored at 0).
+    /// If the new `debt_limit` drops below `current_debt`, pushes `current_debt` down to equal
+    /// `debt_limit` and immediately awards 1 VP to the opponent for each point pushed down
+    /// (unless blocked by M-19 James Watt). Returns `(limit_reduced, pushdown_vp_awarded)`.
+    pub fn reduce_debt_limit(&mut self, faction: Faction, amount: u8, data: &GameData) -> (u8, u8) {
+        if amount == 0 {
+            return (0, 0);
+        }
+        let has_james_watt = self.has_active_ministry(faction, "M-19", data);
+        let old_limit = self.tracks(faction).debt_limit;
+        let new_limit = old_limit.saturating_sub(amount);
+        let limit_reduced = old_limit.saturating_sub(new_limit);
+        self.tracks_mut(faction).debt_limit = new_limit;
+
+        let old_debt = self.tracks(faction).debt;
+        let pushed_down = old_debt.saturating_sub(new_limit);
+        if pushed_down > 0 {
+            self.tracks_mut(faction).debt = new_limit;
+            if has_james_watt {
+                self.reveal_ministry(faction, "M-19", data);
+                self.last_debt_notes.push(format!(
+                    "Rule 6.3 Debt Limit Push-Down: {:?} Debt Limit {} → {}, Debt {} → {} (M-19 James Watt prevents +{} VP loss)",
+                    faction, old_limit, new_limit, old_debt, new_limit, pushed_down
+                ));
+                return (limit_reduced, 0);
+            } else {
+                self.score_vp_for(faction.opponent(), pushed_down as i8);
+                self.last_debt_notes.push(format!(
+                    "Rule 6.3 Debt Limit Push-Down: {:?} Debt Limit {} → {}, Debt {} → {} → {:?} gains +{} VP",
+                    faction,
+                    old_limit,
+                    new_limit,
+                    old_debt,
+                    new_limit,
+                    faction.opponent(),
+                    pushed_down
+                ));
+                return (limit_reduced, pushed_down);
+            }
+        }
+        (limit_reduced, 0)
     }
 
     pub fn reduce_debt(&mut self, faction: Faction, amount: u8) -> u8 {

@@ -385,6 +385,7 @@ public sealed class BoardSpaceViewModel : ViewModelBase
                 OnPropertyChanged(nameof(IsBritain));
                 OnPropertyChanged(nameof(IsFrance));
                 OnPropertyChanged(nameof(IsSpain));
+                OnPropertyChanged(nameof(IsUsa));
                 OnPropertyChanged(nameof(IsNeutral));
                 OnPropertyChanged(nameof(ToolTipText));
             }
@@ -394,6 +395,7 @@ public sealed class BoardSpaceViewModel : ViewModelBase
     public bool IsBritain => _alignment == "Britain";
     public bool IsFrance => _alignment == "France";
     public bool IsSpain => _alignment == "Spain";
+    public bool IsUsa => _alignment == "Usa";
     public bool IsNeutral => _alignment == "Neutral";
 
     public bool IsExhausted

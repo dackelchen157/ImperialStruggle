@@ -284,12 +284,16 @@ pub fn score_action_prior(
                 return 2.0;
             };
             let mut s = if sd.sub_category == SpaceSubCategory::Territory {
-                8.5
-            } else {
+                9.0
+            } else if sd.sub_category == SpaceSubCategory::Fort {
+                6.5
+            } else if sd.category == SpaceCategory::Naval {
                 5.5
+            } else {
+                4.5 // Market shift (1 CP)
             };
-            if st.alignment == opp_align {
-                s += 3.5; // Flipping an enemy Territory is a huge swing
+            if st.alignment == opp_align || (sd.category == SpaceCategory::Naval && st.squadron == Some(faction.opponent())) {
+                s += 3.5; // Flipping an enemy Territory/Fort/Squadron is a huge swing
             } else if st.alignment == Alignment::Spain {
                 s += 1.0;
             }
@@ -298,6 +302,84 @@ pub fn score_action_prior(
             }
             s
         }
+        Action::RespondToConquestRefusal { refuse } => {
+            // Section 7.2.2 smart AI decision: evaluate whether paying 3 VP (1st use) or 5 VP (2nd use)
+            // is worth retaining the targeted Territory (never hand attacker sudden-death VP!).
+            let Some(awr) = &state.active_war_resolution else {
+                return if *refuse { 0.1 } else { 5.0 };
+            };
+            let Some(req) = &awr.pending_conquest_refusal else {
+                return if *refuse { 0.1 } else { 5.0 };
+            };
+            let vp_cost = req.refusal_vp_cost as i16;
+            let projected_vp = match req.attacker {
+                Faction::Britain => state.vp - vp_cost,
+                Faction::France => state.vp + vp_cost,
+            };
+            // Never refuse if paying the VP hands the opponent an instant Sudden-Death victory!
+            if projected_vp <= 0 || projected_vp >= 30 {
+                return if *refuse { 0.05 } else { 10.0 };
+            }
+
+            let own_align = Alignment::from_faction(req.defender);
+            let mut terr_val = 2.6_f64; // Base Territory value (1 flag + 2 CP sunk by attacker + permanent War bonus anchor)
+            if let Some(sd) = data.spaces.get(req.space_idx) {
+                // High value if Territory underpins an Advantage Tile
+                if sd.connected_advantage.is_some() {
+                    terr_val += 1.3;
+                }
+                // High value if Territory anchors adjacent friendly Markets (losing it risks isolating them)
+                let adj_own_markets = sd
+                    .adjacent
+                    .iter()
+                    .filter(|&&nb| {
+                        data.spaces[nb].category == SpaceCategory::Market
+                            && state.spaces[nb].alignment == own_align
+                    })
+                    .count();
+                terr_val += (adj_own_markets as f64) * 0.75;
+                // High value in earlier Turns (retaining a Territory yields value across remaining Turns/Wars)
+                if state.turn <= 3 {
+                    terr_val += 0.6;
+                }
+            }
+            // Adjust for how close we are to losing on VP track
+            let margin_to_loss = match req.defender {
+                Faction::Britain => (30 - projected_vp) as f64,
+                Faction::France => projected_vp as f64,
+            };
+            if margin_to_loss <= 4.0 {
+                terr_val -= 2.5;
+            }
+
+            let should_refuse = terr_val >= (vp_cost as f64) + 0.2;
+            if *refuse == should_refuse { 9.0 } else { 1.0 }
+        }
+        Action::ApplyAwiUsaFlag { space_idx } => {
+            // Section 7.3: AI France eagerly flips British/Spanish/Neutral AWI Territories to USA Flags
+            // (which also isolates adjacent British Markets!), while avoiding flipping already-French Territories.
+            let Some(st) = state.spaces.get(*space_idx) else {
+                return 1.0;
+            };
+            match st.alignment {
+                Alignment::Britain => 9.5,
+                Alignment::Spain | Alignment::Neutral => 5.5,
+                Alignment::France => 0.4,
+                Alignment::Usa => 0.1,
+            }
+        }
+        Action::RemoveAwiFortFlag { space_idx } => {
+            // Section 7.3: AI France removes British flags from Northern Colonies Forts, keeping French Forts.
+            let Some(st) = state.spaces.get(*space_idx) else {
+                return 1.0;
+            };
+            if st.alignment == Alignment::Britain {
+                8.5
+            } else {
+                0.3
+            }
+        }
+        Action::FinishAwiSpecialReward => 2.0,
         Action::FinishWarConquest => 0.1,
         Action::SelectWarTileCasualty { space_idx } => {
             // AI prefers retiring a Squadron over damaging a Fort (Squadrons cost 1 MP to redeploy vs 2-4 MP Fort repair),

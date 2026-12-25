@@ -232,6 +232,39 @@ struct WarTileCasualtyView {
 }
 
 #[derive(Serialize)]
+struct WarAwiOptionView {
+    space_idx: usize,
+    space_id: String,
+    name: String,
+    current_alignment: String,
+    is_fort_removal: bool,
+    action_label: String,
+}
+
+#[derive(Serialize)]
+struct WarAwiSpecialRewardView {
+    include_usa_reward: bool,
+    include_canada_reward: bool,
+    theater_name: String,
+    prompt: String,
+    territory_options: Vec<WarAwiOptionView>,
+    fort_options: Vec<WarAwiOptionView>,
+}
+
+#[derive(Serialize)]
+struct WarConquestRefusalView {
+    attacker: data::Faction,
+    defender: data::Faction,
+    space_idx: usize,
+    space_name: String,
+    theater_name: String,
+    cp_spent: u8,
+    refusal_vp_cost: i8,
+    uses_so_far: u8,
+    prompt: String,
+}
+
+#[derive(Serialize)]
 struct WarResolutionView {
     war_code: data::WarCode,
     abbreviation: String,
@@ -248,6 +281,8 @@ struct WarResolutionView {
     theaters: Vec<WarTheaterResolutionView>,
     eligible_conquest_targets: Vec<WarConquestTargetView>,
     pending_casualty: Option<WarTileCasualtyView>,
+    pending_conquest_refusal: Option<WarConquestRefusalView>,
+    pending_awi_reward: Option<WarAwiSpecialRewardView>,
 }
 
 #[derive(Serialize)]
@@ -580,7 +615,23 @@ fn build_ui_state_json_inner(engine: &EngineHandle) -> *mut c_char {
                     .filter_map(|(s_idx, cost)| {
                         let sd = engine.data.spaces.get(s_idx)?;
                         let st = engine.state.spaces.get(s_idx)?;
-                        let verb = if cost >= 2 { "Flip" } else { "Flag" };
+                        let verb = if sd.category == data::SpaceCategory::Naval {
+                            "Deploy Squadron:"
+                        } else if sd.category == data::SpaceCategory::Market {
+                            if st.alignment == data::Alignment::Neutral { "Flag Market:" } else { "Unflag Market:" }
+                        } else if sd.sub_category == data::SpaceSubCategory::Fort {
+                            if st.alignment == data::Alignment::from_faction(winner) && st.fort_damaged {
+                                "Repair Fort:"
+                            } else if st.alignment == data::Alignment::Neutral {
+                                "Build Fort:"
+                            } else {
+                                "Seize Fort:"
+                            }
+                        } else if cost >= 2 {
+                            "Flip"
+                        } else {
+                            "Flag"
+                        };
                         Some(WarConquestTargetView {
                             space_idx: s_idx,
                             space_id: sd.id.clone(),
@@ -655,6 +706,107 @@ fn build_ui_state_json_inner(engine: &EngineHandle) -> *mut c_char {
                 None
             };
 
+        let pending_conquest_refusal =
+            if awr.phase_step == state::WarResolutionStep::RespondingToConquestRefusal {
+                awr.pending_conquest_refusal.as_ref().map(|req| {
+                    let sp_name = engine
+                        .data
+                        .spaces
+                        .get(req.space_idx)
+                        .map(|s| s.name.clone())
+                        .unwrap_or_else(|| format!("Space {}", req.space_idx));
+                    let th_name = awr
+                        .theaters
+                        .get(req.theater_idx)
+                        .map(|t| t.name.clone())
+                        .unwrap_or_default();
+                    let uses_so_far = awr.refuse_conquest_used_this_war[req.defender.idx()];
+                    let prompt = format!(
+                        "{:?} spent {} CP in {} to seize your Territory [{}]. You may Cede it, or Refuse Territory Conquest ({} use this War: pay {} VP to {:?}; their CP stays spent and {} cannot be retaken with CP for the rest of {}).",
+                        req.attacker,
+                        req.cp_spent,
+                        th_name,
+                        sp_name,
+                        if uses_so_far == 0 { "1st" } else { "2nd/final" },
+                        req.refusal_vp_cost,
+                        req.attacker,
+                        sp_name,
+                        awr.abbreviation
+                    );
+                    WarConquestRefusalView {
+                        attacker: req.attacker,
+                        defender: req.defender,
+                        space_idx: req.space_idx,
+                        space_name: sp_name,
+                        theater_name: th_name,
+                        cp_spent: req.cp_spent,
+                        refusal_vp_cost: req.refusal_vp_cost,
+                        uses_so_far,
+                        prompt,
+                    }
+                })
+            } else {
+                None
+            };
+
+        let pending_awi_reward =
+            if awr.phase_step == state::WarResolutionStep::SelectingAwiSpecialReward {
+                awr.pending_awi_reward.as_ref().map(|req| {
+                    let th_name = awr
+                        .theaters
+                        .get(req.theater_idx)
+                        .map(|t| t.name.clone())
+                        .unwrap_or_else(|| "American Revolution".into());
+                    let territory_options = req
+                        .remaining_usa_territories
+                        .iter()
+                        .filter_map(|&s_idx| {
+                            let sd = engine.data.spaces.get(s_idx)?;
+                            let st = engine.state.spaces.get(s_idx)?;
+                            Some(WarAwiOptionView {
+                                space_idx: s_idx,
+                                space_id: sd.id.clone(),
+                                name: sd.name.clone(),
+                                current_alignment: format!("{:?}", st.alignment),
+                                is_fort_removal: false,
+                                action_label: format!("Place USA Flag: {} ({:?})", sd.name, st.alignment),
+                            })
+                        })
+                        .collect();
+                    let fort_options = req
+                        .remaining_nc_forts
+                        .iter()
+                        .filter_map(|&s_idx| {
+                            let sd = engine.data.spaces.get(s_idx)?;
+                            let st = engine.state.spaces.get(s_idx)?;
+                            Some(WarAwiOptionView {
+                                space_idx: s_idx,
+                                space_id: sd.id.clone(),
+                                name: sd.name.clone(),
+                                current_alignment: format!("{:?}", st.alignment),
+                                is_fort_removal: true,
+                                action_label: format!("Remove Fort Flag: {} ({:?})", sd.name, st.alignment),
+                            })
+                        })
+                        .collect();
+                    let prompt = if req.include_canada_reward {
+                        "Section 7.3 — AWI USA & Canada Special Rewards: France may place USA Flags in any or all of Northern Colonies, Carolinas, San Agustín, and Québec & Montreal, and remove flags from Northern Colonies Forts. Newly Isolated Markets in North America & Caribbean are immediately unflagged (USA Flags cannot be refused or conquered with CP)."
+                    } else {
+                        "Section 7.3 — AWI USA Special Reward: France may place USA Flags in any or all of Northern Colonies, Carolinas, and San Agustín, and remove flags from Northern Colonies Forts. Newly Isolated Markets in North America & Caribbean are immediately unflagged (USA Flags cannot be refused or conquered with CP)."
+                    };
+                    WarAwiSpecialRewardView {
+                        include_usa_reward: req.include_usa_reward,
+                        include_canada_reward: req.include_canada_reward,
+                        theater_name: th_name,
+                        prompt: prompt.into(),
+                        territory_options,
+                        fort_options,
+                    }
+                })
+            } else {
+                None
+            };
+
         WarResolutionView {
             war_code: awr.war_code,
             abbreviation: awr.abbreviation.clone(),
@@ -671,6 +823,8 @@ fn build_ui_state_json_inner(engine: &EngineHandle) -> *mut c_char {
             theaters,
             eligible_conquest_targets: eligible_targets,
             pending_casualty,
+            pending_conquest_refusal,
+            pending_awi_reward,
         }
     });
 

@@ -302,6 +302,25 @@ public sealed class WarTileCasualtyOptionItemViewModel : ViewModelBase
 }
 
 /// <summary>
+/// Section 7.3 (AWI USA &amp; Canada Special Rewards): Represents one clickable Territory (place USA Flag)
+/// or Northern Colonies sub-Region Fort (remove flag) choice for France inside the War Resolution Modal.
+/// </summary>
+public sealed class WarAwiOptionItemViewModel : ViewModelBase
+{
+    public int SpaceIndex { get; init; }
+    public string SpaceId { get; init; } = string.Empty;
+    public string Name { get; init; } = string.Empty;
+    public string CurrentAlignment { get; init; } = string.Empty;
+    public bool IsFortRemoval { get; init; }
+    public string ActionLabel { get; init; } = string.Empty;
+    public string ToolTipText => IsFortRemoval
+        ? $"Section 7.3: Remove {CurrentAlignment} Fort flag from {Name} (immediately removes flags from any newly Isolated Markets)"
+        : $"Section 7.3: Place USA Flag on {Name} (currently {CurrentAlignment}; immune to CP & cannot be refused; immediately removes flags from newly Isolated Markets)";
+
+    public ICommand? SelectCommand { get; init; }
+}
+
+/// <summary>
 /// Step 1 Regional Award row inside the Peace Turn Scoring Summary Modal &amp; Live Right Pane Scoring Box (Rule 4.1.12).
 /// </summary>
 public sealed class RegionalAwardScoreItemViewModel : ViewModelBase
