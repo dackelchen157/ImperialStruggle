@@ -8066,3 +8066,581 @@ fn describe_resolved_board_targets(
         rem_econ: after.econ_ap,
     });
 }
+
+/// Structured, fog-of-war-safe playback descriptor emitted alongside every `UiStateSnapshot`
+/// after an action executes, driving the WPF Two-Beat AI Move Animation & Narration System:
+/// - **Beat 1**: Card / Tile spotlight fly-in (`card_or_tile_asset`, `card_title`, `card_subtitle`)
+/// - **Beat 2**: Smooth map camera pan/zoom onto `target_space_ids` + counter action & narration banner.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AiAnimatedStep {
+    pub actor: Faction,
+    pub action_type: String,
+    pub narration_text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card_or_tile_asset: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card_title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card_subtitle: Option<String>,
+    #[serde(default)]
+    pub target_space_ids: Vec<String>,
+    pub is_visual_step: bool,
+}
+
+fn collect_changed_board_space_ids_and_notes(
+    before: &GameState,
+    after: &GameState,
+    data: &GameData,
+) -> (Vec<String>, Vec<String>) {
+    let mut ids = Vec::new();
+    let mut notes = Vec::new();
+    for &idx in &data.map_space_indices {
+        let bs = &before.spaces[idx];
+        let as_ = &after.spaces[idx];
+        let sd = &data.spaces[idx];
+        let mut changed = false;
+
+        if as_.alignment != bs.alignment {
+            changed = true;
+            if bs.alignment != Alignment::Neutral && as_.alignment == Alignment::Neutral {
+                notes.push(format!("unflagged {}", sd.name));
+            } else if as_.alignment == Alignment::Usa {
+                notes.push(format!("USA Flag on {}", sd.name));
+            } else if bs.alignment == Alignment::Neutral {
+                if sd.sub_category == SpaceSubCategory::Fort {
+                    notes.push(format!("built Fort at {}", sd.name));
+                } else {
+                    notes.push(format!("flagged {}", sd.name));
+                }
+            } else {
+                notes.push(format!("flipped {}", sd.name));
+            }
+        }
+        if as_.conflict_markers > bs.conflict_markers {
+            changed = true;
+            notes.push(format!("Conflict marker on {}", sd.name));
+        } else if as_.conflict_markers < bs.conflict_markers && as_.alignment == bs.alignment {
+            changed = true;
+            notes.push(format!("removed Conflict from {}", sd.name));
+        }
+        if !bs.fort_damaged && as_.fort_damaged {
+            changed = true;
+            notes.push(format!("damaged Fort at {}", sd.name));
+        } else if bs.fort_damaged && !as_.fort_damaged && as_.alignment == bs.alignment {
+            changed = true;
+            notes.push(format!("repaired Fort at {}", sd.name));
+        }
+        if bs.squadron != as_.squadron {
+            changed = true;
+            match (bs.squadron, as_.squadron) {
+                (Some(_), None) => notes.push(format!("retired Squadron from {}", sd.name)),
+                (None, Some(_)) => notes.push(format!("deployed Squadron to {}", sd.name)),
+                (Some(prev), Some(_)) => {
+                    notes.push(format!("displaced {:?} Squadron at {}", prev, sd.name))
+                }
+                (None, None) => {}
+            }
+        }
+        if !bs.huguenot_marker && as_.huguenot_marker {
+            changed = true;
+            notes.push(format!("Huguenots at {}", sd.name));
+        }
+
+        if changed && !ids.contains(&sd.id) {
+            ids.push(sd.id.clone());
+        }
+    }
+    (ids, notes)
+}
+
+/// Builds a strictly fog-of-war-safe `AiAnimatedStep` describing a publicly observable move.
+/// Returns `None` for hidden or silent housekeeping transitions (Ministry draft/exchange, hidden
+/// Basic/Bonus War Tile draw/placement, excess Event discard, SkipEvent, EndActionRound, etc.)
+/// so no secret AI state is ever leaked and playback stays snappy.
+pub fn build_animated_step(
+    before: &GameState,
+    after: &GameState,
+    action: &Action,
+    data: &GameData,
+) -> Option<AiAnimatedStep> {
+    let actor = match action {
+        Action::SelectWarTileCasualty { .. } => before
+            .active_war_resolution
+            .as_ref()
+            .and_then(|awr| awr.pending_casualties.first().map(|c| c.affected_faction))
+            .unwrap_or(before.active_player),
+        Action::RespondToConquestRefusal { .. } => before
+            .active_war_resolution
+            .as_ref()
+            .and_then(|awr| awr.pending_conquest_refusal.as_ref().map(|r| r.defender))
+            .unwrap_or(before.active_player),
+        Action::SpendWarConquestPoint { .. } => before
+            .active_war_resolution
+            .as_ref()
+            .and_then(|awr| awr.conquest_winner)
+            .unwrap_or(before.active_player),
+        Action::ApplyAwiUsaFlag { .. } | Action::RemoveAwiFortFlag { .. } => Faction::France,
+        _ => before.active_player,
+    };
+    let actor_name = match actor {
+        Faction::Britain => "Britain",
+        Faction::France => "France",
+    };
+    let actor_upper = match actor {
+        Faction::Britain => "BRITAIN",
+        Faction::France => "FRANCE",
+    };
+
+    let spent_dip = before.dip_ap.saturating_sub(after.dip_ap);
+    let spent_mil = before.mil_ap.saturating_sub(after.mil_ap);
+    let spent_econ = before.econ_ap.saturating_sub(after.econ_ap);
+
+    let (diff_ids, diff_notes) = collect_changed_board_space_ids_and_notes(before, after, data);
+
+    // Detect any Ministry card newly flipped face-up during this action (publicly revealed!)
+    let mut newly_revealed_ministry: Option<&crate::data::MinistryCardDef> = None;
+    for slot_i in 0..2 {
+        let was_rev = before.tracks(actor).active_ministries[slot_i].map_or(false, |s| s.is_revealed);
+        if let Some(a_slot) = after.tracks(actor).active_ministries[slot_i] {
+            if a_slot.is_revealed && !was_rev {
+                newly_revealed_ministry = data.ministry_cards.get(a_slot.ministry_idx);
+                break;
+            }
+        }
+    }
+
+    let step = match action {
+        Action::DraftInvestmentTile { tile_idx } => {
+            let tdef = data.investment_tiles.get(*tile_idx)?;
+            let asset = (!tdef.image_file.is_empty()).then(|| tdef.image_file.clone());
+            AiAnimatedStep {
+                actor,
+                action_type: "DraftInvestmentTile".into(),
+                narration_text: format!("{} drafts Investment Tile: {}", actor_name, tdef.name),
+                card_or_tile_asset: asset,
+                card_title: Some(tdef.name.clone()),
+                card_subtitle: Some(format!("{} • INVESTMENT TILE DRAFTED", actor_upper)),
+                target_space_ids: Vec::new(),
+                is_visual_step: true,
+            }
+        }
+        Action::PlayEventCard {
+            card_idx, pay_tp, ..
+        } => {
+            let cdef = data.event_cards.get(*card_idx)?;
+            let asset = (!cdef.image_file.is_empty()).then(|| cdef.image_file.clone());
+            let mut nar = format!("{} plays Event: {}", actor_name, cdef.title);
+            if *pay_tp {
+                nar.push_str(" (1 TP)");
+            }
+            if !diff_notes.is_empty() {
+                nar.push_str(&format!(" — {}", diff_notes.join(", ")));
+            }
+            if let Some(rm) = newly_revealed_ministry {
+                nar.push_str(&format!(" [Ministry Revealed: {}]", rm.title));
+            }
+            let subtitle = if cdef.is_dual_faction {
+                format!("EVENT CARD • {} HALF TRIGGERED", actor_upper)
+            } else {
+                format!("EVENT CARD PLAYED BY {}", actor_upper)
+            };
+            AiAnimatedStep {
+                actor,
+                action_type: "PlayEventCard".into(),
+                narration_text: nar,
+                card_or_tile_asset: asset,
+                card_title: Some(format!("{} — {}", cdef.id, cdef.title)),
+                card_subtitle: Some(subtitle),
+                target_space_ids: diff_ids,
+                is_visual_step: true,
+            }
+        }
+        Action::ActivateMinistry { slot_idx } => {
+            let m_idx = before
+                .tracks(actor)
+                .active_ministries
+                .get(*slot_idx)
+                .and_then(|s| *s)
+                .map(|s| s.ministry_idx)?;
+            let mdef = data.ministry_cards.get(m_idx)?;
+            let asset = (!mdef.image_file.is_empty()).then(|| mdef.image_file.clone());
+            let mut nar = format!("{} activates Ministry: {}", actor_name, mdef.title);
+            if !diff_notes.is_empty() {
+                nar.push_str(&format!(" — {}", diff_notes.join(", ")));
+            } else if after.tracks(actor).debt < before.tracks(actor).debt {
+                nar.push_str(&format!(
+                    " (Debt {} → {})",
+                    before.tracks(actor).debt,
+                    after.tracks(actor).debt
+                ));
+            } else if after.tracks(actor).debt_limit > before.tracks(actor).debt_limit {
+                nar.push_str(&format!(
+                    " (Debt Limit {} → {})",
+                    before.tracks(actor).debt_limit,
+                    after.tracks(actor).debt_limit
+                ));
+            }
+            AiAnimatedStep {
+                actor,
+                action_type: "ActivateMinistry".into(),
+                narration_text: nar,
+                card_or_tile_asset: asset,
+                card_title: Some(format!("{} — {}", mdef.id, mdef.title)),
+                card_subtitle: Some(format!("{} MINISTRY ABILITY", actor_upper)),
+                target_space_ids: diff_ids,
+                is_visual_step: true,
+            }
+        }
+        Action::ActivateAdvantage { advantage_idx } => {
+            let adv = data.advantages.get(*advantage_idx)?;
+            let asset = (!adv.image_file.is_empty()).then(|| adv.image_file.clone());
+            let mut nar = format!("{} activates Advantage: {}", actor_name, adv.name);
+            if !diff_notes.is_empty() {
+                nar.push_str(&format!(" — {}", diff_notes.join(", ")));
+            } else if after.tracks(actor).debt < before.tracks(actor).debt {
+                nar.push_str(&format!(
+                    " (Debt {} → {})",
+                    before.tracks(actor).debt,
+                    after.tracks(actor).debt
+                ));
+            }
+            AiAnimatedStep {
+                actor,
+                action_type: "ActivateAdvantage".into(),
+                narration_text: nar,
+                card_or_tile_asset: asset,
+                card_title: Some(adv.name.clone()),
+                card_subtitle: Some(format!("{} ADVANTAGE TILE", actor_upper)),
+                target_space_ids: diff_ids,
+                is_visual_step: true,
+            }
+        }
+        Action::ShiftSpace { space_idx, ap_type } => {
+            let sd = data.spaces.get(*space_idx)?;
+            let cost = match ap_type {
+                ApType::Diplomacy => spent_dip,
+                ApType::Military => spent_mil,
+                ApType::Economic => spent_econ,
+            };
+            let verb = if before.spaces[*space_idx].alignment == Alignment::Neutral {
+                "flags"
+            } else {
+                "unflags"
+            };
+            let mut nar = format!(
+                "{} {} {} ({} {})",
+                actor_name,
+                verb,
+                sd.name,
+                cost,
+                ap_short(*ap_type)
+            );
+            let (asset, title, subtitle) = if let Some(rm) = newly_revealed_ministry {
+                nar.push_str(&format!(" [Reveals {}]", rm.title));
+                (
+                    (!rm.image_file.is_empty()).then(|| rm.image_file.clone()),
+                    Some(format!("{} — {}", rm.id, rm.title)),
+                    Some(format!("{} MINISTRY REVEALED", actor_upper)),
+                )
+            } else {
+                (None, None, None)
+            };
+            AiAnimatedStep {
+                actor,
+                action_type: "ShiftSpace".into(),
+                narration_text: nar,
+                card_or_tile_asset: asset,
+                card_title: title,
+                card_subtitle: subtitle,
+                target_space_ids: vec![sd.id.clone()],
+                is_visual_step: true,
+            }
+        }
+        Action::BuildOrRepairFort { space_idx } => {
+            let sd = data.spaces.get(*space_idx)?;
+            let verb = if before.spaces[*space_idx].alignment == Alignment::Neutral {
+                "builds Fort at"
+            } else if before.spaces[*space_idx].alignment == Alignment::from_faction(actor) {
+                "repairs Fort at"
+            } else {
+                "seizes & repairs Fort at"
+            };
+            AiAnimatedStep {
+                actor,
+                action_type: "BuildOrRepairFort".into(),
+                narration_text: format!("{} {} {} ({} MP)", actor_name, verb, sd.name, spent_mil),
+                card_or_tile_asset: None,
+                card_title: None,
+                card_subtitle: None,
+                target_space_ids: vec![sd.id.clone()],
+                is_visual_step: true,
+            }
+        }
+        Action::DeploySquadron {
+            space_idx,
+            from_space_idx,
+        } => {
+            let sd = data.spaces.get(*space_idx)?;
+            let displaced = before.spaces[*space_idx].squadron == Some(actor.opponent());
+            let nar = match (from_space_idx, displaced) {
+                (None, true) => format!(
+                    "{} deploys Squadron to {} from Navy Box — displaces {:?} ({} MP)",
+                    actor_name,
+                    sd.name,
+                    actor.opponent(),
+                    spent_mil
+                ),
+                (None, false) => format!(
+                    "{} deploys Squadron to {} ({} MP)",
+                    actor_name, sd.name, spent_mil
+                ),
+                (Some(src), true) => {
+                    let src_name = data.spaces.get(*src).map_or("Sea", |s| s.name.as_str());
+                    format!(
+                        "{} relocates Squadron from {} to {} — displaces {:?} ({} MP)",
+                        actor_name,
+                        src_name,
+                        sd.name,
+                        actor.opponent(),
+                        spent_mil
+                    )
+                }
+                (Some(src), false) => {
+                    let src_name = data.spaces.get(*src).map_or("Sea", |s| s.name.as_str());
+                    format!(
+                        "{} relocates Squadron from {} to {} ({} MP)",
+                        actor_name, src_name, sd.name, spent_mil
+                    )
+                }
+            };
+            AiAnimatedStep {
+                actor,
+                action_type: "DeploySquadron".into(),
+                narration_text: nar,
+                card_or_tile_asset: None,
+                card_title: None,
+                card_subtitle: None,
+                target_space_ids: vec![sd.id.clone()],
+                is_visual_step: true,
+            }
+        }
+        Action::RemoveConflict { space_idx, ap_type } => {
+            let sd = data.spaces.get(*space_idx)?;
+            let ap_str = ap_type.map_or("AP", ap_short);
+            let cost = spent_dip.max(spent_mil).max(spent_econ).max(1);
+            AiAnimatedStep {
+                actor,
+                action_type: "RemoveConflict".into(),
+                narration_text: format!(
+                    "{} removes Conflict marker from {} ({} {})",
+                    actor_name, sd.name, cost, ap_str
+                ),
+                card_or_tile_asset: None,
+                card_title: None,
+                card_subtitle: None,
+                target_space_ids: vec![sd.id.clone()],
+                is_visual_step: true,
+            }
+        }
+        Action::ConstructSquadron => AiAnimatedStep {
+            actor,
+            action_type: "ConstructSquadron".into(),
+            narration_text: format!(
+                "{} constructs a new Squadron into Navy Box ({} MP)",
+                actor_name, spent_mil
+            ),
+            card_or_tile_asset: None,
+            card_title: None,
+            card_subtitle: None,
+            target_space_ids: Vec::new(),
+            is_visual_step: true,
+        },
+        Action::BuyBonusWarTile => {
+            let cost_str = if before.can_mil_upgrade {
+                "Free Military Upgrade"
+            } else {
+                "2 MP"
+            };
+            AiAnimatedStep {
+                actor,
+                action_type: "BuyBonusWarTile".into(),
+                narration_text: format!(
+                    "{} acquires a hidden Bonus War Tile ({})",
+                    actor_name, cost_str
+                ),
+                card_or_tile_asset: None,
+                card_title: None,
+                card_subtitle: None,
+                target_space_ids: Vec::new(),
+                is_visual_step: true,
+            }
+        }
+        Action::ReduceDebt { ap_type } => AiAnimatedStep {
+            actor,
+            action_type: "ReduceDebt".into(),
+            narration_text: format!(
+                "{} reduces Debt by 1 (2 {} • Debt {} → {})",
+                actor_name,
+                ap_short(*ap_type),
+                before.tracks(actor).debt,
+                after.tracks(actor).debt
+            ),
+            card_or_tile_asset: None,
+            card_title: None,
+            card_subtitle: None,
+            target_space_ids: Vec::new(),
+            is_visual_step: true,
+        },
+        Action::TakeDebtForAp { ap_type } => AiAnimatedStep {
+            actor,
+            action_type: "TakeDebtForAp".into(),
+            narration_text: format!(
+                "{} takes +1 Debt for +1 {} (Debt {}/{})",
+                actor_name,
+                ap_short(*ap_type),
+                after.tracks(actor).debt,
+                after.tracks(actor).debt_limit
+            ),
+            card_or_tile_asset: None,
+            card_title: None,
+            card_subtitle: None,
+            target_space_ids: Vec::new(),
+            is_visual_step: true,
+        },
+        Action::SpendTreatyPointForAp { ap_type } => AiAnimatedStep {
+            actor,
+            action_type: "SpendTreatyPointForAp".into(),
+            narration_text: format!(
+                "{} spends 1 Treaty Point for +1 {}",
+                actor_name,
+                ap_short(*ap_type)
+            ),
+            card_or_tile_asset: None,
+            card_title: None,
+            card_subtitle: None,
+            target_space_ids: Vec::new(),
+            is_visual_step: true,
+        },
+        Action::SpendWarConquestPoint { space_idx } => {
+            let sd = data.spaces.get(*space_idx)?;
+            let awaiting_refusal = after
+                .active_war_resolution
+                .as_ref()
+                .map_or(false, |a| a.phase_step == WarResolutionStep::RespondingToConquestRefusal);
+            let nar = if awaiting_refusal {
+                format!("{} targets {} with Conquest Points", actor_name, sd.name)
+            } else if !diff_notes.is_empty() {
+                format!("{} conquers: {}", actor_name, diff_notes.join(", "))
+            } else {
+                format!("{} conquers {} with Conquest Points", actor_name, sd.name)
+            };
+            AiAnimatedStep {
+                actor,
+                action_type: "SpendWarConquestPoint".into(),
+                narration_text: nar,
+                card_or_tile_asset: None,
+                card_title: None,
+                card_subtitle: None,
+                target_space_ids: vec![sd.id.clone()],
+                is_visual_step: true,
+            }
+        }
+        Action::RespondToConquestRefusal { refuse } => {
+            let req = before
+                .active_war_resolution
+                .as_ref()
+                .and_then(|a| a.pending_conquest_refusal.as_ref())?;
+            let sd = data.spaces.get(req.space_idx)?;
+            let nar = if *refuse {
+                format!(
+                    "{} REFUSES conquest of {} (pays {} VP to {:?})",
+                    actor_name, sd.name, req.refusal_vp_cost, req.attacker
+                )
+            } else {
+                format!("{} cedes {} to {:?}", actor_name, sd.name, req.attacker)
+            };
+            AiAnimatedStep {
+                actor,
+                action_type: "RespondToConquestRefusal".into(),
+                narration_text: nar,
+                card_or_tile_asset: None,
+                card_title: None,
+                card_subtitle: None,
+                target_space_ids: vec![sd.id.clone()],
+                is_visual_step: true,
+            }
+        }
+        Action::SelectWarTileCasualty { space_idx } => {
+            let sd = data.spaces.get(*space_idx)?;
+            let verb = if sd.category == SpaceCategory::Naval {
+                "retires Squadron from"
+            } else {
+                "damages Fort at"
+            };
+            AiAnimatedStep {
+                actor,
+                action_type: "SelectWarTileCasualty".into(),
+                narration_text: format!("{} {} {}", actor_name, verb, sd.name),
+                card_or_tile_asset: None,
+                card_title: None,
+                card_subtitle: None,
+                target_space_ids: vec![sd.id.clone()],
+                is_visual_step: true,
+            }
+        }
+        Action::ApplyAwiUsaFlag { space_idx } => {
+            let sd = data.spaces.get(*space_idx)?;
+            AiAnimatedStep {
+                actor: Faction::France,
+                action_type: "ApplyAwiUsaFlag".into(),
+                narration_text: format!("France places USA Flag on {}", sd.name),
+                card_or_tile_asset: None,
+                card_title: None,
+                card_subtitle: None,
+                target_space_ids: if diff_ids.is_empty() {
+                    vec![sd.id.clone()]
+                } else {
+                    diff_ids
+                },
+                is_visual_step: true,
+            }
+        }
+        Action::RemoveAwiFortFlag { space_idx } => {
+            let sd = data.spaces.get(*space_idx)?;
+            AiAnimatedStep {
+                actor: Faction::France,
+                action_type: "RemoveAwiFortFlag".into(),
+                narration_text: format!("France removes Fort flag from {}", sd.name),
+                card_or_tile_asset: None,
+                card_title: None,
+                card_subtitle: None,
+                target_space_ids: if diff_ids.is_empty() {
+                    vec![sd.id.clone()]
+                } else {
+                    diff_ids
+                },
+                is_visual_step: true,
+            }
+        }
+        // Hidden / housekeeping steps produce no visual animation step (zero hidden-info leakage!)
+        Action::SetupTurn
+        | Action::DiscardEventCard { .. }
+        | Action::SelectMinistry { .. }
+        | Action::ExchangeMinistry { .. }
+        | Action::FinishMinistryPhase
+        | Action::SkipEvent
+        | Action::PickBasicWarTile { .. }
+        | Action::ConfirmBasicWarSetup
+        | Action::PickBonusWarTile { .. }
+        | Action::PlaceBonusWarTile { .. }
+        | Action::EndActionRound
+        | Action::ResolveScoring
+        | Action::ResolveWar
+        | Action::ResolveNextWarTheater
+        | Action::FinishWarConquest
+        | Action::FinishAwiSpecialReward
+        | Action::AdvanceWarTheater => return None,
+    };
+
+    Some(step)
+}

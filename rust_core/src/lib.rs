@@ -11,10 +11,10 @@ use ai::{choose_action_with_difficulty, choose_best_action, Difficulty};
 use data::{ApType, GameData};
 use effects::get_event_card_valid_targets;
 use rules::{
-    apply_action, collect_public_action_logs, eligible_conquest_targets, eligible_debt_ap_types,
-    eligible_tp_ap_types, eligible_war_tile_casualty_targets, format_theater_outcome,
-    get_legal_actions, preview_end_of_turn_scoring, record_ap_audit_action, Action, ApAuditRound,
-    PeaceScoringSummary,
+    apply_action, build_animated_step, collect_public_action_logs, eligible_conquest_targets,
+    eligible_debt_ap_types, eligible_tp_ap_types, eligible_war_tile_casualty_targets,
+    format_theater_outcome, get_legal_actions, preview_end_of_turn_scoring, record_ap_audit_action,
+    Action, AiAnimatedStep, ApAuditRound, PeaceScoringSummary,
 };
 use serde::{Deserialize, Serialize};
 use state::GameState;
@@ -307,6 +307,9 @@ struct UiStateSnapshot<'a> {
     war_resolution: Option<WarResolutionView>,
     /// Interactive Peace Turn Scoring (Rule 4.1.12) breakdown (populated while `Phase::Scoring`).
     scoring_summary: Option<PeaceScoringSummary>,
+    /// Structured animation/narration payload for the most recently applied action (AI move playback).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    last_animated_step: Option<&'a AiAnimatedStep>,
 }
 
 /// Configures which faction (`0 = Britain`, `1 = France`) uses interactive Rule 7.6
@@ -355,7 +358,12 @@ pub unsafe extern "C" fn init_game(data_dir_path: *const c_char, seed: u64) -> *
 }
 
 /// Internal safe helper that serializes `EngineHandle` to a heap-allocated UTF-8 CString.
-fn build_ui_state_json_inner(engine: &EngineHandle) -> *mut c_char {
+/// `animated_step` is populated exclusively by `apply_action_json` (never by read-only `get_ui_state_json`)
+/// so save/load snapshot round-trips stay 100% deterministic and stale steps never replay.
+fn build_ui_state_json_inner(
+    engine: &EngineHandle,
+    animated_step: Option<&AiAnimatedStep>,
+) -> *mut c_char {
     let legal_actions = get_legal_actions(&engine.state, &engine.data);
     let mut event_card_targets: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
     let mut space_action_hints: BTreeMap<usize, String> = BTreeMap::new();
@@ -861,6 +869,7 @@ fn build_ui_state_json_inner(engine: &EngineHandle) -> *mut c_char {
         pending_bonus_war_tile,
         war_resolution,
         scoring_summary,
+        last_animated_step: animated_step,
     };
     match serde_json::to_string(&snapshot) {
         Ok(json) => CString::new(json).map_or_else(
@@ -888,7 +897,7 @@ pub unsafe extern "C" fn get_ui_state_json(handle: *const EngineHandle) -> *mut 
             return std::ptr::null_mut();
         }
         let engine = &*handle;
-        build_ui_state_json_inner(engine)
+        build_ui_state_json_inner(engine, None)
     })) {
         Ok(ptr) => ptr,
         Err(payload) => {
@@ -936,7 +945,8 @@ pub unsafe extern "C" fn apply_action_json(
             &action,
             &engine.data,
         );
-        build_ui_state_json_inner(engine)
+        let animated_step = build_animated_step(&before, &engine.state, &action, &engine.data);
+        build_ui_state_json_inner(engine, animated_step.as_ref())
     })) {
         Ok(ptr) => ptr,
         Err(payload) => {

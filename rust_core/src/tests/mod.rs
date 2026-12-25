@@ -7517,3 +7517,173 @@ fn test_section_7_4_war_victory_check_maximum_spoils_sweep() {
     assert_eq!(theater_max_spoils_margin(WarCode::Was, 3, Faction::France), 4);
     assert_eq!(theater_max_spoils_margin(WarCode::Was, 3, Faction::Britain), 3);
 }
+
+#[test]
+fn test_ai_animated_step_emission_and_fog_of_war_safety() {
+    use crate::data::ApType;
+    use crate::rules::build_animated_step;
+    let data = load_repo_data();
+    let mut state = GameState::new(&data, 8801);
+    apply_action(&mut state, &data, &Action::SetupTurn).unwrap();
+
+    // 1. Secret MinistrySelection MUST produce None (zero fog-of-war leakage!)
+    let m_act = get_legal_actions(&state, &data)
+        .into_iter()
+        .find(|a| matches!(a, Action::SelectMinistry { .. }))
+        .expect("Legal SelectMinistry");
+    let before_m = state.clone();
+    apply_action(&mut state, &data, &m_act).unwrap();
+    assert!(
+        build_animated_step(&before_m, &state, &m_act, &data).is_none(),
+        "Hidden Ministry selection must NOT emit a visual animated step"
+    );
+
+    // Finish Ministry selection for both factions to reach ActionRoundSelectTile
+    while state.phase == Phase::MinistrySelection {
+        let a = get_legal_actions(&state, &data).into_iter().next().unwrap();
+        apply_action(&mut state, &data, &a).unwrap();
+    }
+
+    // 2. DraftInvestmentTile emits Beat 1 tile asset + title + narration
+    let tile_idx = state.available_tiles[0];
+    let draft_act = Action::DraftInvestmentTile { tile_idx };
+    let before_draft = state.clone();
+    apply_action(&mut state, &data, &draft_act).unwrap();
+    let draft_step = build_animated_step(&before_draft, &state, &draft_act, &data)
+        .expect("DraftInvestmentTile must emit an AiAnimatedStep");
+    assert!(draft_step.is_visual_step);
+    assert!(draft_step.card_or_tile_asset.as_deref().unwrap_or("").starts_with("Assets/Tiles/"));
+    assert!(draft_step.narration_text.contains("drafts Investment Tile"));
+    assert!(draft_step.target_space_ids.is_empty());
+
+    // 3. ShiftSpace emits Beat 2 target_space_ids + exact space name & AP cost
+    if state.phase == Phase::ActionRoundPlayEvent {
+        let before_skip = state.clone();
+        apply_action(&mut state, &data, &Action::SkipEvent).unwrap();
+        assert!(build_animated_step(&before_skip, &state, &Action::SkipEvent, &data).is_none());
+    }
+    state.dip_ap = 4;
+    state.major_ap_type = Some(ApType::Diplomacy);
+    state.major_ap_remaining = 4;
+    let denmark = data.space_idx("Space_031").expect("Denmark");
+    state.spaces[denmark].alignment = Alignment::Neutral;
+    let shift_act = Action::ShiftSpace {
+        space_idx: denmark,
+        ap_type: ApType::Diplomacy,
+    };
+    let before_shift = state.clone();
+    apply_action(&mut state, &data, &shift_act).unwrap();
+    let shift_step = build_animated_step(&before_shift, &state, &shift_act, &data)
+        .expect("ShiftSpace must emit an AiAnimatedStep");
+    assert!(shift_step.is_visual_step);
+    assert_eq!(shift_step.target_space_ids, vec!["Space_031".to_string()]);
+    assert!(shift_step.narration_text.contains("flags"));
+    assert!(shift_step.card_or_tile_asset.is_none());
+
+    // 4. BuyBonusWarTile emits narration with NO hidden tile asset leaked
+    state.mil_ap = 3;
+    state.bonus_military = 3;
+    let before_bwt = state.clone();
+    apply_action(&mut state, &data, &Action::BuyBonusWarTile).unwrap();
+    let bwt_step = build_animated_step(&before_bwt, &state, &Action::BuyBonusWarTile, &data)
+        .expect("BuyBonusWarTile must emit a narration step");
+    assert!(bwt_step.card_or_tile_asset.is_none(), "Hidden Bonus War Tile must never leak artwork");
+    assert!(bwt_step.narration_text.contains("hidden Bonus War Tile"));
+}
+
+#[test]
+fn test_ai_prefers_direct_squadron_deployment_over_two_hop_empty_relocation() {
+    use crate::ai::heuristic::score_action_prior;
+    use crate::data::{ApType, SpaceCategory};
+    use crate::rules::capture_ar_start_snapshot;
+    let data = load_repo_data();
+    let mut state = GameState::new(&data, 8802);
+    state.turn = 1;
+    state.era = Era::Succession;
+    state.phase = Phase::ActionRoundSpendAp;
+    state.active_player = Faction::France;
+    state.mil_ap = 3;
+    state.major_ap_type = Some(ApType::Military);
+    state.major_ap_remaining = 3;
+    state.tracks_mut(Faction::France).navy_box_squadrons = 2;
+
+    // Locate two empty Caribbean Naval spaces (e.g., Cuba Passage & Antilles Channel)
+    let carib_navals: Vec<usize> = data
+        .map_space_indices
+        .iter()
+        .copied()
+        .filter(|&i| {
+            data.spaces[i].category == SpaceCategory::Naval
+                && data.spaces[i].region == crate::data::Region::Caribbean
+        })
+        .collect();
+    assert!(carib_navals.len() >= 2, "Caribbean must have at least 2 Naval spaces");
+    let naval_a = carib_navals[0];
+    let naval_b = carib_navals[1];
+    state.spaces[naval_a].squadron = None;
+    state.spaces[naval_b].squadron = None;
+
+    // Capture start-of-AR snapshot (neither space holds a French Squadron at start of AR)
+    capture_ar_start_snapshot(&mut state, &data);
+
+    // 1. Direct Navy Box deployment to target empty Naval space scores strongly positive
+    let direct_b = Action::DeploySquadron {
+        space_idx: naval_b,
+        from_space_idx: None,
+    };
+    let direct_score = score_action_prior(&state, &direct_b, Faction::France, &data);
+    assert!(
+        direct_score > 2.5,
+        "Direct Navy Box deployment to empty Naval space should score strongly positive (got {})",
+        direct_score
+    );
+
+    // 2. After deploying from Navy Box to naval_a in THIS Action Round, relocating that same
+    //    newly-deployed Squadron from naval_a -> empty naval_b (two-hop!) must score strongly negative
+    //    and strictly below direct deployment & EndActionRound!
+    apply_action(
+        &mut state,
+        &data,
+        &Action::DeploySquadron {
+            space_idx: naval_a,
+            from_space_idx: None,
+        },
+    )
+    .unwrap();
+    let two_hop = Action::DeploySquadron {
+        space_idx: naval_b,
+        from_space_idx: Some(naval_a),
+    };
+    let two_hop_score = score_action_prior(&state, &two_hop, Faction::France, &data);
+    let end_ar_score = score_action_prior(&state, &Action::EndActionRound, Faction::France, &data);
+    assert!(
+        two_hop_score < -5.0 && two_hop_score < end_ar_score && direct_score > two_hop_score,
+        "Two-hop relocation of a Squadron deployed this AR into an empty sea must be strongly penalized (two_hop={}, end_ar={}, direct={})",
+        two_hop_score,
+        end_ar_score,
+        direct_score
+    );
+
+    // 3. Relocating a pre-AR non-War Squadron to DISPLACE an enemy Squadron (2 MP vs 3 MP from Navy Box)
+    //    must STILL be valued positively and beat the 3 MP Navy Box displacement!
+    state.spaces[naval_a].squadron = Some(Faction::France);
+    state.spaces[naval_b].squadron = Some(Faction::Britain);
+    capture_ar_start_snapshot(&mut state, &data);
+    // Ensure naval_a is not part of WSS (WSS has no Caribbean Naval theater)
+    let reloc_displace = Action::DeploySquadron {
+        space_idx: naval_b,
+        from_space_idx: Some(naval_a),
+    };
+    let box_displace = Action::DeploySquadron {
+        space_idx: naval_b,
+        from_space_idx: None,
+    };
+    let reloc_displace_score = score_action_prior(&state, &reloc_displace, Faction::France, &data);
+    let box_displace_score = score_action_prior(&state, &box_displace, Faction::France, &data);
+    assert!(
+        reloc_displace_score > 1.5 && reloc_displace_score > box_displace_score,
+        "On-map relocation to displace an enemy Squadron (2 MP) should still beat 3 MP Navy Box deploy (reloc={}, box={})",
+        reloc_displace_score,
+        box_displace_score
+    );
+}

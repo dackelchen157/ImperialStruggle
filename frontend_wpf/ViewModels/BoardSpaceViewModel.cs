@@ -35,6 +35,7 @@ public sealed class BoardSpaceViewModel : ViewModelBase
     private string? _squadronOwner;
     private bool _isLegalTarget;
     private bool _isConquestEligible;
+    private bool _isAiTargetHighlighted;
     private string _legalActionHint = string.Empty;
     private string _statusBadge = string.Empty;
 
@@ -502,6 +503,16 @@ public sealed class BoardSpaceViewModel : ViewModelBase
             if (SetProperty(ref _isConquestEligible, value))
                 OnPropertyChanged(nameof(ToolTipText));
         }
+    }
+
+    /// <summary>
+    /// True during Beat 2 of AI Move Playback when the camera pans/zooms onto this target space
+    /// to display a glowing, pulsating gold highlight ring around the AI's board change.
+    /// </summary>
+    public bool IsAiTargetHighlighted
+    {
+        get => _isAiTargetHighlighted;
+        set => SetProperty(ref _isAiTargetHighlighted, value);
     }
 
     public string LegalActionHint

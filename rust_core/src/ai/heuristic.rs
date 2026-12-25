@@ -524,35 +524,85 @@ pub fn score_action_prior(
                 .get(*space_idx)
                 .and_then(|s| s.squadron)
                 .map_or(false, |sq| sq != faction);
-            let war_code = WarCode::after_turn(state.turn).map(|w| w.code_str());
+            let active_war_code = WarCode::after_turn(state.turn).map(|w| w.code_str());
+            let upcoming_war_code = state
+                .upcoming_war
+                .as_ref()
+                .map(|uw| uw.war_code.code_str())
+                .or(active_war_code);
+            let dst_in_upcoming_war = data.spaces.get(*space_idx).map_or(false, |sd| {
+                upcoming_war_code.map_or(false, |code| {
+                    sd.war_theaters.iter().any(|w| w.starts_with(code))
+                })
+            });
             let dst_war_bonus = data
                 .spaces
                 .get(*space_idx)
                 .map_or(0.0, |sd| {
-                    if let Some(code) = war_code {
+                    if let Some(code) = active_war_code {
                         if sd.war_theaters.iter().any(|w| w.starts_with(code)) {
                             1.8
                         } else {
                             0.4
                         }
+                    } else if dst_in_upcoming_war {
+                        1.1
                     } else if !sd.war_theaters.is_empty() {
-                        0.6
+                        0.5
                     } else {
                         0.0
                     }
                 });
-            // Deploying from Navy Box adds net map presence; relocating from on-map saves 1 MP vs enemy
-            // but sacrifices presence at `src` (discourage abandoning active-war Naval spaces!)
-            let mut value = if displaced { 5.4 } else { 3.2 } + dst_war_bonus;
-            if let Some(src) = from_space_idx {
-                value -= 1.6;
-                if let (Some(code), Some(src_sd)) = (war_code, data.spaces.get(*src)) {
-                    if src_sd.war_theaters.iter().any(|w| w.starts_with(code)) {
-                        value -= 1.8;
+
+            match from_space_idx {
+                None => {
+                    // Deploying from Navy Box adds net map presence (+1 Squadron on the board)
+                    let value = if displaced { 5.4 } else { 3.2 } + dst_war_bonus;
+                    value / cost
+                }
+                Some(src) => {
+                    let moved_this_ar = state
+                        .ar_start_squadrons
+                        .as_ref()
+                        .map_or(false, |v| v.get(*src).copied() != Some(Some(faction)));
+                    let src_in_upcoming_war = data.spaces.get(*src).map_or(false, |sd| {
+                        upcoming_war_code.map_or(false, |code| {
+                            sd.war_theaters.iter().any(|w| w.starts_with(code))
+                        })
+                    });
+
+                    if displaced {
+                        // Relocating an existing on-map Squadron to displace an enemy Squadron saves
+                        // 1 MP (2 MP vs 3 MP from Navy Box), so value it when `src` wasn't just moved
+                        // this AR and isn't abandoning an upcoming War theater.
+                        let mut value = 5.4 + dst_war_bonus - 1.1;
+                        if src_in_upcoming_war {
+                            value -= 2.2;
+                        }
+                        if moved_this_ar {
+                            // Two-hop (Navy Box -> empty -> displace = 1 + 2 = 3 MP) wastes flexibility
+                            value -= 4.0;
+                        }
+                        value / cost
+                    } else {
+                        // Relocating an on-map Squadron into an EMPTY Naval space adds ZERO net
+                        // board presence while spending 1+ MP — strongly penalize pointless shuffles,
+                        // especially two-hop moves of a Squadron already deployed this AR, vacating
+                        // an upcoming War Naval space, or relocating while Squadrons sit in Navy Box.
+                        let mut value = -2.2 + if dst_in_upcoming_war && !src_in_upcoming_war { 1.4 } else { 0.0 };
+                        if moved_this_ar {
+                            value -= 6.5;
+                        }
+                        if src_in_upcoming_war {
+                            value -= 3.8;
+                        }
+                        if state.tracks(faction).navy_box_squadrons > 0 {
+                            value -= 4.0;
+                        }
+                        value / cost
                     }
                 }
             }
-            value / cost
         }
         Action::ConstructSquadron => 2.2,
         Action::RemoveConflict { space_idx, .. } => {

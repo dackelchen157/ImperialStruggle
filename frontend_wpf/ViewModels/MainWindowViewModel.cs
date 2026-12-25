@@ -79,9 +79,18 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
     private string _selectedHumanFaction = "Britain";
     private string _selectedDifficulty = "Normal";
+    private string _selectedAiSpeed = "Normal";
     private bool _isAiThinking;
     private bool _isAdvancingEngine;
     private int _sessionGeneration;
+    private CancellationTokenSource? _beatAdvanceCts;
+    private bool _isAiNarrationVisible;
+    private string _aiNarrationFaction = "France";
+    private string _aiNarrationText = string.Empty;
+    private bool _isAiSpotlightVisible;
+    private string _aiSpotlightTitle = string.Empty;
+    private string _aiSpotlightSubtitle = string.Empty;
+    private BitmapImage? _aiSpotlightImage;
     private string _statusBanner = "Ready. Choose your faction and click New Game.";
 
     private int _vp = 15;
@@ -234,6 +243,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
         FactionOptions = new[] { "Britain", "France" };
         DifficultyOptions = new[] { "Easy", "Normal", "Hard" };
+        AiSpeedOptions = new[] { "Normal", "Fast", "Instant" };
 
         NewGameCommand = new AsyncRelayCommand(() => StartNewGameAsync());
         SaveGameCommand = new RelayCommand(SaveGameViaDialog, () => CanSaveGame);
@@ -289,6 +299,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         ToggleHandPopoutCommand = new RelayCommand(() => IsHandPoppedOut = !IsHandPoppedOut);
         ToggleAiApAuditCommand = new RelayCommand(() => IsAiApAuditOpen = !IsAiApAuditOpen);
         CloseTheaterDetailCommand = new RelayCommand(() => IsTheaterDetailOpen = false);
+        AdvanceAiPlaybackBeatCommand = new RelayCommand(AdvanceAiPlaybackBeat);
         ConfirmMinistrySelectionCommand = new AsyncRelayCommand(ConfirmMinistrySelectionAsync, () => CanConfirmMinistrySelection);
 
         BoardMapImage = AssetImageLoader.TryLoad("Assets/board_map.png");
@@ -892,6 +903,84 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     // --- Setup & Status Properties ---
     public IReadOnlyList<string> FactionOptions { get; }
     public IReadOnlyList<string> DifficultyOptions { get; }
+    public IReadOnlyList<string> AiSpeedOptions { get; }
+
+    public string SelectedAiSpeed
+    {
+        get => _selectedAiSpeed;
+        set
+        {
+            if (SetProperty(ref _selectedAiSpeed, value))
+            {
+                if (string.Equals(value, "Instant", StringComparison.OrdinalIgnoreCase))
+                    AdvanceAiPlaybackBeat();
+            }
+        }
+    }
+
+    public bool IsAiNarrationVisible
+    {
+        get => _isAiNarrationVisible;
+        private set => SetProperty(ref _isAiNarrationVisible, value);
+    }
+
+    public string AiNarrationFaction
+    {
+        get => _aiNarrationFaction;
+        private set
+        {
+            if (SetProperty(ref _aiNarrationFaction, value))
+            {
+                OnPropertyChanged(nameof(IsAiNarrationBritain));
+                OnPropertyChanged(nameof(IsAiNarrationFrance));
+                OnPropertyChanged(nameof(AiNarrationFactionLabel));
+            }
+        }
+    }
+
+    public bool IsAiNarrationBritain => string.Equals(_aiNarrationFaction, "Britain", StringComparison.OrdinalIgnoreCase);
+    public bool IsAiNarrationFrance => string.Equals(_aiNarrationFaction, "France", StringComparison.OrdinalIgnoreCase);
+    public string AiNarrationFactionLabel => string.IsNullOrWhiteSpace(_aiNarrationFaction) ? "AI" : _aiNarrationFaction.ToUpperInvariant();
+
+    public string AiNarrationText
+    {
+        get => _aiNarrationText;
+        private set => SetProperty(ref _aiNarrationText, value);
+    }
+
+    public bool IsAiSpotlightVisible
+    {
+        get => _isAiSpotlightVisible;
+        private set => SetProperty(ref _isAiSpotlightVisible, value);
+    }
+
+    public string AiSpotlightTitle
+    {
+        get => _aiSpotlightTitle;
+        private set => SetProperty(ref _aiSpotlightTitle, value);
+    }
+
+    public string AiSpotlightSubtitle
+    {
+        get => _aiSpotlightSubtitle;
+        private set => SetProperty(ref _aiSpotlightSubtitle, value);
+    }
+
+    public BitmapImage? AiSpotlightImage
+    {
+        get => _aiSpotlightImage;
+        private set
+        {
+            if (SetProperty(ref _aiSpotlightImage, value))
+                OnPropertyChanged(nameof(HasAiSpotlightImage));
+        }
+    }
+    public bool HasAiSpotlightImage => _aiSpotlightImage is not null;
+
+    /// <summary>View-wired camera delegate hooks (attached by MainWindow.xaml.cs to GameBoardView).</summary>
+    public Func<object?>? CaptureBoardCameraFunc { get; set; }
+    public Func<IReadOnlyList<BoardSpaceViewModel>, TimeSpan, CancellationToken, Task>? AnimateBoardFocusAsyncFunc { get; set; }
+    public Func<object, TimeSpan, CancellationToken, Task>? RestoreBoardCameraAsyncFunc { get; set; }
 
     public string SelectedHumanFaction
     {
@@ -1776,6 +1865,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     public RelayCommand ToggleHandPopoutCommand { get; }
     public RelayCommand ToggleAiApAuditCommand { get; }
     public RelayCommand CloseTheaterDetailCommand { get; }
+    public RelayCommand AdvanceAiPlaybackBeatCommand { get; }
     public AsyncRelayCommand ConfirmMinistrySelectionCommand { get; }
 
     public bool CanSaveGame => !_isAiThinking && _bridge is not null && !IsInDesignMode;
@@ -2690,6 +2780,8 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         int myGeneration = _sessionGeneration;
         var activeBridge = _bridge;
         uint diff = difficultyOverride ?? DifficultyLevel;
+        object? savedPlayerCamera = null;
+        bool cameraMovedByAi = false;
 
         try
         {
@@ -2810,6 +2902,9 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                 }
 
                 // AI's turn -> execute IS-MCTS asynchronously on a dedicated 4 MB-stack worker thread
+                if (savedPlayerCamera is null && !IsAiSpeedInstant())
+                    savedPlayerCamera = CaptureBoardCameraFunc?.Invoke();
+
                 IsAiThinking = true;
                 string aiFaction = _snapshot.PendingBonusWarTile?.Faction
                     ?? _snapshot.PendingBasicWarSetup?.Faction
@@ -2827,13 +2922,32 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                         break;
                     var aiAction = JsonSerializer.Deserialize<ActionDto>(aiActionJson, JsonOpts);
                     string nextJson = activeBridge.ApplyActionJson(aiActionJson);
-                    if (aiAction is not null)
-                        RecordEventIfPlayed(aiAction, aiFaction, isAiPlay: true);
-                    ApplySnapshot(nextJson);
-                    if (aiAction is not null)
+                    var nextSnap = JsonSerializer.Deserialize<UiStateSnapshotDto>(nextJson, JsonOpts);
+                    var animStep = nextSnap?.LastAnimatedStep;
+
+                    bool playAnimated = !IsAiSpeedInstant() && animStep is { IsVisualStep: true };
+                    if (!playAnimated)
                     {
-                        LogAiActionSanitized(aiFaction, aiAction, beforeSnap, _snapshot);
-                        LogNewlyRevealedMinistries(beforeSnap, _snapshot);
+                        if (aiAction is not null)
+                            RecordEventIfPlayed(aiAction, aiFaction, isAiPlay: true, showFloatingToast: true);
+                        ApplySnapshot(nextJson);
+                        if (aiAction is not null)
+                        {
+                            LogAiActionSanitized(aiFaction, aiAction, beforeSnap, _snapshot);
+                            LogNewlyRevealedMinistries(beforeSnap, _snapshot);
+                        }
+                    }
+                    else
+                    {
+                        bool moved = await PlayAnimatedAiStepAsync(
+                            animStep!,
+                            aiAction,
+                            aiFaction,
+                            beforeSnap,
+                            nextJson,
+                            myGeneration);
+                        if (moved)
+                            cameraMovedByAi = true;
                     }
                 }
                 finally
@@ -2849,11 +2963,209 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         }
         finally
         {
+            ClearAiPlaybackOverlays();
+            if (cameraMovedByAi && savedPlayerCamera is not null && myGeneration == _sessionGeneration)
+            {
+                int restoreMs = GetRestoreCameraMs();
+                if (restoreMs > 0 && RestoreBoardCameraAsyncFunc is not null)
+                {
+                    await RestoreBoardCameraAsyncFunc(savedPlayerCamera, TimeSpan.FromMilliseconds(restoreMs), CancellationToken.None);
+                }
+                else if (RestoreBoardCameraAsyncFunc is not null)
+                {
+                    await RestoreBoardCameraAsyncFunc(savedPlayerCamera, TimeSpan.Zero, CancellationToken.None);
+                }
+            }
             _isAdvancingEngine = false;
         }
     }
 
-    private void RecordEventIfPlayed(ActionDto act, string playedByFaction, bool isAiPlay)
+    private bool IsAiSpeedInstant() =>
+        string.Equals(_selectedAiSpeed, "Instant", StringComparison.OrdinalIgnoreCase);
+
+    private bool IsAiSpeedFast() =>
+        string.Equals(_selectedAiSpeed, "Fast", StringComparison.OrdinalIgnoreCase);
+
+    private int GetBeat1HoldMs() => IsAiSpeedInstant() ? 0 : IsAiSpeedFast() ? 1150 : 3500;
+    private int GetBeat2PanMs() => IsAiSpeedInstant() ? 0 : IsAiSpeedFast() ? 320 : 580;
+    private int GetBeat2HoldMs() => IsAiSpeedInstant() ? 0 : IsAiSpeedFast() ? 780 : 2450;
+    private int GetNarrationOnlyHoldMs() => IsAiSpeedInstant() ? 0 : IsAiSpeedFast() ? 650 : 2300;
+    private int GetRestoreCameraMs() => IsAiSpeedInstant() ? 0 : IsAiSpeedFast() ? 280 : 520;
+
+    private void AdvanceAiPlaybackBeat()
+    {
+        var cts = _beatAdvanceCts;
+        if (cts is not null)
+        {
+            try { cts.Cancel(); } catch { }
+        }
+    }
+
+    private async Task<bool> DelayOrSkipBeatAsync(int durationMs, int myGeneration)
+    {
+        if (durationMs <= 0 || IsAiSpeedInstant() || myGeneration != _sessionGeneration)
+            return true;
+
+        var cts = new CancellationTokenSource();
+        _beatAdvanceCts = cts;
+        try
+        {
+            await Task.Delay(durationMs, cts.Token);
+            return false; // completed naturally
+        }
+        catch (OperationCanceledException)
+        {
+            return true; // user clicked banner or switched to Instant
+        }
+        finally
+        {
+            if (ReferenceEquals(_beatAdvanceCts, cts))
+                _beatAdvanceCts = null;
+            cts.Dispose();
+        }
+    }
+
+    private void ClearAiTargetHighlights()
+    {
+        foreach (var sp in BoardSpaces)
+        {
+            if (sp.IsAiTargetHighlighted)
+                sp.IsAiTargetHighlighted = false;
+        }
+    }
+
+    private void ClearAiPlaybackOverlays()
+    {
+        AdvanceAiPlaybackBeat();
+        IsAiSpotlightVisible = false;
+        IsAiNarrationVisible = false;
+        ClearAiTargetHighlights();
+    }
+
+    /// <summary>
+    /// Executes the Two-Beat AI Move Visual Playback sequence:
+    /// - Beat 1: Centered Card/Tile Spotlight Fly-In (~2.5s Normal) + high-contrast narration banner.
+    /// - Beat 2: Smooth map camera pan &amp; zoom (~1.45x) onto target spaces BEFORE applying the counter
+    ///   change, then applies the counter change with a glowing pulsating gold highlight ring (~2.0s Normal).
+    /// Returns <c>true</c> if the board camera was moved so the caller knows to restore it afterwards.
+    /// </summary>
+    private async Task<bool> PlayAnimatedAiStepAsync(
+        AiAnimatedStepDto step,
+        ActionDto? aiAction,
+        string aiFaction,
+        UiStateSnapshotDto beforeSnap,
+        string nextJson,
+        int myGeneration)
+    {
+        bool movedCamera = false;
+        bool snapshotApplied = false;
+
+        void ApplyStateNow()
+        {
+            if (snapshotApplied)
+                return;
+            snapshotApplied = true;
+            if (aiAction is not null)
+                RecordEventIfPlayed(aiAction, aiFaction, isAiPlay: true, showFloatingToast: false);
+            ApplySnapshot(nextJson);
+            if (aiAction is not null)
+            {
+                LogAiActionSanitized(aiFaction, aiAction, beforeSnap, _snapshot);
+                LogNewlyRevealedMinistries(beforeSnap, _snapshot);
+            }
+        }
+
+        string displayActor = string.IsNullOrWhiteSpace(step.Actor) ? aiFaction : step.Actor;
+        AiNarrationFaction = displayActor;
+        AiNarrationText = step.NarrationText;
+        IsAiNarrationVisible = true;
+
+        var targetSpaces = new List<BoardSpaceViewModel>();
+        if (step.TargetSpaceIds.Count > 0)
+        {
+            var idSet = new HashSet<string>(step.TargetSpaceIds, StringComparer.OrdinalIgnoreCase);
+            foreach (var sp in BoardSpaces)
+            {
+                if (idSet.Contains(sp.Id))
+                    targetSpaces.Add(sp);
+            }
+        }
+
+        bool hasSpotlight = !string.IsNullOrWhiteSpace(step.CardOrTileAsset);
+
+        // --- BEAT 1: Card / Tile Spotlight Fly-In ---
+        if (hasSpotlight && !IsAiSpeedInstant() && myGeneration == _sessionGeneration)
+        {
+            // If there are no board target spaces (e.g., DraftInvestmentTile or Debt Advantage),
+            // apply state immediately so the HUD updates while the spotlight flies in.
+            if (targetSpaces.Count == 0)
+                ApplyStateNow();
+
+            AiSpotlightTitle = step.CardTitle ?? string.Empty;
+            AiSpotlightSubtitle = step.CardSubtitle ?? $"{displayActor.ToUpperInvariant()} ACTION";
+            AiSpotlightImage = AssetImageLoader.TryLoad(step.CardOrTileAsset);
+            IsAiSpotlightVisible = true;
+
+            bool skipped = await DelayOrSkipBeatAsync(GetBeat1HoldMs(), myGeneration);
+            IsAiSpotlightVisible = false;
+            if (!skipped && !IsAiSpeedInstant() && myGeneration == _sessionGeneration)
+                await DelayOrSkipBeatAsync(160, myGeneration);
+        }
+
+        if (myGeneration != _sessionGeneration)
+            return movedCamera;
+
+        // --- BEAT 2: Smooth Map Pan & Zoom + Counter Action ---
+        if (targetSpaces.Count > 0 && !IsAiSpeedInstant())
+        {
+            int panMs = GetBeat2PanMs();
+            if (AnimateBoardFocusAsyncFunc is not null && panMs > 0)
+            {
+                var panCts = new CancellationTokenSource();
+                _beatAdvanceCts = panCts;
+                try
+                {
+                    await AnimateBoardFocusAsyncFunc(targetSpaces, TimeSpan.FromMilliseconds(panMs), panCts.Token);
+                    movedCamera = true;
+                }
+                catch (OperationCanceledException)
+                {
+                    movedCamera = true;
+                }
+                finally
+                {
+                    if (ReferenceEquals(_beatAdvanceCts, panCts))
+                        _beatAdvanceCts = null;
+                    panCts.Dispose();
+                }
+            }
+
+            if (myGeneration != _sessionGeneration)
+                return movedCamera;
+
+            // Apply counter change right after camera arrives on target, framed by glowing gold highlight ring!
+            ApplyStateNow();
+            foreach (var sp in targetSpaces)
+                sp.IsAiTargetHighlighted = true;
+
+            await DelayOrSkipBeatAsync(GetBeat2HoldMs(), myGeneration);
+            ClearAiTargetHighlights();
+        }
+        else if (!hasSpotlight && !IsAiSpeedInstant())
+        {
+            // Narration-only step (e.g., Construct Squadron, Reduce Debt, Take Debt, Bonus War Tile)
+            ApplyStateNow();
+            await DelayOrSkipBeatAsync(GetNarrationOnlyHoldMs(), myGeneration);
+        }
+        else
+        {
+            ApplyStateNow();
+        }
+
+        return movedCamera;
+    }
+
+    private void RecordEventIfPlayed(ActionDto act, string playedByFaction, bool isAiPlay, bool showFloatingToast = true)
     {
         if (_catalog is null)
             return;
@@ -2866,7 +3178,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
             _lastPlayedEventImageFile = c.ImageFile;
             LastPlayedEventImage = img;
 
-            if (isAiPlay)
+            if (isAiPlay && showFloatingToast)
                 TriggerAiEventPreview(c, playedByFaction, img, durationMs: 3500);
         }
     }
@@ -6167,6 +6479,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     public void Dispose()
     {
         _sessionGeneration++;
+        ClearAiPlaybackOverlays();
         CancelAiEventPreview();
         _bridge?.Dispose();
         _bridge = null;

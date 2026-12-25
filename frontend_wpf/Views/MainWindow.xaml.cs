@@ -1,6 +1,7 @@
 using System;
 using System.ComponentModel;
 using System.Windows;
+using System.Windows.Threading;
 using ImperialStruggle.WPF.Helpers;
 using ImperialStruggle.WPF.ViewModels;
 
@@ -25,7 +26,16 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         DataContextChanged += OnMainWindowDataContextChanged;
+        ContentRendered += OnMainWindowContentRendered;
         Closed += OnMainWindowClosed;
+    }
+
+    private void OnMainWindowContentRendered(object? sender, EventArgs e)
+    {
+        if (!DesignerProperties.GetIsInDesignMode(this))
+        {
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => BoardView.ApplyInitialFitIfUnadjusted());
+        }
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -47,12 +57,24 @@ public partial class MainWindow : Window
     private void OnMainWindowDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
         if (_boundViewModel is not null)
+        {
             _boundViewModel.PropertyChanged -= OnViewModelPropertyChanged;
+            _boundViewModel.CaptureBoardCameraFunc = null;
+            _boundViewModel.AnimateBoardFocusAsyncFunc = null;
+            _boundViewModel.RestoreBoardCameraAsyncFunc = null;
+        }
 
         _boundViewModel = e.NewValue as MainWindowViewModel;
         if (_boundViewModel is not null)
         {
             _boundViewModel.PropertyChanged += OnViewModelPropertyChanged;
+            _boundViewModel.CaptureBoardCameraFunc = () => BoardView.CaptureCameraState();
+            _boundViewModel.AnimateBoardFocusAsyncFunc = (targets, dur, ct) =>
+                BoardView.AnimateFocusOnSpacesAsync(targets, dur, ct);
+            _boundViewModel.RestoreBoardCameraAsyncFunc = (snapObj, dur, ct) =>
+                snapObj is CameraSnapshot cs
+                    ? BoardView.RestoreCameraStateAsync(cs, dur, ct)
+                    : System.Threading.Tasks.Task.CompletedTask;
             if (!DesignerProperties.GetIsInDesignMode(this))
             {
                 SyncHandPopoutWindow(_boundViewModel.IsHandPoppedOut);
@@ -276,7 +298,12 @@ public partial class MainWindow : Window
     private void OnMainWindowClosed(object? sender, EventArgs e)
     {
         if (_boundViewModel is not null)
+        {
             _boundViewModel.PropertyChanged -= OnViewModelPropertyChanged;
+            _boundViewModel.CaptureBoardCameraFunc = null;
+            _boundViewModel.AnimateBoardFocusAsyncFunc = null;
+            _boundViewModel.RestoreBoardCameraAsyncFunc = null;
+        }
 
         if (_handPopoutWindow is not null)
         {

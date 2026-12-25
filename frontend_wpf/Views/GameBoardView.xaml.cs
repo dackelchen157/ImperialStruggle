@@ -1,11 +1,22 @@
 using System;
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Threading;
 using ImperialStruggle.WPF.ViewModels;
 
 namespace ImperialStruggle.WPF.Views;
+
+/// <summary>
+/// Immutable snapshot of the board camera's zoom and pan transform so the AI Move Playback
+/// controller can smoothly return the map to the player's prior view after an AI turn.
+/// </summary>
+public readonly record struct CameraSnapshot(double Scale, double TranslateX, double TranslateY);
 
 /// <summary>
 /// Pure view-layer zoom/pan camera controller for the 5100 x 3300 Imperial Struggle BoardCanvas.
@@ -30,10 +41,13 @@ public partial class GameBoardView : UserControl
     private double _panStartTx;
     private double _panStartTy;
     private bool _hasInitialFit;
+    private bool _hasUserAdjustedCamera;
+    private bool _isAiCameraAnimating;
 
     public double CurrentScale => _boardScale.ScaleX;
     public double CurrentTranslateX => _boardTranslate.X;
     public double CurrentTranslateY => _boardTranslate.Y;
+    public bool HasUserAdjustedCamera => _hasUserAdjustedCamera;
 
     public GameBoardView()
     {
@@ -42,6 +56,27 @@ public partial class GameBoardView : UserControl
         group.Children.Add(_boardScale);
         group.Children.Add(_boardTranslate);
         BoardCanvas.RenderTransform = group;
+        Loaded += OnBoardLoaded;
+    }
+
+    private void OnBoardLoaded(object sender, RoutedEventArgs e)
+    {
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => ApplyInitialFitIfUnadjusted());
+    }
+
+    /// <summary>
+    /// Frames the entire 5100 x 3300 map in Fit All mode whenever the viewport has non-zero
+    /// layout dimensions and the user has not manually zoomed/panned away.
+    /// </summary>
+    public void ApplyInitialFitIfUnadjusted()
+    {
+        if (_hasUserAdjustedCamera || _isAiCameraAnimating)
+            return;
+        if (ViewportHost.ActualWidth > 50 && ViewportHost.ActualHeight > 50)
+        {
+            _hasInitialFit = true;
+            FocusBoardRect(0, 0, BoardW, BoardH);
+        }
     }
 
     /// <summary>
@@ -75,7 +110,7 @@ public partial class GameBoardView : UserControl
 
     private void OnViewportSizeChanged(object sender, SizeChangedEventArgs e)
     {
-        if (!_hasInitialFit && e.NewSize.Width > 50 && e.NewSize.Height > 50)
+        if (!_hasUserAdjustedCamera && !_isAiCameraAnimating && e.NewSize.Width > 50 && e.NewSize.Height > 50)
         {
             _hasInitialFit = true;
             FocusBoardRect(0, 0, BoardW, BoardH);
@@ -93,6 +128,8 @@ public partial class GameBoardView : UserControl
 
     private void OnViewportMouseWheel(object sender, MouseWheelEventArgs e)
     {
+        CancelActiveCameraAnimation();
+        _hasUserAdjustedCamera = true;
         double oldScale = _boardScale.ScaleX;
         double factor = e.Delta > 0 ? 1.16 : 1.0 / 1.16;
         double newScale = Math.Clamp(oldScale * factor, MinZoom, MaxZoom);
@@ -115,6 +152,8 @@ public partial class GameBoardView : UserControl
     {
         if (e.ChangedButton == MouseButton.Right || e.ChangedButton == MouseButton.Middle)
         {
+            CancelActiveCameraAnimation();
+            _hasUserAdjustedCamera = true;
             _isPanning = true;
             _panStartViewport = e.GetPosition(ViewportHost);
             _panStartTx = _boardTranslate.X;
@@ -152,6 +191,7 @@ public partial class GameBoardView : UserControl
 
     public void FocusBoardRect(double rx, double ry, double rw, double rh)
     {
+        CancelActiveCameraAnimation();
         double vw = ViewportHost.ActualWidth;
         double totalVh = ViewportHost.ActualHeight;
         if (vw <= 10 || totalVh <= 10)
@@ -174,11 +214,208 @@ public partial class GameBoardView : UserControl
         _boardTranslate.Y = viewCenterY - cy * scale;
     }
 
-    public void FitAll() => FocusBoardRect(0, 0, BoardW, BoardH);
+    public CameraSnapshot CaptureCameraState()
+    {
+        if (!_hasUserAdjustedCamera && !_hasInitialFit && ViewportHost.ActualWidth > 50 && ViewportHost.ActualHeight > 50)
+            ApplyInitialFitIfUnadjusted();
+        return new(_boardScale.ScaleX, _boardTranslate.X, _boardTranslate.Y);
+    }
 
-    private void OnFocusFitAll(object sender, RoutedEventArgs e) => FitAll();
-    private void OnFocusNorthAmerica(object sender, RoutedEventArgs e) => FocusBoardRect(0, 0, 2600, 1950);
-    private void OnFocusEurope(object sender, RoutedEventArgs e) => FocusBoardRect(2450, 0, 2650, 1850);
-    private void OnFocusCaribbean(object sender, RoutedEventArgs e) => FocusBoardRect(450, 1300, 2250, 2000);
-    private void OnFocusIndia(object sender, RoutedEventArgs e) => FocusBoardRect(2500, 1400, 2400, 1900);
+    private void CancelActiveCameraAnimation()
+    {
+        double sx = _boardScale.ScaleX;
+        double sy = _boardScale.ScaleY;
+        double tx = _boardTranslate.X;
+        double ty = _boardTranslate.Y;
+        _boardScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+        _boardScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+        _boardTranslate.BeginAnimation(TranslateTransform.XProperty, null);
+        _boardTranslate.BeginAnimation(TranslateTransform.YProperty, null);
+        _boardScale.ScaleX = sx;
+        _boardScale.ScaleY = sy;
+        _boardTranslate.X = tx;
+        _boardTranslate.Y = ty;
+    }
+
+    /// <summary>
+    /// Smoothly animates the board camera to (<paramref name="targetScale"/>, <paramref name="targetTx"/>,
+    /// <paramref name="targetTy"/>) using cubic ease-in-out, detaching animation clocks cleanly on completion
+    /// so manual zoom/pan remains immediately responsive.
+    /// </summary>
+    public async Task AnimateCameraToAsync(
+        double targetScale,
+        double targetTx,
+        double targetTy,
+        TimeSpan duration,
+        CancellationToken ct = default)
+    {
+        targetScale = Math.Clamp(targetScale, MinZoom, MaxZoom);
+
+        if (duration <= TimeSpan.Zero || !IsLoaded || ViewportHost.ActualWidth <= 10 || ViewportHost.ActualHeight <= 10)
+        {
+            CancelActiveCameraAnimation();
+            _boardScale.ScaleX = targetScale;
+            _boardScale.ScaleY = targetScale;
+            _boardTranslate.X = targetTx;
+            _boardTranslate.Y = targetTy;
+            return;
+        }
+
+        double startScale = _boardScale.ScaleX;
+        double startTx = _boardTranslate.X;
+        double startTy = _boardTranslate.Y;
+
+        if (Math.Abs(startScale - targetScale) < 1e-4
+            && Math.Abs(startTx - targetTx) < 0.5
+            && Math.Abs(startTy - targetTy) < 0.5)
+        {
+            return;
+        }
+
+        // Set final base values first and animate From->To with FillBehavior.Stop so the camera
+        // lands exactly on target with zero lingering animation lock on user mouse-wheel/drag.
+        CancelActiveCameraAnimation();
+        _boardScale.ScaleX = targetScale;
+        _boardScale.ScaleY = targetScale;
+        _boardTranslate.X = targetTx;
+        _boardTranslate.Y = targetTy;
+
+        var ease = new CubicEase { EasingMode = EasingMode.EaseInOut };
+        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var animSx = new DoubleAnimation(startScale, targetScale, duration) { EasingFunction = ease, FillBehavior = FillBehavior.Stop };
+        var animSy = new DoubleAnimation(startScale, targetScale, duration) { EasingFunction = ease, FillBehavior = FillBehavior.Stop };
+        var animTx = new DoubleAnimation(startTx, targetTx, duration) { EasingFunction = ease, FillBehavior = FillBehavior.Stop };
+        var animTy = new DoubleAnimation(startTy, targetTy, duration) { EasingFunction = ease, FillBehavior = FillBehavior.Stop };
+
+        animSx.Completed += (_, _) => tcs.TrySetResult(true);
+
+        _isAiCameraAnimating = true;
+        try
+        {
+            _boardScale.BeginAnimation(ScaleTransform.ScaleXProperty, animSx);
+            _boardScale.BeginAnimation(ScaleTransform.ScaleYProperty, animSy);
+            _boardTranslate.BeginAnimation(TranslateTransform.XProperty, animTx);
+            _boardTranslate.BeginAnimation(TranslateTransform.YProperty, animTy);
+
+            using var reg = ct.Register(() =>
+            {
+                Dispatcher.BeginInvoke(() =>
+                {
+                    _boardScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+                    _boardScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+                    _boardTranslate.BeginAnimation(TranslateTransform.XProperty, null);
+                    _boardTranslate.BeginAnimation(TranslateTransform.YProperty, null);
+                    _boardScale.ScaleX = targetScale;
+                    _boardScale.ScaleY = targetScale;
+                    _boardTranslate.X = targetTx;
+                    _boardTranslate.Y = targetTy;
+                    tcs.TrySetResult(true);
+                });
+            });
+
+            await tcs.Task;
+        }
+        finally
+        {
+            _isAiCameraAnimating = false;
+        }
+    }
+
+    /// <summary>
+    /// Smoothly pans and zooms (~1.45x over Fit-All, or wider if multiple spaces span a broad area)
+    /// to frame <paramref name="targets"/> cleanly in the unobstructed center viewport.
+    /// </summary>
+    public Task AnimateFocusOnSpacesAsync(
+        IReadOnlyList<BoardSpaceViewModel> targets,
+        TimeSpan duration,
+        CancellationToken ct = default)
+    {
+        double vw = ViewportHost.ActualWidth;
+        double totalVh = ViewportHost.ActualHeight;
+        if (targets.Count == 0 || vw <= 10 || totalVh <= 10)
+            return Task.CompletedTask;
+
+        double minX = double.MaxValue, minY = double.MaxValue;
+        double maxX = double.MinValue, maxY = double.MinValue;
+        foreach (var sp in targets)
+        {
+            minX = Math.Min(minX, sp.Left);
+            minY = Math.Min(minY, sp.Top);
+            maxX = Math.Max(maxX, sp.Left + Math.Max(sp.Width, 90.0));
+            maxY = Math.Max(maxY, sp.Top + Math.Max(sp.Height, 90.0));
+        }
+
+        double bottomObstruction = GetBottomObstructionHeight();
+        const double narrationTopClearance = 86.0;
+        double usableW = Math.Max(120.0, vw - 2.0 * SideViewportMargin);
+        double usableH = Math.Max(120.0, totalVh - bottomObstruction - narrationTopClearance - BottomViewportMargin);
+
+        double fitAllScale = Math.Min(usableW / BoardW, usableH / BoardH);
+        // Zoom cleanly to ~1.45x-1.85x of Fit-All for clear regional focus without losing geographic context
+        double targetScale = Math.Clamp(Math.Max(fitAllScale * 1.45, Math.Min(0.42, fitAllScale * 1.85)), MinZoom, MaxZoom);
+
+        // If multiple targets span wider than the zoomed viewport, ease zoom out so every target is visible
+        double boxW = Math.Max(220.0, (maxX - minX) + 340.0);
+        double boxH = Math.Max(220.0, (maxY - minY) + 340.0);
+        double fitBoxScale = Math.Min((usableW * 0.86) / boxW, (usableH * 0.80) / boxH);
+        targetScale = Math.Clamp(Math.Min(targetScale, fitBoxScale), MinZoom, MaxZoom);
+
+        double cx = (minX + maxX) / 2.0;
+        double cy = (minY + maxY) / 2.0;
+        double viewCenterX = vw / 2.0;
+        double viewCenterY = narrationTopClearance + usableH / 2.0;
+
+        double targetTx = viewCenterX - cx * targetScale;
+        double targetTy = viewCenterY - cy * targetScale;
+
+        // Soft-clamp board edges so focusing near map corners doesn't pan unnecessarily into empty margin
+        double scaledW = BoardW * targetScale;
+        double scaledH = BoardH * targetScale;
+        if (scaledW > vw)
+            targetTx = Math.Clamp(targetTx, vw - scaledW - SideViewportMargin, SideViewportMargin);
+        if (scaledH > (totalVh - bottomObstruction))
+            targetTy = Math.Clamp(targetTy, (totalVh - bottomObstruction) - scaledH - BottomViewportMargin, TopViewportMargin);
+
+        return AnimateCameraToAsync(targetScale, targetTx, targetTy, duration, ct);
+    }
+
+    public Task RestoreCameraStateAsync(CameraSnapshot snap, TimeSpan duration, CancellationToken ct = default) =>
+        AnimateCameraToAsync(snap.Scale, snap.TranslateX, snap.TranslateY, duration, ct);
+
+    public void FitAll()
+    {
+        _hasInitialFit = true;
+        FocusBoardRect(0, 0, BoardW, BoardH);
+    }
+
+    private void OnFocusFitAll(object sender, RoutedEventArgs e)
+    {
+        _hasUserAdjustedCamera = false;
+        FitAll();
+    }
+
+    private void OnFocusNorthAmerica(object sender, RoutedEventArgs e)
+    {
+        _hasUserAdjustedCamera = true;
+        FocusBoardRect(0, 0, 2600, 1950);
+    }
+
+    private void OnFocusEurope(object sender, RoutedEventArgs e)
+    {
+        _hasUserAdjustedCamera = true;
+        FocusBoardRect(2450, 0, 2650, 1850);
+    }
+
+    private void OnFocusCaribbean(object sender, RoutedEventArgs e)
+    {
+        _hasUserAdjustedCamera = true;
+        FocusBoardRect(450, 1300, 2250, 2000);
+    }
+
+    private void OnFocusIndia(object sender, RoutedEventArgs e)
+    {
+        _hasUserAdjustedCamera = true;
+        FocusBoardRect(2500, 1400, 2400, 1900);
+    }
 }

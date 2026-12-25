@@ -90,6 +90,29 @@
                     </DataTrigger.ExitActions>
                 </DataTrigger>
 
+                <!-- Beat 2 AI Move Playback Highlight (bright pulsating gold ring on AI's target space) -->
+                <DataTrigger Binding="{Binding IsAiTargetHighlighted}" Value="True">
+                    <Setter Property="Stroke" Value="#FFD700" />
+                    <Setter Property="Fill" Value="#5CFFD700" />
+                    <DataTrigger.EnterActions>
+                        <BeginStoryboard x:Name="AiTargetPulseStoryboard">
+                            <Storyboard RepeatBehavior="Forever" AutoReverse="True">
+                                <DoubleAnimation Storyboard.TargetProperty="StrokeThickness"
+                                                 From="12"
+                                                 To="28"
+                                                 Duration="0:0:0.45" />
+                                <DoubleAnimation Storyboard.TargetProperty="Opacity"
+                                                 From="0.55"
+                                                 To="1.0"
+                                                 Duration="0:0:0.45" />
+                            </Storyboard>
+                        </BeginStoryboard>
+                    </DataTrigger.EnterActions>
+                    <DataTrigger.ExitActions>
+                        <StopStoryboard BeginStoryboardName="AiTargetPulseStoryboard" />
+                    </DataTrigger.ExitActions>
+                </DataTrigger>
+
                 <!-- Hover Highlight -->
                 <Trigger Property="IsMouseOver" Value="True">
                     <Setter Property="Stroke" Value="#FFD700" />

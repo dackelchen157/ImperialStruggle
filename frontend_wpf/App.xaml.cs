@@ -325,6 +325,9 @@ public partial class App : Application
             vm.EnableAutosave = false;
             vm.SelectedHumanFaction = "Britain";
             vm.SelectedDifficulty = "Easy";
+            if (!vm.AiSpeedOptions.SequenceEqual(new[] { "Normal", "Fast", "Instant" }) || vm.SelectedAiSpeed != "Normal")
+                throw new Exception("AI Speed selector must offer Normal/Fast/Instant and default to Normal.");
+            vm.SelectedAiSpeed = "Instant";
 
             if (vm.BoardSpaces.Count != 199)
                 throw new Exception($"Expected 199 board hitboxes (172 + Navy + 22 Adv + 4 Award), got {vm.BoardSpaces.Count}");
@@ -450,6 +453,14 @@ public partial class App : Application
                 if (!vm.IsAiApAuditOpen)
                     throw new Exception("ToggleAiApAuditCommand failed to open AiApAuditWindow.");
                 vm.ToggleAiApAuditCommand.Execute(null);
+
+                // Verify smooth AI Move camera pan/zoom & restore hooks + click-to-advance command
+                var savedCam = testWindow.BoardView.CaptureCameraState();
+                var sampleSpaces = vm.BoardSpaces.Where(s => s.Id == "Space_031").ToList();
+                await testWindow.BoardView.AnimateFocusOnSpacesAsync(sampleSpaces, TimeSpan.FromMilliseconds(40));
+                await testWindow.BoardView.RestoreCameraStateAsync(savedCam, TimeSpan.FromMilliseconds(40));
+                vm.AdvanceAiPlaybackBeatCommand.Execute(null);
+                Console.WriteLine("[SmokeTest] Verified AI Move Playback camera pan/zoom, restore, AI Speed selector (Normal/Fast/Instant), and click-to-advance command!");
                 await Task.Delay(100);
                 if (vm.IsAiApAuditOpen)
                     throw new Exception("ToggleAiApAuditCommand failed to close AiApAuditWindow.");

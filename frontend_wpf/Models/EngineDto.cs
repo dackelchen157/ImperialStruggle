@@ -46,6 +46,40 @@ public sealed class UiStateSnapshotDto
 
     [JsonPropertyName("scoring_summary")]
     public PeaceScoringSummaryDto? ScoringSummary { get; set; }
+
+    [JsonPropertyName("last_animated_step")]
+    public AiAnimatedStepDto? LastAnimatedStep { get; set; }
+}
+
+/// <summary>
+/// Structured, fog-of-war-safe playback event emitted by Rust alongside each updated snapshot,
+/// driving Beat 1 (Card/Tile Spotlight Fly-In) and Beat 2 (Map Pan/Zoom + Counter Highlight).
+/// </summary>
+public sealed class AiAnimatedStepDto
+{
+    [JsonPropertyName("actor")]
+    public string Actor { get; set; } = string.Empty;
+
+    [JsonPropertyName("action_type")]
+    public string ActionType { get; set; } = string.Empty;
+
+    [JsonPropertyName("narration_text")]
+    public string NarrationText { get; set; } = string.Empty;
+
+    [JsonPropertyName("card_or_tile_asset")]
+    public string? CardOrTileAsset { get; set; }
+
+    [JsonPropertyName("card_title")]
+    public string? CardTitle { get; set; }
+
+    [JsonPropertyName("card_subtitle")]
+    public string? CardSubtitle { get; set; }
+
+    [JsonPropertyName("target_space_ids")]
+    public List<string> TargetSpaceIds { get; set; } = new();
+
+    [JsonPropertyName("is_visual_step")]
+    public bool IsVisualStep { get; set; }
 }
 
 public sealed class PendingBasicWarSetupViewDto

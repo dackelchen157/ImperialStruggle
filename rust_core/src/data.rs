@@ -520,6 +520,10 @@ struct MissingVassalSpaceRaw {
     center: Point2D,
     #[serde(default)]
     required_spaces: Vec<String>,
+    #[serde(default)]
+    image_file: String,
+    #[serde(default)]
+    face_up_image_file: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -631,6 +635,10 @@ struct AdvantageTileRaw {
     name: String,
     #[serde(default)]
     required_spaces: Vec<String>,
+    #[serde(default)]
+    image_file: String,
+    #[serde(default)]
+    face_up_image_file: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -655,6 +663,8 @@ struct InvestmentTileRaw {
     major_event: bool,
     allows_military_upgrade: bool,
     bonus_effects: Vec<String>,
+    #[serde(default)]
+    image_file: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -689,6 +699,8 @@ struct EventCardRaw {
     britain_effect: Option<String>,
     france_effect: Option<String>,
     remove_after_play: bool,
+    #[serde(default)]
+    image_file: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -701,6 +713,8 @@ struct MinistryCardRaw {
     keywords: Vec<String>,
     rules_text: String,
     remove_after_play: bool,
+    #[serde(default)]
+    image_file: String,
 }
 
 // ---------------------------------------------------------------------------
@@ -735,6 +749,8 @@ pub struct AdvantageDef {
     pub center: Point2D,
     /// Spaces that grant ownership of this Advantage (controller of linked spaces).
     pub linked_spaces: Vec<usize>,
+    /// Face-up artwork path (e.g. `Assets/Counters/Adv_Baltic_Tradeb.jpg`) for AI spotlight playback.
+    pub image_file: String,
 }
 
 #[derive(Debug, Clone)]
@@ -750,6 +766,7 @@ pub struct InvestmentTileDef {
     pub major_event: bool,
     pub allows_military_upgrade: bool,
     pub bonus_effects: Vec<String>,
+    pub image_file: String,
 }
 
 impl InvestmentTileDef {
@@ -791,6 +808,7 @@ pub struct EventCardDef {
     pub britain_effect: Option<String>,
     pub france_effect: Option<String>,
     pub remove_after_play: bool,
+    pub image_file: String,
 }
 
 #[derive(Debug, Clone)]
@@ -804,6 +822,7 @@ pub struct MinistryCardDef {
     pub keywords: Vec<String>,
     pub rules_text: String,
     pub remove_after_play: bool,
+    pub image_file: String,
 }
 
 #[derive(Debug, Clone)]
@@ -868,6 +887,11 @@ impl GameData {
                     .iter()
                     .filter_map(|id| space_by_id.get(id).copied())
                     .collect();
+                let mut adv_image = if !mv.face_up_image_file.is_empty() {
+                    mv.face_up_image_file.clone()
+                } else {
+                    mv.image_file.clone()
+                };
                 if let Some(tile_adv) = tiles_raw
                     .advantage_tiles
                     .iter()
@@ -880,6 +904,11 @@ impl GameData {
                             }
                         }
                     }
+                    if !tile_adv.face_up_image_file.is_empty() {
+                        adv_image = tile_adv.face_up_image_file.clone();
+                    } else if adv_image.is_empty() && !tile_adv.image_file.is_empty() {
+                        adv_image = tile_adv.image_file.clone();
+                    }
                 }
                 advantage_by_name.insert(clean_name.clone(), idx);
                 advantages.push(AdvantageDef {
@@ -888,6 +917,7 @@ impl GameData {
                     region: Region::parse(&mv.region),
                     center: mv.center.clone(),
                     linked_spaces,
+                    image_file: adv_image,
                 });
             }
         }
@@ -974,6 +1004,7 @@ impl GameData {
                 major_event: tr.major_event,
                 allows_military_upgrade: tr.allows_military_upgrade,
                 bonus_effects: tr.bonus_effects,
+                image_file: tr.image_file,
             })
             .collect();
 
@@ -1026,6 +1057,7 @@ impl GameData {
                 britain_effect: er.britain_effect,
                 france_effect: er.france_effect,
                 remove_after_play: er.remove_after_play,
+                image_file: er.image_file,
             })
             .collect();
 
@@ -1048,6 +1080,7 @@ impl GameData {
                 keywords: mr.keywords,
                 rules_text: mr.rules_text,
                 remove_after_play: mr.remove_after_play,
+                image_file: mr.image_file,
             })
             .collect();
 
