@@ -7687,3 +7687,124 @@ fn test_ai_prefers_direct_squadron_deployment_over_two_hop_empty_relocation() {
         box_displace_score
     );
 }
+
+#[test]
+fn test_rule_5_2_strict_pre_action_event_window_and_ap_pooling() {
+    use crate::data::ApType;
+    use crate::rules::has_playable_event_card;
+    let data = load_repo_data();
+    let mut state = GameState::new(&data, 5201);
+    apply_action(&mut state, &data, &Action::SetupTurn).unwrap();
+
+    // Advance cleanly past MinistrySelection to Turn 1 AR 1
+    while state.phase == Phase::MinistrySelection {
+        let act = get_legal_actions(&state, &data).into_iter().next().unwrap();
+        apply_action(&mut state, &data, &act).unwrap();
+    }
+    assert_eq!(state.phase, Phase::ActionRoundSelectTile);
+
+    // Put an Event-matching Investment Tile (Major = Diplomacy + Event icon) into available_tiles
+    let event_tile_idx = data
+        .investment_tiles
+        .iter()
+        .position(|t| t.major_event && t.major_action == ApType::Diplomacy)
+        .expect("Must have Diplomacy + Event Investment Tile");
+    state.available_tiles = vec![event_tile_idx];
+
+    // Give active player EV_02 (Acts of Union: France Standard = +2 Diplomacy AP, neutral tile icon)
+    let p = state.active_player;
+    let hand_zone = match p {
+        Faction::Britain => CardZone::InBritainHand,
+        Faction::France => CardZone::InFranceHand,
+    };
+    let ev02_idx = data
+        .event_cards
+        .iter()
+        .position(|c| c.number == 2)
+        .expect("EV_02 Acts of Union");
+    for z in &mut state.card_zones {
+        if *z == hand_zone {
+            *z = CardZone::InDrawDeck;
+        }
+    }
+    state.card_zones[ev02_idx] = hand_zone;
+
+    // 1. Draft the Event Investment Tile -> event_window_closed resets to false & enters ActionRoundPlayEvent
+    apply_action(&mut state, &data, &Action::DraftInvestmentTile { tile_idx: event_tile_idx }).unwrap();
+    assert_eq!(state.phase, Phase::ActionRoundPlayEvent);
+    assert!(!state.event_window_closed, "Event window must be open right after drafting an Event tile");
+    assert!(has_playable_event_card(&state, &data));
+
+    // Branch A: Playing EV_02 BEFORE spending any AP succeeds, resolves Standard->Bonus, pools +2 DP with Tile AP, and closes Event window!
+    let mut state_play_first = state.clone();
+    let base_dip = state_play_first.dip_ap;
+    apply_action(
+        &mut state_play_first,
+        &data,
+        &Action::PlayEventCard {
+            card_idx: ev02_idx,
+            pay_tp: false,
+            target_space_idx: None,
+        },
+    )
+    .unwrap();
+    assert!(state_play_first.event_window_closed, "Event window must close after playing an Event Card");
+    assert_eq!(state_play_first.phase, Phase::ActionRoundSpendAp);
+    assert!(
+        state_play_first.dip_ap > base_dip,
+        "Event-granted AP must pool into the AR AP pool for the Tile Action phase (before={}, after={})",
+        base_dip,
+        state_play_first.dip_ap
+    );
+
+    // Branch B: Skipping to Spend AP and flagging Savoy closes the Event window permanently —
+    // even if phase were tampered back to ActionRoundPlayEvent, PlayEventCard is strictly rejected!
+    let mut state_spend_first = state.clone();
+    apply_action(&mut state_spend_first, &data, &Action::SkipEvent).unwrap();
+    assert!(state_spend_first.event_window_closed);
+    // Simulate a state where event_window_closed was still false before a non-Event action executes
+    state_spend_first.event_window_closed = false;
+    let savoy = data
+        .spaces
+        .iter()
+        .position(|s| s.name.starts_with("Savoy"))
+        .expect("Savoy space");
+    state_spend_first.spaces[savoy].alignment = Alignment::Neutral;
+    state_spend_first.dip_ap = 4;
+    state_spend_first.major_ap_remaining = 4;
+    apply_action(
+        &mut state_spend_first,
+        &data,
+        &Action::ShiftSpace {
+            space_idx: savoy,
+            ap_type: ApType::Diplomacy,
+        },
+    )
+    .unwrap();
+    assert!(
+        state_spend_first.event_window_closed,
+        "Rule 5.2: Flagging Savoy must immediately close event_window_closed"
+    );
+    assert!(!has_playable_event_card(&state_spend_first, &data));
+
+    // Even if forced back into ActionRoundPlayEvent, get_legal_actions never offers PlayEventCard and apply_action rejects it!
+    state_spend_first.phase = Phase::ActionRoundPlayEvent;
+    let legal = get_legal_actions(&state_spend_first, &data);
+    assert!(
+        !legal.iter().any(|a| matches!(a, Action::PlayEventCard { .. })),
+        "Rule 5.2: PlayEventCard must never be offered once event_window_closed is true"
+    );
+    let err = apply_action(
+        &mut state_spend_first,
+        &data,
+        &Action::PlayEventCard {
+            card_idx: ev02_idx,
+            pay_tp: false,
+            target_space_idx: None,
+        },
+    );
+    assert!(
+        err.is_err(),
+        "Rule 5.2: apply_action must reject PlayEventCard once event_window_closed is true"
+    );
+}

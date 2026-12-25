@@ -888,6 +888,9 @@ pub fn squadron_construct_cost(state: &GameState, faction: Faction, data: &GameD
 /// in hand for the current Action Round (considering the drafted Investment Tile's Event icon,
 /// Treaty Points, and M-8 Bank of England / M-25 Condorcet Ministries).
 pub fn has_playable_event_card(state: &GameState, data: &GameData) -> bool {
+    if state.event_window_closed || state.event_played_this_ar {
+        return false;
+    }
     let p = state.active_player;
     let hand = state.hand_cards(p);
     if hand.is_empty() {
@@ -1447,6 +1450,10 @@ pub fn get_legal_actions(state: &GameState, data: &GameData) -> Vec<Action> {
             return actions;
         }
         Phase::ActionRoundPlayEvent => {
+            if state.event_window_closed || state.event_played_this_ar {
+                actions.push(Action::SkipEvent);
+                return actions;
+            }
             let p = state.active_player;
             let hand = state.hand_cards(p);
             let tp = state.tracks(p).treaty_points;
@@ -1899,6 +1906,7 @@ pub fn apply_action(
             state.can_play_event = tdef.major_event;
             state.can_mil_upgrade = tdef.allows_military_upgrade;
             state.event_played_this_ar = false;
+            state.event_window_closed = false;
             state.advantage_used_this_ar = false;
             state.debt_taken_this_ar = 0;
             state.ar_event_ap_types.clear();
@@ -1928,19 +1936,20 @@ pub fn apply_action(
 
             // Only enter ActionRoundPlayEvent if the active player actually has a legally playable
             // Event Card this Action Round (non-Event tiles like 4 EP / 2 DP proceed directly to Spend AP).
-            state.phase = if has_playable_event_card(state, data) {
-                Phase::ActionRoundPlayEvent
+            if has_playable_event_card(state, data) {
+                state.phase = Phase::ActionRoundPlayEvent;
             } else {
-                Phase::ActionRoundSpendAp
-            };
+                state.event_window_closed = true;
+                state.phase = Phase::ActionRoundSpendAp;
+            }
         }
         Action::PlayEventCard {
             card_idx,
             pay_tp,
             target_space_idx,
         } => {
-            if state.phase != Phase::ActionRoundPlayEvent {
-                return Err("PlayEventCard only valid in ActionRoundPlayEvent.".into());
+            if state.event_window_closed || state.event_played_this_ar || state.phase != Phase::ActionRoundPlayEvent {
+                return Err("Rule 5.2: Event Cards may only be played at the very start of the Action Round before taking any other actions.".into());
             }
             let p = state.active_player;
             let expected_zone = match p {
@@ -1988,6 +1997,7 @@ pub fn apply_action(
                 CardZone::InDiscardPile
             };
             state.event_played_this_ar = true;
+            state.event_window_closed = true;
 
             let (pre_dip, pre_mil, pre_econ) = (state.dip_ap, state.mil_ap, state.econ_ap);
             let eff = event_card_effect(cdef.number);
@@ -2024,6 +2034,7 @@ pub fn apply_action(
             if state.phase != Phase::ActionRoundPlayEvent {
                 return Err("SkipEvent only valid in ActionRoundPlayEvent.".into());
             }
+            state.event_window_closed = true;
             state.phase = Phase::ActionRoundSpendAp;
         }
         Action::ShiftSpace { space_idx, ap_type } => {
@@ -2788,6 +2799,30 @@ pub fn apply_action(
             advance_interactive_war_theater(state, data)?;
         }
     }
+
+    // Rule 5.2: Executing ANY Action Round action (spending/converting AP, shifting spaces, building/repairing
+    // Forts, deploying/constructing Squadrons, removing Conflict, buying a War tile, reducing/taking Debt,
+    // spending TP, or activating a Ministry/Advantage) permanently closes the Event Card window for this AR.
+    if matches!(
+        action,
+        Action::PlayEventCard { .. }
+            | Action::SkipEvent
+            | Action::ShiftSpace { .. }
+            | Action::BuildOrRepairFort { .. }
+            | Action::DeploySquadron { .. }
+            | Action::ConstructSquadron
+            | Action::RemoveConflict { .. }
+            | Action::BuyBonusWarTile
+            | Action::ReduceDebt { .. }
+            | Action::TakeDebtForAp { .. }
+            | Action::SpendTreatyPointForAp { .. }
+            | Action::ActivateAdvantage { .. }
+            | Action::ActivateMinistry { .. }
+            | Action::EndActionRound
+    ) {
+        state.event_window_closed = true;
+    }
+
     Ok(())
 }
 

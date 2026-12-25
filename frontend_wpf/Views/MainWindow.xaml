@@ -163,7 +163,7 @@
                             </StackPanel>
                         </Border>
 
-                        <!-- Right of Center: Rule 9.1 TP + Rule 6.1 Debt Color-Coded Wild-Card AP Buttons -->
+                        <!-- Right of Center: Rule 9.1 TP + Rule 6.1 Debt Color-Coded Wild-Card AP Buttons (+50% larger for readability) -->
                         <StackPanel Grid.Column="2"
                                     Orientation="Horizontal"
                                     VerticalAlignment="Center"
@@ -182,10 +182,11 @@
                                         Background="#201E4D"
                                         BorderBrush="#4FD1A5"
                                         Foreground="#D6E7FF"
-                                        FontSize="10"
-                                        FontWeight="SemiBold"
-                                        Padding="6,2.5"
-                                        Margin="0,0,3,0" />
+                                        FontSize="12.5"
+                                        FontWeight="Bold"
+                                        MinHeight="30"
+                                        Padding="9,5"
+                                        Margin="0,0,4,0" />
                                 <Button Content="1 TP → +1 EP"
                                         Command="{Binding SpendTpEconCommand}"
                                         Visibility="{Binding IsTpEconEligible, Converter={StaticResource BoolToVis}}"
@@ -195,10 +196,11 @@
                                         Background="#47281C"
                                         BorderBrush="#4FD1A5"
                                         Foreground="#FFF0C2"
-                                        FontSize="10"
-                                        FontWeight="SemiBold"
-                                        Padding="6,2.5"
-                                        Margin="0,0,3,0" />
+                                        FontSize="12.5"
+                                        FontWeight="Bold"
+                                        MinHeight="30"
+                                        Padding="9,5"
+                                        Margin="0,0,4,0" />
                                 <Button Content="1 TP → +1 MP"
                                         Command="{Binding SpendTpMilCommand}"
                                         Visibility="{Binding IsTpMilEligible, Converter={StaticResource BoolToVis}}"
@@ -208,9 +210,10 @@
                                         Background="#4D172B"
                                         BorderBrush="#4FD1A5"
                                         Foreground="#FFD1D6"
-                                        FontSize="10"
-                                        FontWeight="SemiBold"
-                                        Padding="6,2.5" />
+                                        FontSize="12.5"
+                                        FontWeight="Bold"
+                                        MinHeight="30"
+                                        Padding="9,5" />
                             </StackPanel>
 
                             <StackPanel Orientation="Horizontal"
@@ -225,10 +228,11 @@
                                         Background="#201E4D"
                                         BorderBrush="#528BF0"
                                         Foreground="#D6E7FF"
-                                        FontSize="10"
-                                        FontWeight="SemiBold"
-                                        Padding="6,2.5"
-                                        Margin="0,0,3,0" />
+                                        FontSize="12.5"
+                                        FontWeight="Bold"
+                                        MinHeight="30"
+                                        Padding="9,5"
+                                        Margin="0,0,4,0" />
                                 <Button Content="+1 Debt → +1 EP"
                                         Command="{Binding TakeDebtEconCommand}"
                                         Visibility="{Binding IsDebtEconEligible, Converter={StaticResource BoolToVis}}"
@@ -238,10 +242,11 @@
                                         Background="#47281C"
                                         BorderBrush="#E8BC52"
                                         Foreground="#FFF0C2"
-                                        FontSize="10"
-                                        FontWeight="SemiBold"
-                                        Padding="6,2.5"
-                                        Margin="0,0,3,0" />
+                                        FontSize="12.5"
+                                        FontWeight="Bold"
+                                        MinHeight="30"
+                                        Padding="9,5"
+                                        Margin="0,0,4,0" />
                                 <Button Content="+1 Debt → +1 MP"
                                         Command="{Binding TakeDebtMilCommand}"
                                         Visibility="{Binding IsDebtMilEligible, Converter={StaticResource BoolToVis}}"
@@ -251,9 +256,10 @@
                                         Background="#4D172B"
                                         BorderBrush="#E85A68"
                                         Foreground="#FFD1D6"
-                                        FontSize="10"
-                                        FontWeight="SemiBold"
-                                        Padding="6,2.5" />
+                                        FontSize="12.5"
+                                        FontWeight="Bold"
+                                        MinHeight="30"
+                                        Padding="9,5" />
                             </StackPanel>
                         </StackPanel>
                     </Grid>
@@ -304,207 +310,217 @@
             <Grid Grid.Column="1" Panel.ZIndex="10" ClipToBounds="False">
                 <views:GameBoardView x:Name="BoardView" Panel.ZIndex="1" />
 
-                <!-- AI Move Playback: High-Contrast Click-to-Advance Narration Banner (17pt legible typography) -->
-                <Button Visibility="{Binding IsAiNarrationVisible, Converter={StaticResource BoolToVis}}"
-                        Command="{Binding AdvanceAiPlaybackBeatCommand}"
-                        HorizontalAlignment="Center"
-                        VerticalAlignment="Top"
-                        Margin="18,46,18,0"
-                        MaxWidth="820"
-                        Panel.ZIndex="65"
-                        Cursor="Hand"
-                        ToolTip="Click anywhere on this banner to advance immediately to the next AI move beat">
-                    <Button.Template>
-                        <ControlTemplate TargetType="Button">
-                            <Border x:Name="NarrationRoot"
-                                    Background="#F51C0A24"
-                                    CornerRadius="10"
-                                    Padding="16,10">
-                                <Border.Style>
-                                    <Style TargetType="Border">
-                                        <Setter Property="BorderBrush" Value="#FFD700" />
-                                        <Setter Property="BorderThickness" Value="2.4" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding IsAiNarrationBritain}" Value="True">
-                                                <Setter Property="BorderBrush" Value="#F04754" />
-                                            </DataTrigger>
-                                            <DataTrigger Binding="{Binding IsAiNarrationFrance}" Value="True">
-                                                <Setter Property="BorderBrush" Value="#4D94FF" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </Border.Style>
-                                <Border.Effect>
-                                    <DropShadowEffect Color="#000000" BlurRadius="26" ShadowDepth="0" Opacity="0.92" />
-                                </Border.Effect>
-                                <DockPanel>
-                                    <!-- Faction Pill -->
-                                    <Border DockPanel.Dock="Left"
-                                            CornerRadius="6"
-                                            Padding="10,4"
-                                            Margin="0,0,12,0"
-                                            VerticalAlignment="Center">
-                                        <Border.Style>
-                                            <Style TargetType="Border">
-                                                <Setter Property="Background" Value="#5C2269" />
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsAiNarrationBritain}" Value="True">
-                                                        <Setter Property="Background" Value="#9E222A" />
-                                                    </DataTrigger>
-                                                    <DataTrigger Binding="{Binding IsAiNarrationFrance}" Value="True">
-                                                        <Setter Property="Background" Value="#1E4E8C" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Border.Style>
-                                        <TextBlock Text="{Binding AiNarrationFactionLabel}"
-                                                   FontSize="12"
-                                                   FontWeight="ExtraBold"
-                                                   Foreground="#FFFFFF" />
-                                    </Border>
+                <!-- AI Move Playback Overlay: Upper 58% hosts Beat 1 Spotlight; Lower 42% boundary hosts Narration Banner right below it -->
+                <Grid Panel.ZIndex="65" Background="{x:Null}" ClipToBounds="False">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="5.8*" />
+                        <RowDefinition Height="4.2*" />
+                    </Grid.RowDefinitions>
 
-                                    <!-- Click-to-Advance Cue -->
-                                    <TextBlock DockPanel.Dock="Right"
-                                               Text="Click to advance ▶"
-                                               FontSize="11.5"
-                                               FontWeight="SemiBold"
-                                               Foreground="#FFD700"
-                                               VerticalAlignment="Center"
-                                               Margin="14,0,0,0" />
+                    <!-- AI Move Playback Beat 1: Centered Card / Tile Spotlight Fly-In (~3.5s Normal, click to advance) -->
+                    <Button Grid.Row="0"
+                            Visibility="{Binding IsAiSpotlightVisible, Converter={StaticResource BoolToVis}}"
+                            Command="{Binding AdvanceAiPlaybackBeatCommand}"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Bottom"
+                            Margin="0,8,0,6"
+                            Panel.ZIndex="62"
+                            Cursor="Hand"
+                            ToolTip="Click to advance immediately to the next beat">
+                        <Button.RenderTransformOrigin>0.5,0.5</Button.RenderTransformOrigin>
+                        <Button.RenderTransform>
+                            <TransformGroup>
+                                <ScaleTransform x:Name="SpotlightScale" ScaleX="1" ScaleY="1" />
+                                <TranslateTransform x:Name="SpotlightTranslate" Y="0" />
+                            </TransformGroup>
+                        </Button.RenderTransform>
+                        <Button.Style>
+                            <Style TargetType="Button">
+                                <Setter Property="Opacity" Value="1" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsAiSpotlightVisible}" Value="True">
+                                        <DataTrigger.EnterActions>
+                                            <BeginStoryboard>
+                                                <Storyboard>
+                                                    <DoubleAnimation Storyboard.TargetProperty="Opacity"
+                                                                     From="0" To="1" Duration="0:0:0.26" />
+                                                    <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[0].(ScaleTransform.ScaleX)"
+                                                                     From="0.72" To="1.0" Duration="0:0:0.30">
+                                                        <DoubleAnimation.EasingFunction>
+                                                            <CubicEase EasingMode="EaseOut" />
+                                                        </DoubleAnimation.EasingFunction>
+                                                    </DoubleAnimation>
+                                                    <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[0].(ScaleTransform.ScaleY)"
+                                                                     From="0.72" To="1.0" Duration="0:0:0.30">
+                                                        <DoubleAnimation.EasingFunction>
+                                                            <CubicEase EasingMode="EaseOut" />
+                                                        </DoubleAnimation.EasingFunction>
+                                                    </DoubleAnimation>
+                                                    <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[1].(TranslateTransform.Y)"
+                                                                     From="46" To="0" Duration="0:0:0.30">
+                                                        <DoubleAnimation.EasingFunction>
+                                                            <CubicEase EasingMode="EaseOut" />
+                                                        </DoubleAnimation.EasingFunction>
+                                                    </DoubleAnimation>
+                                                </Storyboard>
+                                            </BeginStoryboard>
+                                        </DataTrigger.EnterActions>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border Background="#F4230C2B"
+                                        CornerRadius="12"
+                                        Padding="12">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="BorderBrush" Value="#FFD700" />
+                                            <Setter Property="BorderThickness" Value="2.8" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsAiNarrationBritain}" Value="True">
+                                                    <Setter Property="BorderBrush" Value="#F04754" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding IsAiNarrationFrance}" Value="True">
+                                                    <Setter Property="BorderBrush" Value="#4D94FF" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <Border.Effect>
+                                        <DropShadowEffect Color="#000000" BlurRadius="36" ShadowDepth="0" Opacity="0.95" />
+                                    </Border.Effect>
+                                    <StackPanel MaxWidth="340">
+                                        <Border CornerRadius="5" Padding="10,4" Margin="0,0,0,7">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Background" Value="#5C2269" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsAiNarrationBritain}" Value="True">
+                                                            <Setter Property="Background" Value="#9E222A" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding IsAiNarrationFrance}" Value="True">
+                                                            <Setter Property="Background" Value="#1E4E8C" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <TextBlock Text="{Binding AiSpotlightSubtitle}"
+                                                       FontSize="11.5"
+                                                       FontWeight="Bold"
+                                                       Foreground="#FFFFFF"
+                                                       HorizontalAlignment="Center" />
+                                        </Border>
 
-                                    <!-- High-Contrast 17pt Narration Text -->
-                                    <TextBlock Text="{Binding AiNarrationText}"
-                                               FontSize="17"
-                                               FontWeight="Bold"
-                                               Foreground="#FFF9E8"
-                                               TextWrapping="Wrap"
-                                               VerticalAlignment="Center" />
-                                </DockPanel>
-                            </Border>
-                        </ControlTemplate>
-                    </Button.Template>
-                </Button>
-
-                <!-- AI Move Playback Beat 1: Centered Card / Tile Spotlight Fly-In (~2.5s Normal, click to advance) -->
-                <Button Visibility="{Binding IsAiSpotlightVisible, Converter={StaticResource BoolToVis}}"
-                        Command="{Binding AdvanceAiPlaybackBeatCommand}"
-                        HorizontalAlignment="Center"
-                        VerticalAlignment="Center"
-                        Margin="0,36,0,40"
-                        Panel.ZIndex="62"
-                        Cursor="Hand"
-                        ToolTip="Click to advance immediately to the next beat">
-                    <Button.RenderTransformOrigin>0.5,0.5</Button.RenderTransformOrigin>
-                    <Button.RenderTransform>
-                        <TransformGroup>
-                            <ScaleTransform x:Name="SpotlightScale" ScaleX="1" ScaleY="1" />
-                            <TranslateTransform x:Name="SpotlightTranslate" Y="0" />
-                        </TransformGroup>
-                    </Button.RenderTransform>
-                    <Button.Style>
-                        <Style TargetType="Button">
-                            <Setter Property="Opacity" Value="1" />
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding IsAiSpotlightVisible}" Value="True">
-                                    <DataTrigger.EnterActions>
-                                        <BeginStoryboard>
-                                            <Storyboard>
-                                                <DoubleAnimation Storyboard.TargetProperty="Opacity"
-                                                                 From="0" To="1" Duration="0:0:0.26" />
-                                                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[0].(ScaleTransform.ScaleX)"
-                                                                 From="0.72" To="1.0" Duration="0:0:0.30">
-                                                    <DoubleAnimation.EasingFunction>
-                                                        <CubicEase EasingMode="EaseOut" />
-                                                    </DoubleAnimation.EasingFunction>
-                                                </DoubleAnimation>
-                                                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[0].(ScaleTransform.ScaleY)"
-                                                                 From="0.72" To="1.0" Duration="0:0:0.30">
-                                                    <DoubleAnimation.EasingFunction>
-                                                        <CubicEase EasingMode="EaseOut" />
-                                                    </DoubleAnimation.EasingFunction>
-                                                </DoubleAnimation>
-                                                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[1].(TranslateTransform.Y)"
-                                                                 From="46" To="0" Duration="0:0:0.30">
-                                                    <DoubleAnimation.EasingFunction>
-                                                        <CubicEase EasingMode="EaseOut" />
-                                                    </DoubleAnimation.EasingFunction>
-                                                </DoubleAnimation>
-                                            </Storyboard>
-                                        </BeginStoryboard>
-                                    </DataTrigger.EnterActions>
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </Button.Style>
-                    <Button.Template>
-                        <ControlTemplate TargetType="Button">
-                            <Border Background="#F4230C2B"
-                                    CornerRadius="12"
-                                    Padding="14">
-                                <Border.Style>
-                                    <Style TargetType="Border">
-                                        <Setter Property="BorderBrush" Value="#FFD700" />
-                                        <Setter Property="BorderThickness" Value="2.8" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding IsAiNarrationBritain}" Value="True">
-                                                <Setter Property="BorderBrush" Value="#F04754" />
-                                            </DataTrigger>
-                                            <DataTrigger Binding="{Binding IsAiNarrationFrance}" Value="True">
-                                                <Setter Property="BorderBrush" Value="#4D94FF" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </Border.Style>
-                                <Border.Effect>
-                                    <DropShadowEffect Color="#000000" BlurRadius="36" ShadowDepth="0" Opacity="0.95" />
-                                </Border.Effect>
-                                <StackPanel MaxWidth="340">
-                                    <Border CornerRadius="5" Padding="10,4" Margin="0,0,0,8">
-                                        <Border.Style>
-                                            <Style TargetType="Border">
-                                                <Setter Property="Background" Value="#5C2269" />
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsAiNarrationBritain}" Value="True">
-                                                        <Setter Property="Background" Value="#9E222A" />
-                                                    </DataTrigger>
-                                                    <DataTrigger Binding="{Binding IsAiNarrationFrance}" Value="True">
-                                                        <Setter Property="Background" Value="#1E4E8C" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Border.Style>
-                                        <TextBlock Text="{Binding AiSpotlightSubtitle}"
-                                                   FontSize="11.5"
+                                        <TextBlock Text="{Binding AiSpotlightTitle}"
+                                                   FontSize="15"
                                                    FontWeight="Bold"
-                                                   Foreground="#FFFFFF"
-                                                   HorizontalAlignment="Center" />
-                                    </Border>
+                                                   Foreground="#FFD700"
+                                                   HorizontalAlignment="Center"
+                                                   TextAlignment="Center"
+                                                   TextWrapping="Wrap"
+                                                   Margin="0,0,0,8" />
 
-                                    <TextBlock Text="{Binding AiSpotlightTitle}"
-                                               FontSize="15.5"
-                                               FontWeight="Bold"
-                                               Foreground="#FFD700"
-                                               HorizontalAlignment="Center"
-                                               TextAlignment="Center"
-                                               TextWrapping="Wrap"
-                                               Margin="0,0,0,10" />
+                                        <Border Visibility="{Binding HasAiSpotlightImage, Converter={StaticResource BoolToVis}}"
+                                                CornerRadius="8"
+                                                ClipToBounds="True"
+                                                Background="#17061C"
+                                                HorizontalAlignment="Center">
+                                            <Image Source="{Binding AiSpotlightImage}"
+                                                   MaxWidth="270"
+                                                   MaxHeight="340"
+                                                   Stretch="Uniform"
+                                                   RenderOptions.BitmapScalingMode="HighQuality" />
+                                        </Border>
+                                    </StackPanel>
+                                </Border>
+                            </ControlTemplate>
+                        </Button.Template>
+                    </Button>
 
-                                    <Border Visibility="{Binding HasAiSpotlightImage, Converter={StaticResource BoolToVis}}"
-                                            CornerRadius="8"
-                                            ClipToBounds="True"
-                                            Background="#17061C"
-                                            HorizontalAlignment="Center">
-                                        <Image Source="{Binding AiSpotlightImage}"
-                                               MaxWidth="300"
-                                               MaxHeight="415"
-                                               Stretch="Uniform"
-                                               RenderOptions.BitmapScalingMode="HighQuality" />
-                                    </Border>
-                                </StackPanel>
-                            </Border>
-                        </ControlTemplate>
-                    </Button.Template>
-                </Button>
+                    <!-- AI Move Playback: High-Contrast Click-to-Advance Narration Banner (~42% up from bottom, snug below Spotlight) -->
+                    <Button Grid.Row="1"
+                            Visibility="{Binding IsAiNarrationVisible, Converter={StaticResource BoolToVis}}"
+                            Command="{Binding AdvanceAiPlaybackBeatCommand}"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Top"
+                            Margin="18,4,18,0"
+                            MaxWidth="820"
+                            Panel.ZIndex="65"
+                            Cursor="Hand"
+                            ToolTip="Click anywhere on this banner to advance immediately to the next AI move beat">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border x:Name="NarrationRoot"
+                                        Background="#F51C0A24"
+                                        CornerRadius="10"
+                                        Padding="16,10">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="BorderBrush" Value="#FFD700" />
+                                            <Setter Property="BorderThickness" Value="2.4" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsAiNarrationBritain}" Value="True">
+                                                    <Setter Property="BorderBrush" Value="#F04754" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding IsAiNarrationFrance}" Value="True">
+                                                    <Setter Property="BorderBrush" Value="#4D94FF" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <Border.Effect>
+                                        <DropShadowEffect Color="#000000" BlurRadius="26" ShadowDepth="0" Opacity="0.92" />
+                                    </Border.Effect>
+                                    <DockPanel>
+                                        <!-- Faction Pill -->
+                                        <Border DockPanel.Dock="Left"
+                                                CornerRadius="6"
+                                                Padding="10,4"
+                                                Margin="0,0,12,0"
+                                                VerticalAlignment="Center">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Background" Value="#5C2269" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsAiNarrationBritain}" Value="True">
+                                                            <Setter Property="Background" Value="#9E222A" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding IsAiNarrationFrance}" Value="True">
+                                                            <Setter Property="Background" Value="#1E4E8C" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <TextBlock Text="{Binding AiNarrationFactionLabel}"
+                                                       FontSize="12"
+                                                       FontWeight="ExtraBold"
+                                                       Foreground="#FFFFFF" />
+                                        </Border>
+
+                                        <!-- Click-to-Advance Cue -->
+                                        <TextBlock DockPanel.Dock="Right"
+                                                   Text="Click to advance ▶"
+                                                   FontSize="11.5"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="#FFD700"
+                                                   VerticalAlignment="Center"
+                                                   Margin="14,0,0,0" />
+
+                                        <!-- High-Contrast 17pt Narration Text -->
+                                        <TextBlock Text="{Binding AiNarrationText}"
+                                                   FontSize="17"
+                                                   FontWeight="Bold"
+                                                   Foreground="#FFF9E8"
+                                                   TextWrapping="Wrap"
+                                                   VerticalAlignment="Center" />
+                                    </DockPanel>
+                                </Border>
+                            </ControlTemplate>
+                        </Button.Template>
+                    </Button>
+                </Grid>
 
                 <!-- Non-Blocking Floating AI Event Card Preview (upper-left of map when AI Speed is Instant) -->
                 <Border Visibility="{Binding IsAiEventPreviewVisible, Converter={StaticResource BoolToVis}}"

@@ -1798,6 +1798,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     public ObservableCollection<AdvantageTileViewModel> OpponentAdvantages { get; } = new();
     public ObservableCollection<TileViewModel> ActiveGlobalDemandTiles { get; } = new();
     public ObservableCollection<TileViewModel> TurnTrackJacobiteMarkers { get; } = new();
+    public bool HasTurnTrackJacobiteMarkers => TurnTrackJacobiteMarkers.Count > 0;
     public ObservableCollection<CardViewModel> DiscardPileCards { get; } = new();
     public ObservableCollection<CardViewModel> RemovedPileCards { get; } = new();
     public ObservableCollection<CardViewModel> PileModalCards { get; } = new();
@@ -1878,11 +1879,27 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     /// </summary>
     internal bool EnableAutosave { get; set; } = true;
 
-    public static string SavesDirectoryPath =>
-        Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "ImperialStruggle",
-            "Saves");
+    /// <summary>
+    /// Resolves the save directory: when running from a portable published folder containing a
+    /// sibling <c>saves/</c> directory (or <c>portable.flag</c>), stores manual saves and rolling
+    /// autosave right alongside the executable so they travel cleanly on USB/NAS; otherwise uses
+    /// <c>%LocalAppData%\ImperialStruggle\Saves</c>.
+    /// </summary>
+    public static string SavesDirectoryPath
+    {
+        get
+        {
+            string baseDir = AppContext.BaseDirectory;
+            string portableSavesDir = Path.Combine(baseDir, "saves");
+            if (Directory.Exists(portableSavesDir) || File.Exists(Path.Combine(baseDir, "portable.flag")))
+                return portableSavesDir;
+
+            return Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "ImperialStruggle",
+                "Saves");
+        }
+    }
 
     public static string AutosaveFilePath =>
         Path.Combine(SavesDirectoryPath, "autosave_latest.json");
@@ -3475,7 +3492,6 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         // Update live markers on General Records (0-30), Turn Track, Initiative Box, Navy Box, Regional Awards, Pending War Box, and AI AP Audit Ledger
         UpdateGeneralRecordsTrackMarkers();
         UpdateTurnInitiativeAndNavyMarkers();
-        UpdateTurnTrackJacobiteMarkers(jacobiteVictories: 1, jacobiteDefeated: false);
         UpdateRegionalAwardTiles(st);
         RebuildPendingWarTheaters(st);
         RebuildPendingBasicWarSetupModal(snap);
@@ -4031,7 +4047,10 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
         int clampedVictories = Math.Clamp(jacobiteVictories, 0, 2);
         if (clampedVictories <= 0 && !jacobiteDefeated)
+        {
+            OnPropertyChanged(nameof(HasTurnTrackJacobiteMarkers));
             return;
+        }
 
         BitmapImage? victoryImg = AssetImageLoader.TryLoad("Assets/Counters/Markers_Jacobite Victory.png")
             ?? AssetImageLoader.TryLoad("Assets/Counters/Markers_JacobiteVictory.png");
@@ -4095,6 +4114,8 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                 ToolTipText = "Jacobite Defeat Marker\nEarned by Britain (WAS4 2+ margin or Papacy-Hanover Negotiations).\nJacobite Uprisings (M-4) is permanently removed from France's active slots and Ministry pool."
             });
         }
+
+        OnPropertyChanged(nameof(HasTurnTrackJacobiteMarkers));
     }
 
     private void UpdateRegionalAwardTiles(GameStateDto st)

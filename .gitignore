@@ -12,6 +12,7 @@ frontend_xaml/bin/
 frontend_xaml/obj/
 frontend_wpf/bin/
 frontend_wpf/obj/
+publish_portable/
 *.user
 *.suo
 

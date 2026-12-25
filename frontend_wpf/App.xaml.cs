@@ -468,6 +468,8 @@ public partial class App : Application
 
             await vm.StartNewGameAsync(seedOverride: 2026);
             Console.WriteLine($"[SmokeTest] Started: Turn={vm.Turn} Era={vm.Era} Phase={vm.Phase} Active={vm.ActivePlayer} VP={vm.Vp}");
+            if (vm.TurnTrackJacobiteMarkers.Count != 0 || vm.HasTurnTrackJacobiteMarkers)
+                throw new Exception($"Jacobite Turn Track markers must be hidden at Turn 1 start, got {vm.TurnTrackJacobiteMarkers.Count}");
 
             // Verify live ViewModel artwork bindings after Turn 1 setup
             int loadedHandArt = vm.PlayerHand.Count(c => c.HasCardImage);

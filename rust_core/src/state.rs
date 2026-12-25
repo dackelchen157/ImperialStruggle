@@ -535,6 +535,11 @@ pub struct GameState {
     pub can_play_event: bool,
     pub can_mil_upgrade: bool,
     pub event_played_this_ar: bool,
+    /// Rule 5.2: Once ANY non-Event Action Round action executes (spending/converting AP, flagging,
+    /// building, deploying, removing conflict, reducing/taking debt, spending TP, buying a War tile,
+    /// or activating a Ministry/Advantage), the pre-action Event Card window closes permanently for this AR.
+    #[serde(default)]
+    pub event_window_closed: bool,
     pub advantage_used_this_ar: bool,
     pub debt_taken_this_ar: u8,
     /// Rule 6.1: AP types granted by an Event card played during the current Action Round
@@ -732,6 +737,7 @@ impl GameState {
             can_play_event: false,
             can_mil_upgrade: false,
             event_played_this_ar: false,
+            event_window_closed: false,
             advantage_used_this_ar: false,
             debt_taken_this_ar: 0,
             ar_event_ap_types: Vec::new(),

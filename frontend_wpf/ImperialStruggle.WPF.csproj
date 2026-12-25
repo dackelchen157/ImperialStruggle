@@ -15,23 +15,26 @@
     <Resource Include="Assets\**" />
   </ItemGroup>
 
-  <!-- Always synchronize the compiled Rust core DLL into both Debug and Release output directories -->
+  <!-- Always synchronize the compiled Rust core DLL into both Debug, Release, and Publish output directories -->
   <ItemGroup>
     <None Include="..\rust_core\target\release\imperial_struggle_core.dll" Condition="Exists('..\rust_core\target\release\imperial_struggle_core.dll')">
       <Link>imperial_struggle_core.dll</Link>
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+      <CopyToPublishDirectory>Always</CopyToPublishDirectory>
     </None>
     <None Include="..\rust_core\target\debug\imperial_struggle_core.dll" Condition="!Exists('..\rust_core\target\release\imperial_struggle_core.dll') and Exists('..\rust_core\target\debug\imperial_struggle_core.dll')">
       <Link>imperial_struggle_core.dll</Link>
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+      <CopyToPublishDirectory>Always</CopyToPublishDirectory>
     </None>
   </ItemGroup>
 
-  <!-- Automatically copy data/*.json into output data/ directory -->
+  <!-- Automatically copy data/*.json into output and publish data/ directories -->
   <ItemGroup>
     <None Include="..\data\*.json">
       <Link>data\%(Filename)%(Extension)</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
     </None>
   </ItemGroup>
 

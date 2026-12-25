@@ -347,11 +347,13 @@ public partial class GameBoardView : UserControl
         }
 
         double bottomObstruction = GetBottomObstructionHeight();
-        const double narrationTopClearance = 86.0;
+        // Frame the zoomed target space in the upper ~58% above the 42%-from-bottom Narrative Banner
+        // so the popping counter sits directly above the banner in the same glance with zero overlap.
+        double bannerAndHandClearance = Math.Max(bottomObstruction, totalVh * 0.42 + 16.0);
         double usableW = Math.Max(120.0, vw - 2.0 * SideViewportMargin);
-        double usableH = Math.Max(120.0, totalVh - bottomObstruction - narrationTopClearance - BottomViewportMargin);
+        double usableH = Math.Max(120.0, totalVh - bannerAndHandClearance - TopViewportMargin);
 
-        double fitAllScale = Math.Min(usableW / BoardW, usableH / BoardH);
+        double fitAllScale = Math.Min(usableW / BoardW, Math.Max(120.0, totalVh - bottomObstruction - TopViewportMargin - BottomViewportMargin) / BoardH);
         // Zoom cleanly to ~1.45x-1.85x of Fit-All for clear regional focus without losing geographic context
         double targetScale = Math.Clamp(Math.Max(fitAllScale * 1.45, Math.Min(0.42, fitAllScale * 1.85)), MinZoom, MaxZoom);
 
@@ -364,7 +366,7 @@ public partial class GameBoardView : UserControl
         double cx = (minX + maxX) / 2.0;
         double cy = (minY + maxY) / 2.0;
         double viewCenterX = vw / 2.0;
-        double viewCenterY = narrationTopClearance + usableH / 2.0;
+        double viewCenterY = TopViewportMargin + usableH / 2.0;
 
         double targetTx = viewCenterX - cx * targetScale;
         double targetTy = viewCenterY - cy * targetScale;

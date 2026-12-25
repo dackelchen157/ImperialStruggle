@@ -424,11 +424,12 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
 
-                <!-- Jacobite Victory & Jacobite Defeat Markers on the Turn Track (anchored along bottom edge of WSS & WAS War Turn boxes) -->
+                <!-- Jacobite Victory & Jacobite Defeat Markers on the Turn Track (hidden at game start until awarded) -->
                 <ItemsControl x:Name="TurnTrackJacobiteLayer"
                               Width="5100"
                               Height="3300"
                               Panel.ZIndex="18"
+                              Visibility="{Binding HasTurnTrackJacobiteMarkers, Converter={StaticResource BoolToVis}}"
                               ItemsSource="{Binding TurnTrackJacobiteMarkers}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>

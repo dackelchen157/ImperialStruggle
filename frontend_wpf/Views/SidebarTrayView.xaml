@@ -26,12 +26,15 @@
             <Setter Property="Margin" Value="0,0,0,3" />
         </Style>
 
-        <!-- Action Points & Reserves Quick Action Button Style (Human National Colors: Crimson for Britain / Royal Blue for France + Gold border/text) -->
+        <!-- Action Points & Reserves Quick Action Button Style (+50% larger for readability; Human National Colors + Gold) -->
         <Style x:Key="QuickActionBtnStyle" TargetType="Button" BasedOn="{StaticResource RoyalButtonStyle}">
             <Setter Property="Background" Value="{Binding HumanNationalButtonBackground}" />
             <Setter Property="BorderBrush" Value="#C8A96B" />
             <Setter Property="Foreground" Value="#FFE8A3" />
-            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="MinHeight" Value="36" />
+            <Setter Property="Padding" Value="4,6" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
@@ -39,10 +42,17 @@
                                 Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="4"
+                                CornerRadius="5"
                                 Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center">
+                                <ContentPresenter.Resources>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="TextWrapping" Value="Wrap" />
+                                        <Setter Property="TextAlignment" Value="Center" />
+                                    </Style>
+                                </ContentPresenter.Resources>
+                            </ContentPresenter>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
@@ -306,17 +316,17 @@
             </Style.Triggers>
         </Style>
 
-        <!-- National-Color Once-Per-Turn Ministry Ability Button Style (Crimson for Britain / Royal Blue for France + Gold text/border) -->
+        <!-- National-Color Once-Per-Turn Ministry Ability Button Style (+50% larger for clear readability) -->
         <Style x:Key="MinistryAbilityButtonStyle" TargetType="Button">
-            <Setter Property="Margin" Value="2,1,2,2" />
-            <Setter Property="Padding" Value="3,2" />
-            <Setter Property="MinHeight" Value="20" />
-            <Setter Property="FontSize" Value="8.8" />
+            <Setter Property="Margin" Value="2,2,2,2" />
+            <Setter Property="Padding" Value="6,5" />
+            <Setter Property="MinHeight" Value="32" />
+            <Setter Property="FontSize" Value="12.5" />
             <Setter Property="FontWeight" Value="Bold" />
             <Setter Property="Foreground" Value="#FFD700" />
             <Setter Property="Background" Value="{Binding DataContext.HumanNationalButtonBackground, RelativeSource={RelativeSource AncestorType=UserControl}}" />
             <Setter Property="BorderBrush" Value="#FFD700" />
-            <Setter Property="BorderThickness" Value="1.3" />
+            <Setter Property="BorderThickness" Value="1.5" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="Template">
@@ -326,9 +336,16 @@
                                 Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="4"
+                                CornerRadius="5"
                                 Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <ContentPresenter.Resources>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="TextWrapping" Value="Wrap" />
+                                        <Setter Property="TextAlignment" Value="Center" />
+                                    </Style>
+                                </ContentPresenter.Resources>
+                            </ContentPresenter>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
@@ -591,11 +608,11 @@
             <!-- Human Player Action Cockpit (Responsive Grid: Zero Vertical Scrollbars; Deck Info relocated to Top Bar) -->
             <Grid Margin="8,5,8,2" ClipToBounds="False">
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="*" MinHeight="145" MaxHeight="258" />
-                    <RowDefinition Height="0.82*" MinHeight="116" MaxHeight="214" />
+                    <RowDefinition Height="1.08*" MinHeight="152" MaxHeight="274" />
+                    <RowDefinition Height="0.78*" MinHeight="108" MaxHeight="202" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
-                    <RowDefinition Height="1.4*" MinHeight="155" MaxHeight="354" />
+                    <RowDefinition Height="1.32*" MinHeight="142" MaxHeight="342" />
                 </Grid.RowDefinitions>
 
             <!-- Row 0: Human Ministry Cards (2 Slots — ~100% larger, filling available Left Pane space) -->
@@ -624,13 +641,14 @@
                         <ItemsControl.ItemTemplate>
                             <DataTemplate DataType="{x:Type vm:CardViewModel}">
                                 <DockPanel LastChildFill="True" ClipToBounds="False">
-                                    <!-- Secondary Once-Per-Turn Event Override Status Pill (M-8 Bank of England / M-25 Condorcet) -->
+                                    <!-- Secondary Once-Per-Turn Event Override Status Pill (M-8 Bank of England / M-25 Condorcet — +50% larger) -->
                                     <Border DockPanel.Dock="Bottom"
                                             Visibility="{Binding ShowSecondaryMinistryAbility, Converter={StaticResource BoolToVis}}"
-                                            Margin="2,0,2,1"
-                                            Padding="3,2"
-                                            CornerRadius="4"
-                                            BorderThickness="1.1"
+                                            Margin="2,1,2,2"
+                                            Padding="5,4"
+                                            MinHeight="26"
+                                            CornerRadius="5"
+                                            BorderThickness="1.3"
                                             ToolTip="{Binding SecondaryMinistryAbilityToolTip}">
                                         <Border.Style>
                                             <Style TargetType="Border">
@@ -647,9 +665,10 @@
                                             </Style>
                                         </Border.Style>
                                         <TextBlock Text="{Binding SecondaryMinistryAbilityLabel}"
-                                                   FontSize="8.1"
+                                                   FontSize="11.2"
                                                    FontWeight="Bold"
                                                    TextAlignment="Center"
+                                                   VerticalAlignment="Center"
                                                    TextWrapping="Wrap">
                                             <TextBlock.Style>
                                                 <Style TargetType="TextBlock">
@@ -886,9 +905,9 @@
                     </StackPanel>
 
                     <UniformGrid Columns="3">
-                        <Button Content="Reduce Debt" ToolTip="Spend 2 AP to reduce Debt by 1" Style="{StaticResource QuickActionBtnStyle}" Command="{Binding ReduceDebtCommand}" FontSize="10" Padding="3,3.5" Margin="0,0,2,0" HorizontalAlignment="Stretch" />
-                        <Button Content="Build Squadron" ToolTip="{Binding BuildSquadronToolTip}" ToolTipService.ShowOnDisabled="True" Style="{StaticResource QuickActionBtnStyle}" Command="{Binding ConstructSquadronCommand}" FontSize="10" Padding="3,3.5" Margin="1,0" HorizontalAlignment="Stretch" />
-                        <Button Content="+1 War Tile" ToolTip="Spend 2 MP (Rule 5.6.1) to place a hidden Bonus War Tile" Style="{StaticResource QuickActionBtnStyle}" Command="{Binding BuyBonusWarTileCommand}" FontSize="10" Padding="3,3.5" Margin="2,0,0,0" HorizontalAlignment="Stretch" />
+                        <Button Content="Reduce Debt" ToolTip="Spend 2 AP to reduce Debt by 1" Style="{StaticResource QuickActionBtnStyle}" Command="{Binding ReduceDebtCommand}" Margin="0,0,2,0" HorizontalAlignment="Stretch" />
+                        <Button Content="Build Squadron" ToolTip="{Binding BuildSquadronToolTip}" ToolTipService.ShowOnDisabled="True" Style="{StaticResource QuickActionBtnStyle}" Command="{Binding ConstructSquadronCommand}" Margin="1,0" HorizontalAlignment="Stretch" />
+                        <Button Content="+1 War Tile" ToolTip="Spend 2 MP (Rule 5.6.1) to place a hidden Bonus War Tile" Style="{StaticResource QuickActionBtnStyle}" Command="{Binding BuyBonusWarTileCommand}" Margin="2,0,0,0" HorizontalAlignment="Stretch" />
                     </UniformGrid>
                 </StackPanel>
             </Border>
