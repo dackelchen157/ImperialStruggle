@@ -606,13 +606,13 @@
             </Border>
 
             <!-- Human Player Action Cockpit (Responsive Grid: Zero Vertical Scrollbars; Deck Info relocated to Top Bar) -->
-            <Grid Margin="8,5,8,2" ClipToBounds="False">
+            <Grid Margin="8,4,8,2" ClipToBounds="False">
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="1.08*" MinHeight="152" MaxHeight="274" />
-                    <RowDefinition Height="0.78*" MinHeight="108" MaxHeight="202" />
+                    <RowDefinition Height="1.05*" MinHeight="142" MaxHeight="264" />
+                    <RowDefinition Height="0.74*" MinHeight="98" MaxHeight="192" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
-                    <RowDefinition Height="1.32*" MinHeight="142" MaxHeight="342" />
+                    <RowDefinition Height="1.26*" MinHeight="132" MaxHeight="326" />
                 </Grid.RowDefinitions>
 
             <!-- Row 0: Human Ministry Cards (2 Slots — ~100% larger, filling available Left Pane space) -->
@@ -908,6 +908,28 @@
                         <Button Content="Reduce Debt" ToolTip="Spend 2 AP to reduce Debt by 1" Style="{StaticResource QuickActionBtnStyle}" Command="{Binding ReduceDebtCommand}" Margin="0,0,2,0" HorizontalAlignment="Stretch" />
                         <Button Content="Build Squadron" ToolTip="{Binding BuildSquadronToolTip}" ToolTipService.ShowOnDisabled="True" Style="{StaticResource QuickActionBtnStyle}" Command="{Binding ConstructSquadronCommand}" Margin="1,0" HorizontalAlignment="Stretch" />
                         <Button Content="+1 War Tile" ToolTip="Spend 2 MP (Rule 5.6.1) to place a hidden Bonus War Tile" Style="{StaticResource QuickActionBtnStyle}" Command="{Binding BuyBonusWarTileCommand}" Margin="2,0,0,0" HorizontalAlignment="Stretch" />
+                    </UniformGrid>
+
+                    <!-- Rule 6.1 / 6.3 Take Debt -> +1 Major AP / +1 Minor AP Buttons (Active National Colors) -->
+                    <UniformGrid Columns="2" Margin="0,3,0,0">
+                        <Button Content="{Binding TakeDebtMajorButtonText}"
+                                ToolTip="{Binding TakeDebtMajorToolTip}"
+                                ToolTipService.ShowOnDisabled="True"
+                                Style="{StaticResource QuickActionBtnStyle}"
+                                Command="{Binding TakeDebtMajorApCommand}"
+                                MinHeight="32"
+                                Padding="4,4"
+                                Margin="0,0,2,0"
+                                HorizontalAlignment="Stretch" />
+                        <Button Content="{Binding TakeDebtMinorButtonText}"
+                                ToolTip="{Binding TakeDebtMinorToolTip}"
+                                ToolTipService.ShowOnDisabled="True"
+                                Style="{StaticResource QuickActionBtnStyle}"
+                                Command="{Binding TakeDebtMinorApCommand}"
+                                MinHeight="32"
+                                Padding="4,4"
+                                Margin="2,0,0,0"
+                                HorizontalAlignment="Stretch" />
                     </UniformGrid>
                 </StackPanel>
             </Border>

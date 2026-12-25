@@ -84,6 +84,12 @@ pub enum Action {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         relocate_theater_idx: Option<usize>,
     },
+    /// Event Bonus (e.g., EV_07 Austro-Spanish Rivalry): chooses which opponent Bonus War Tile
+    /// (`theater_idx`, `tile_slot_idx`) to remove from the upcoming War and return face-down to their pool.
+    SelectOpponentBonusWarTileToRemove {
+        theater_idx: usize,
+        tile_slot_idx: usize,
+    },
     /// Spends 2 AP of `ap_type` to reduce Debt by 1.
     ReduceDebt { ap_type: ApType },
     /// Takes +1 Debt (within Debt Limit) to gain +1 AP of `ap_type`.
@@ -1283,6 +1289,24 @@ pub fn get_legal_actions(state: &GameState, data: &GameData) -> Vec<Action> {
         return actions;
     }
 
+    // Pending opponent Bonus War Tile removal (e.g. EV_07 Austro-Spanish Rivalry Governance Bonus)
+    if let Some(ref rem) = state.pending_opponent_war_tile_removal {
+        let candidates = state.list_placed_bonus_war_tiles(rem.opponent_faction, data);
+        for (theater_idx, tile_slot_idx, _) in candidates {
+            actions.push(Action::SelectOpponentBonusWarTileToRemove {
+                theater_idx,
+                tile_slot_idx,
+            });
+        }
+        if actions.is_empty() {
+            actions.push(Action::SelectOpponentBonusWarTileToRemove {
+                theater_idx: 0,
+                tile_slot_idx: 0,
+            });
+        }
+        return actions;
+    }
+
     // Rule 7.6: After TurnSetup deals the turn's board/cards, pause for blind sequential Basic War Tile setup.
     if state.phase != Phase::TurnSetup {
         if let Some(pb) = &state.pending_basic_war_setup {
@@ -1702,6 +1726,11 @@ pub fn apply_action(
             return Err("Must place pending Bonus War Tile before taking other actions.".into());
         }
     }
+    if state.pending_opponent_war_tile_removal.is_some()
+        && !matches!(action, Action::SelectOpponentBonusWarTileToRemove { .. })
+    {
+        return Err("Must select an opponent Bonus War Tile to remove before taking other actions.".into());
+    }
     if state.phase != Phase::TurnSetup
         && state.pending_basic_war_setup.is_some()
         && !matches!(
@@ -2002,6 +2031,9 @@ pub fn apply_action(
             let (pre_dip, pre_mil, pre_econ) = (state.dip_ap, state.mil_ap, state.econ_ap);
             let eff = event_card_effect(cdef.number);
             let bonus_hit = execute_card_effect_with_target(state, p, &eff, *target_space_idx, data);
+            if let Some(ref mut rem) = state.pending_opponent_war_tile_removal {
+                rem.source_name = format!("{} — {}", cdef.id, cdef.title);
+            }
             if state.dip_ap > pre_dip && !state.ar_event_ap_types.contains(&ApType::Diplomacy) {
                 state.ar_event_ap_types.push(ApType::Diplomacy);
             }
@@ -2488,6 +2520,39 @@ pub fn apply_action(
                 );
             } else if state.phase != Phase::GameOver {
                 state.phase = pending.return_phase;
+            }
+        }
+        Action::SelectOpponentBonusWarTileToRemove {
+            theater_idx,
+            tile_slot_idx,
+        } => {
+            let Some(mut rem) = state.pending_opponent_war_tile_removal.take() else {
+                return Err("No pending opponent Bonus War Tile removal.".into());
+            };
+            let candidates = state.list_placed_bonus_war_tiles(rem.opponent_faction, data);
+            if candidates.is_empty() {
+                if state.phase != Phase::GameOver {
+                    state.phase = rem.return_phase;
+                }
+            } else {
+                if let Err(e) = state.remove_placed_bonus_war_tile(
+                    rem.opponent_faction,
+                    *theater_idx,
+                    *tile_slot_idx,
+                    data,
+                ) {
+                    state.pending_opponent_war_tile_removal = Some(rem);
+                    return Err(e);
+                }
+                rem.remaining_removals = rem.remaining_removals.saturating_sub(1);
+                let more_exist = !state
+                    .list_placed_bonus_war_tiles(rem.opponent_faction, data)
+                    .is_empty();
+                if rem.remaining_removals > 0 && more_exist {
+                    state.pending_opponent_war_tile_removal = Some(rem);
+                } else if state.phase != Phase::GameOver {
+                    state.phase = rem.return_phase;
+                }
             }
         }
         Action::ReduceDebt { ap_type } => {
@@ -6978,6 +7043,27 @@ pub fn collect_public_action_logs(
                 }
             }
         }
+        Action::SelectOpponentBonusWarTileToRemove { theater_idx, .. } => {
+            if let Some(rem) = &before.pending_opponent_war_tile_removal {
+                let chooser = match rem.choosing_faction {
+                    Faction::Britain => "Britain",
+                    Faction::France => "France",
+                };
+                let opp = match rem.opponent_faction {
+                    Faction::Britain => "Britain",
+                    Faction::France => "France",
+                };
+                let th_name = before
+                    .upcoming_war
+                    .as_ref()
+                    .and_then(|uw| uw.theaters.get(*theater_idx))
+                    .map_or("War Theater", |t| t.name.as_str());
+                entries.push(format!(
+                    "{} ({}) removes a hidden {} Bonus War Tile from {} (returned to pool)",
+                    chooser, rem.source_name, opp, th_name
+                ));
+            }
+        }
         Action::ReduceDebt { ap_type } => {
             entries.push(format!("{} reduces Debt by 1 ({:?})", actor_name, ap_type));
         }
@@ -7372,12 +7458,13 @@ pub fn collect_public_action_logs(
         entries.push(note.clone());
     }
 
-    // Detect any hidden War Tiles newly placed in a theater (from non-PlaceBonusWarTile / non-BasicSetup effects)
+    // Detect any hidden War Tiles newly placed or removed in a theater (from Event/Effect actions)
     if !matches!(
         action,
         Action::PlaceBonusWarTile { .. }
             | Action::PickBasicWarTile { .. }
             | Action::ConfirmBasicWarSetup
+            | Action::SelectOpponentBonusWarTileToRemove { .. }
     ) {
         if let (Some(buw), Some(auw)) = (&before.upcoming_war, &after.upcoming_war) {
             if buw.war_code == auw.war_code {
@@ -7400,6 +7487,24 @@ pub fn collect_public_action_logs(
                     for _ in 0..fr_delta {
                         entries.push(format!(
                             "France places a hidden War Tile in {}",
+                            auw.theaters[i].name
+                        ));
+                    }
+                    let br_rem = buw.theaters[i]
+                        .britain_tile_count
+                        .saturating_sub(auw.theaters[i].britain_tile_count);
+                    for _ in 0..br_rem {
+                        entries.push(format!(
+                            "Britain loses a hidden Bonus War Tile from {} (returned to pool)",
+                            auw.theaters[i].name
+                        ));
+                    }
+                    let fr_rem = buw.theaters[i]
+                        .france_tile_count
+                        .saturating_sub(auw.theaters[i].france_tile_count);
+                    for _ in 0..fr_rem {
+                        entries.push(format!(
+                            "France loses a hidden Bonus War Tile from {} (returned to pool)",
                             auw.theaters[i].name
                         ));
                     }
@@ -7552,6 +7657,7 @@ pub fn record_ap_audit_action(
         | Action::PickBasicWarTile { .. }
         | Action::ConfirmBasicWarSetup
         | Action::PickBonusWarTile { .. }
+        | Action::SelectOpponentBonusWarTileToRemove { .. }
         | Action::DiscardEventCard { .. }
         | Action::SelectMinistry { .. }
         | Action::ExchangeMinistry { .. }
@@ -8502,6 +8608,31 @@ pub fn build_animated_step(
                 narration_text: format!(
                     "{} acquires a hidden Bonus War Tile ({})",
                     actor_name, cost_str
+                ),
+                card_or_tile_asset: None,
+                card_title: None,
+                card_subtitle: None,
+                target_space_ids: Vec::new(),
+                is_visual_step: true,
+            }
+        }
+        Action::SelectOpponentBonusWarTileToRemove { theater_idx, .. } => {
+            let rem = before.pending_opponent_war_tile_removal.as_ref()?;
+            let opp_name = match rem.opponent_faction {
+                Faction::Britain => "Britain",
+                Faction::France => "France",
+            };
+            let th_name = before
+                .upcoming_war
+                .as_ref()
+                .and_then(|uw| uw.theaters.get(*theater_idx))
+                .map_or("War Theater", |t| t.name.as_str());
+            AiAnimatedStep {
+                actor: rem.choosing_faction,
+                action_type: "SelectOpponentBonusWarTileToRemove".into(),
+                narration_text: format!(
+                    "{} removes a hidden {} Bonus War Tile from {} (returned to pool)",
+                    actor_name, opp_name, th_name
                 ),
                 card_or_tile_asset: None,
                 card_title: None,

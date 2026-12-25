@@ -4,7 +4,7 @@ use crate::data::{
 use crate::rules::{
     compute_market_isolated, execute_advantage_effect, is_space_unlocked,
 };
-use crate::state::{ConflictSource, GameState};
+use crate::state::{ConflictSource, GameState, PendingOpponentWarTileRemoval};
 use serde::{Deserialize, Serialize};
 
 /// Northern Colonies sub-region spaces (used by EV_33 Loge des Neuf Soeurs & EV_39 Stamp Act).
@@ -1811,27 +1811,11 @@ fn execute_card_effect_inner(
             let opp = faction.opponent();
             let opp_align = Alignment::from_faction(opp);
             for _ in 0..*count {
-                // 1. Remove opponent Bonus War Tile if any
+                // 1. Remove opponent Bonus War Tile if any (strictly filtering `!is_basic`)
                 let mut applied = false;
-                if let Some(uw) = &mut state.upcoming_war {
-                    for th in &mut uw.theaters {
-                        let vec = match opp {
-                            Faction::Britain => &mut th.britain_tiles,
-                            Faction::France => &mut th.france_tiles,
-                        };
-                        if vec.len() > 1 {
-                            if let Some(tid) = vec.pop() {
-                                uw.remaining_bonus_pool[opp.idx()].push(tid);
-                            }
-                            match opp {
-                                Faction::Britain => th.britain_tile_count = th.britain_tiles.len() as u8,
-                                Faction::France => th.france_tile_count = th.france_tiles.len() as u8,
-                            }
-                            let t = state.tracks_mut(opp);
-                            t.bonus_war_tiles_assigned = t.bonus_war_tiles_assigned.saturating_sub(1);
-                            applied = true;
-                            break;
-                        }
+                if let Some((t_idx, slot_idx, _)) = state.list_placed_bonus_war_tiles(opp, data).first().copied() {
+                    if state.remove_placed_bonus_war_tile(opp, t_idx, slot_idx, data).is_ok() {
+                        applied = true;
                     }
                 }
                 // 2. Otherwise remove a deployed opponent Squadron to Navy Box
@@ -2014,29 +1998,36 @@ fn execute_card_effect_inner(
         }
         CardEffect::RemoveOpponentBonusWarTile { count } => {
             let opp = faction.opponent();
-            for _ in 0..*count {
-                if let Some(uw) = &mut state.upcoming_war {
-                    let mut removed = false;
-                    for th in &mut uw.theaters {
-                        let vec = match opp {
-                            Faction::Britain => &mut th.britain_tiles,
-                            Faction::France => &mut th.france_tiles,
-                        };
-                        if vec.len() > 1 {
-                            if let Some(tid) = vec.pop() {
-                                uw.remaining_bonus_pool[opp.idx()].push(tid);
-                            }
-                            match opp {
-                                Faction::Britain => th.britain_tile_count = th.britain_tiles.len() as u8,
-                                Faction::France => th.france_tile_count = th.france_tiles.len() as u8,
-                            }
-                            removed = true;
-                            break;
-                        }
+            let candidates = state.list_placed_bonus_war_tiles(opp, data);
+            if candidates.is_empty() || *count == 0 {
+                // No opponent Bonus War Tiles placed in the upcoming War
+            } else if state.interactive_basic_war_faction == Some(faction) && candidates.len() >= 2 {
+                // Human player with 2+ opponent Bonus War Tiles on the War Sheet -> pause for interactive choice!
+                state.pending_opponent_war_tile_removal = Some(PendingOpponentWarTileRemoval {
+                    choosing_faction: faction,
+                    opponent_faction: opp,
+                    source_name: "Remove Opponent Bonus War Tile".to_string(),
+                    remaining_removals: (*count).min(candidates.len() as u8),
+                    return_phase: crate::state::Phase::ActionRoundSpendAp,
+                });
+            } else {
+                // AI player or only 1 opponent Bonus War Tile exists -> remove highest-impact opponent Bonus War Tile
+                for _ in 0..*count {
+                    let current = state.list_placed_bonus_war_tiles(opp, data);
+                    if current.is_empty() {
+                        break;
                     }
-                    if removed {
-                        let t = state.tracks_mut(opp);
-                        t.bonus_war_tiles_assigned = t.bonus_war_tiles_assigned.saturating_sub(1);
+                    // Highest impact: prefer theaters where opponent has stacked 2 Bonus tiles, then major early theaters (Position 1/2)
+                    let best = current
+                        .iter()
+                        .copied()
+                        .max_by_key(|&(t_idx, _slot_idx, _tid)| {
+                            let bonus_in_th = state.theater_bonus_tiles(opp, t_idx, data).len();
+                            let major_prio = if t_idx <= 1 { 1usize } else { 0usize };
+                            (bonus_in_th, major_prio, usize::MAX - t_idx)
+                        });
+                    if let Some((t_idx, slot_idx, _)) = best {
+                        let _ = state.remove_placed_bonus_war_tile(opp, t_idx, slot_idx, data);
                     }
                 }
             }

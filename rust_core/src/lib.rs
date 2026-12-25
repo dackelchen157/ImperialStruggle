@@ -160,6 +160,32 @@ struct PendingWarTileView {
 }
 
 #[derive(Serialize)]
+struct OpponentBonusWarTileChoiceView {
+    theater_idx: usize,
+    position: u8,
+    theater_name: String,
+    tile_slot_idx: usize,
+    opponent_total_tiles_in_theater: u8,
+    opponent_bonus_tiles_in_theater: u8,
+    bonus_tile_ordinal: u8,
+    label: String,
+    back_image_path: String,
+}
+
+#[derive(Serialize)]
+struct PendingOpponentWarTileRemovalView {
+    choosing_faction: data::Faction,
+    opponent_faction: data::Faction,
+    war_code: data::WarCode,
+    war_abbreviation: String,
+    war_full_name: String,
+    source_name: String,
+    remaining_removals: u8,
+    prompt: String,
+    options: Vec<OpponentBonusWarTileChoiceView>,
+}
+
+#[derive(Serialize)]
 struct RevealedWarTileView {
     tile_idx: usize,
     tile_id: String,
@@ -303,6 +329,9 @@ struct UiStateSnapshot<'a> {
     pending_basic_war_setup: Option<PendingBasicWarSetupView>,
     /// Rule 5.6.1: Drawn Bonus War Tile details exposed to the drawing player for face-down pick & theater placement.
     pending_bonus_war_tile: Option<PendingWarTileView>,
+    /// Event Bonus (e.g., EV_07 Austro-Spanish Rivalry): candidate opponent Bonus War Tiles to remove back to pool.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pending_opponent_war_tile_removal: Option<PendingOpponentWarTileRemovalView>,
     /// Interactive theater-by-theater War Resolution view (populated during `Phase::WarResolution`).
     war_resolution: Option<WarResolutionView>,
     /// Interactive Peace Turn Scoring (Rule 4.1.12) breakdown (populated while `Phase::Scoring`).
@@ -543,6 +572,78 @@ fn build_ui_state_json_inner(
             forced_theater_idx: p.forced_theater_idx,
         })
     });
+    let pending_opponent_war_tile_removal =
+        engine.state.pending_opponent_war_tile_removal.as_ref().and_then(|rem| {
+            let uw = engine.state.upcoming_war.as_ref()?;
+            let opp_abbr = match rem.opponent_faction {
+                data::Faction::Britain => "BR",
+                data::Faction::France => "FR",
+            };
+            let war_tag = match uw.war_code {
+                data::WarCode::Wss => "WSS",
+                data::WarCode::Was => "WAS",
+                data::WarCode::SevenYears => "7YW",
+                data::WarCode::Awi => "AWI",
+            };
+            let back_path = format!("Assets/Counters/WarTile_{}_{}-Bonus-Back.png", war_tag, opp_abbr);
+
+            let mut per_theater_ord = [0u8; 4];
+            let mut options = Vec::new();
+            for (t_idx, slot_idx, _tid) in engine
+                .state
+                .list_placed_bonus_war_tiles(rem.opponent_faction, &engine.data)
+            {
+                let th = uw.theaters.get(t_idx)?;
+                per_theater_ord[t_idx] += 1;
+                let ord = per_theater_ord[t_idx];
+                let total_in_th = match rem.opponent_faction {
+                    data::Faction::Britain => th.britain_tile_count,
+                    data::Faction::France => th.france_tile_count,
+                };
+                let bonus_in_th = engine
+                    .state
+                    .theater_bonus_tiles(rem.opponent_faction, t_idx, &engine.data)
+                    .len() as u8;
+                let label = if bonus_in_th > 1 {
+                    format!(
+                        "Theater {} — {} ({} Bonus Tile #{})",
+                        th.position, th.name, opp_abbr, ord
+                    )
+                } else {
+                    format!(
+                        "Theater {} — {} (Hidden {} Bonus Tile)",
+                        th.position, th.name, opp_abbr
+                    )
+                };
+                options.push(OpponentBonusWarTileChoiceView {
+                    theater_idx: t_idx,
+                    position: th.position,
+                    theater_name: th.name.clone(),
+                    tile_slot_idx: slot_idx,
+                    opponent_total_tiles_in_theater: total_in_th,
+                    opponent_bonus_tiles_in_theater: bonus_in_th,
+                    bonus_tile_ordinal: ord,
+                    label,
+                    back_image_path: back_path.clone(),
+                });
+            }
+
+            let prompt = format!(
+                "{}: Choose which hidden {:?} Bonus War Tile to remove from {} and return face-down to their pool:",
+                rem.source_name, rem.opponent_faction, uw.full_name
+            );
+            Some(PendingOpponentWarTileRemovalView {
+                choosing_faction: rem.choosing_faction,
+                opponent_faction: rem.opponent_faction,
+                war_code: uw.war_code,
+                war_abbreviation: uw.abbreviation.clone(),
+                war_full_name: uw.full_name.clone(),
+                source_name: rem.source_name.clone(),
+                remaining_removals: rem.remaining_removals,
+                prompt,
+                options,
+            })
+        });
     let war_resolution = engine.state.active_war_resolution.as_ref().map(|awr| {
         let map_tile = |tid: usize| -> Option<RevealedWarTileView> {
             let wt = engine.data.war_tiles.get(tid)?;
@@ -867,6 +968,7 @@ fn build_ui_state_json_inner(
         eligible_tp_ap_types,
         pending_basic_war_setup,
         pending_bonus_war_tile,
+        pending_opponent_war_tile_removal,
         war_resolution,
         scoring_summary,
         last_animated_step: animated_step,
@@ -980,6 +1082,13 @@ pub unsafe extern "C" fn compute_ai_move_json(
             .pending_bonus_war_tile
             .as_ref()
             .map(|p| p.faction)
+            .or_else(|| {
+                engine
+                    .state
+                    .pending_opponent_war_tile_removal
+                    .as_ref()
+                    .map(|r| r.choosing_faction)
+            })
             .or_else(|| engine.state.pending_basic_war_setup.as_ref().map(|pb| pb.faction))
             .or_else(|| {
                 engine.state.active_war_resolution.as_ref().and_then(|a| {
@@ -1051,6 +1160,13 @@ pub unsafe extern "C" fn compute_ai_move_ms_json(
             .pending_bonus_war_tile
             .as_ref()
             .map(|p| p.faction)
+            .or_else(|| {
+                engine
+                    .state
+                    .pending_opponent_war_tile_removal
+                    .as_ref()
+                    .map(|r| r.choosing_faction)
+            })
             .or_else(|| engine.state.pending_basic_war_setup.as_ref().map(|pb| pb.faction))
             .or_else(|| {
                 engine.state.active_war_resolution.as_ref().and_then(|a| {

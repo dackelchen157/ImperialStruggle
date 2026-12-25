@@ -1144,6 +1144,119 @@
             </Border>
         </Border>
 
+        <!-- Modal Overlay: Event Bonus — Remove Opponent Bonus War Tile (e.g., EV_07 Austro-Spanish Rivalry) -->
+        <Border Grid.RowSpan="2"
+                Visibility="{Binding IsOpponentWarTileRemovalOpen, Converter={StaticResource BoolToVis}}"
+                Background="#D8160619"
+                Panel.ZIndex="542">
+            <Border Width="760"
+                    MaxHeight="620"
+                    Background="#401449"
+                    BorderBrush="#FFD700"
+                    BorderThickness="2"
+                    CornerRadius="8"
+                    Padding="20"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,14">
+                        <TextBlock Text="{Binding OpponentWarTileRemovalTitle}"
+                                   FontSize="16.5"
+                                   FontWeight="Bold"
+                                   Foreground="#FFD700"
+                                   TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding OpponentWarTileRemovalPrompt}"
+                                   FontSize="12"
+                                   Foreground="#E6D5F0"
+                                   TextWrapping="Wrap"
+                                   Margin="0,4,0,0" />
+                    </StackPanel>
+
+                    <Border Background="#240A2A"
+                            BorderBrush="#C8A96B"
+                            BorderThickness="1.5"
+                            CornerRadius="7"
+                            Padding="14">
+                        <ScrollViewer MaxHeight="440" VerticalScrollBarVisibility="Auto">
+                            <ItemsControl ItemsSource="{Binding OpponentWarTileRemovalOptions}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel Orientation="Horizontal" HorizontalAlignment="Center" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:OpponentBonusWarTileOptionViewModel}">
+                                        <Button Command="{Binding SelectCommand}"
+                                                ToolTip="{Binding ToolTipText}"
+                                                Cursor="Hand"
+                                                Margin="8"
+                                                Width="206">
+                                            <Button.Template>
+                                                <ControlTemplate TargetType="Button">
+                                                    <Border x:Name="OppTileCard"
+                                                            Background="#32113B"
+                                                            BorderBrush="#9E5CB0"
+                                                            BorderThickness="1.8"
+                                                            CornerRadius="8"
+                                                            Padding="12,10">
+                                                        <StackPanel HorizontalAlignment="Center">
+                                                            <TextBlock FontSize="11.5"
+                                                                       FontWeight="Bold"
+                                                                       Foreground="#FFD700"
+                                                                       TextAlignment="Center">
+                                                                <Run Text="Theater " />
+                                                                <Run Text="{Binding Position, Mode=OneWay}" />
+                                                            </TextBlock>
+                                                            <TextBlock Text="{Binding TheaterName}"
+                                                                       FontSize="13.5"
+                                                                       FontWeight="Bold"
+                                                                       Foreground="#FFF4D8"
+                                                                       TextAlignment="Center"
+                                                                       TextWrapping="Wrap"
+                                                                       Margin="0,1,0,8" />
+                                                            <Image Source="{Binding BackImage}"
+                                                                   Visibility="{Binding HasBackImage, Converter={StaticResource BoolToVis}}"
+                                                                   Width="96"
+                                                                   Height="96"
+                                                                   Stretch="Uniform"
+                                                                   Margin="0,0,0,8"
+                                                                   RenderOptions.BitmapScalingMode="HighQuality" />
+                                                            <TextBlock Text="{Binding TheaterCountBadge}"
+                                                                       FontSize="10.5"
+                                                                       Foreground="#D8C2E6"
+                                                                       TextAlignment="Center"
+                                                                       Margin="0,0,0,8" />
+                                                            <Border Background="#7A1D2B"
+                                                                    BorderBrush="#FFD700"
+                                                                    BorderThickness="1.2"
+                                                                    CornerRadius="5"
+                                                                    Padding="10,5">
+                                                                <TextBlock Text="Remove Bonus Tile"
+                                                                           FontSize="11.5"
+                                                                           FontWeight="Bold"
+                                                                           Foreground="#FFFFFF"
+                                                                           HorizontalAlignment="Center" />
+                                                            </Border>
+                                                        </StackPanel>
+                                                    </Border>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter TargetName="OppTileCard" Property="BorderBrush" Value="#FFD700" />
+                                                            <Setter TargetName="OppTileCard" Property="Background" Value="#4D1A5C" />
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Button.Template>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </Border>
+                </DockPanel>
+            </Border>
+        </Border>
+
         <!-- Modal Overlay: Rule 5.6.1 Bonus War Tile Draw (Face-Down Pick -> Private Flip & Theater Placement) -->
         <Border Grid.RowSpan="2"
                 Visibility="{Binding IsBonusWarTilePlacementOpen, Converter={StaticResource BoolToVis}}"

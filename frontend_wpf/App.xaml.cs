@@ -660,6 +660,8 @@ public partial class App : Application
             {
                 if (!vm.HasEligibleDebtOptions || !vm.IsDebtMilEligible || !vm.IsDebtDipEligible || !vm.CanTakeDebtMil || !vm.CanTakeDebtDip)
                     throw new Exception($"Expected Rule 6.1 eligible Debt AP buttons for drafted Military/Diplomacy tile, got Dip={vm.IsDebtDipEligible}/{vm.CanTakeDebtDip}, Econ={vm.IsDebtEconEligible}/{vm.CanTakeDebtEcon}, Mil={vm.IsDebtMilEligible}/{vm.CanTakeDebtMil}");
+                if (!vm.CanTakeDebtMajorAp || !vm.CanTakeDebtMinorAp || vm.TakeDebtMajorButtonText != "Debt: +1 MP" || vm.TakeDebtMinorButtonText != "Debt: +1 DP")
+                    throw new Exception($"Expected Action Points & Reserves Take Debt Major/Minor buttons ('Debt: +1 MP' / 'Debt: +1 DP'), got '{vm.TakeDebtMajorButtonText}' (Can={vm.CanTakeDebtMajorAp}) / '{vm.TakeDebtMinorButtonText}' (Can={vm.CanTakeDebtMinorAp})");
                 if (!vm.HasEligibleTpOptions || !vm.IsTpMilEligible || !vm.IsTpDipEligible || vm.IsTpEconEligible)
                     throw new Exception($"Expected Rule 9.1 eligible TP AP buttons for drafted Military/Diplomacy tile, got Dip={vm.IsTpDipEligible}, Econ={vm.IsTpEconEligible}, Mil={vm.IsTpMilEligible}");
                 Console.WriteLine($"[SmokeTest] Verified Rule 6.1 Debt & Rule 9.1 TP buttons (DP={vm.IsTpDipEligible}, EP={vm.IsTpEconEligible}, MP={vm.IsTpMilEligible}, TP={vm.HumanTreatyPoints})!");

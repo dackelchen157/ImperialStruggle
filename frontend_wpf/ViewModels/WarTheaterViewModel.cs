@@ -321,6 +321,24 @@ public sealed class WarAwiOptionItemViewModel : ViewModelBase
 }
 
 /// <summary>
+/// Event Bonus (e.g. EV_07 Austro-Spanish Rivalry): Represents one clickable hidden opponent
+/// Bonus War Tile in a specific Theater that the player can remove and return to the opponent's pool.
+/// </summary>
+public sealed class OpponentBonusWarTileOptionViewModel : ViewModelBase
+{
+    public int TheaterIndex { get; init; }
+    public int Position { get; init; }
+    public string TheaterName { get; init; } = string.Empty;
+    public int TileSlotIndex { get; init; }
+    public string Label { get; init; } = string.Empty;
+    public string TheaterCountBadge { get; init; } = string.Empty;
+    public BitmapImage? BackImage { get; init; }
+    public bool HasBackImage => BackImage is not null;
+    public string ToolTipText { get; init; } = string.Empty;
+    public ICommand? SelectCommand { get; init; }
+}
+
+/// <summary>
 /// Step 1 Regional Award row inside the Peace Turn Scoring Summary Modal &amp; Live Right Pane Scoring Box (Rule 4.1.12).
 /// </summary>
 public sealed class RegionalAwardScoreItemViewModel : ViewModelBase

@@ -7808,3 +7808,162 @@ fn test_rule_5_2_strict_pre_action_event_window_and_ap_pooling() {
         "Rule 5.2: apply_action must reject PlayEventCard once event_window_closed is true"
     );
 }
+
+#[test]
+fn test_ev07_austro_spanish_rivalry_remove_opponent_bonus_war_tile_human_choice_and_pool_return() {
+    use crate::rules::collect_public_action_logs;
+    use crate::state::ActiveMinistrySlot;
+    let data = load_repo_data();
+    let mut state = GameState::new(&data, 7071);
+
+    // Human is Britain (enables interactive choice when 2+ French Bonus War Tiles exist!)
+    state.interactive_basic_war_faction = Some(Faction::Britain);
+    state.pending_basic_war_setup = None;
+    state.turn = 1;
+    state.era = Era::Succession;
+    state.phase = Phase::ActionRoundPlayEvent;
+    state.active_player = Faction::Britain;
+    state.can_play_event = true;
+    state.event_played_this_ar = false;
+    state.event_window_closed = false;
+
+    // Give Britain Robert Walpole (M-5, Governance keyword) and EV_07 Austro-Spanish Rivalry in hand
+    let m5_idx = data
+        .ministry_cards
+        .iter()
+        .position(|m| m.id == "M-5")
+        .expect("M-5 Robert Walpole");
+    state.tracks_mut(Faction::Britain).active_ministries[0] = Some(ActiveMinistrySlot {
+        ministry_idx: m5_idx,
+        is_revealed: false,
+    });
+    let ev07_idx = data
+        .event_cards
+        .iter()
+        .position(|c| c.number == 7)
+        .expect("EV_07 Austro-Spanish Rivalry");
+    state.card_zones[ev07_idx] = CardZone::InBritainHand;
+
+    // Ensure France has 2 Bonus War Tiles in WSS: Theater 0 (Central Europe, already has 1 from setup)
+    // AND Theater 1 (Spain, assign 2nd French Bonus War Tile).
+    assert!(
+        state.assign_bonus_war_tile(Faction::France, Some(1)),
+        "Should assign a 2nd French Bonus War Tile into Spain (Theater 1)"
+    );
+    let placed_before = state.list_placed_bonus_war_tiles(Faction::France, &data);
+    assert_eq!(
+        placed_before.len(),
+        2,
+        "France must have 2 Bonus War Tiles placed across WSS theaters (got {:?})",
+        placed_before
+    );
+    let pool_len_before = state.upcoming_war.as_ref().unwrap().remaining_bonus_pool[Faction::France.idx()].len();
+    let spain_target = data
+        .spaces
+        .iter()
+        .position(|s| s.name.starts_with("Spain"))
+        .expect("Spain political space");
+    state.spaces[spain_target].conflict_markers = 0;
+
+    // 1. Britain plays EV_07 targeting Spain -> places Conflict marker, reveals Robert Walpole (Governance),
+    //    and pauses in pending_opponent_war_tile_removal offering BOTH French Bonus War Tiles!
+    apply_action(
+        &mut state,
+        &data,
+        &Action::PlayEventCard {
+            card_idx: ev07_idx,
+            pay_tp: false,
+            target_space_idx: Some(spain_target),
+        },
+    )
+    .unwrap();
+    assert_eq!(state.spaces[spain_target].conflict_markers, 1, "Standard effect places Conflict in Spain");
+    assert!(
+        state.tracks(Faction::Britain).active_ministries[0].unwrap().is_revealed,
+        "Robert Walpole (Governance) must be revealed when Bonus triggers"
+    );
+    let rem = state
+        .pending_opponent_war_tile_removal
+        .as_ref()
+        .expect("Human Britain with 2 French Bonus War Tiles must pause for choice");
+    assert_eq!(rem.choosing_faction, Faction::Britain);
+    assert_eq!(rem.opponent_faction, Faction::France);
+    assert!(rem.source_name.contains("Austro-Spanish Rivalry"));
+
+    let legal = get_legal_actions(&state, &data);
+    assert_eq!(legal.len(), 2, "Must offer exactly both placed French Bonus War Tiles: {:?}", legal);
+    let spain_choice = legal
+        .iter()
+        .find(|a| matches!(a, Action::SelectOpponentBonusWarTileToRemove { theater_idx: 1, .. }))
+        .cloned()
+        .expect("Spain (theater 1) French Bonus War Tile must be offered");
+    let ce_tile_id = placed_before
+        .iter()
+        .find(|&&(t, _, _)| t == 0)
+        .map(|&(_, _, tid)| tid)
+        .unwrap();
+    let spain_tile_id = placed_before
+        .iter()
+        .find(|&&(t, _, _)| t == 1)
+        .map(|&(_, _, tid)| tid)
+        .unwrap();
+
+    // 2. Human chooses to remove the French Bonus War Tile from Spain (Theater 1)
+    let before_rem = state.clone();
+    apply_action(&mut state, &data, &spain_choice).unwrap();
+    let logs = collect_public_action_logs(&before_rem, &state, &spain_choice, &data);
+    assert!(
+        state.pending_opponent_war_tile_removal.is_none(),
+        "Pending removal must clear after selection"
+    );
+    assert_eq!(state.phase, Phase::ActionRoundSpendAp);
+    let placed_after = state.list_placed_bonus_war_tiles(Faction::France, &data);
+    assert_eq!(placed_after.len(), 1, "Exactly 1 French Bonus War Tile must remain placed");
+    assert_eq!(placed_after[0].0, 0, "Central Europe (theater 0) Bonus War Tile must remain intact");
+    assert_eq!(placed_after[0].2, ce_tile_id, "Central Europe tile ID must be untouched");
+    let uw = state.upcoming_war.as_ref().unwrap();
+    assert_eq!(
+        uw.remaining_bonus_pool[Faction::France.idx()].len(),
+        pool_len_before + 1,
+        "Removed French Bonus War Tile must return to France's remaining_bonus_pool"
+    );
+    assert!(
+        uw.remaining_bonus_pool[Faction::France.idx()].contains(&spain_tile_id),
+        "The exact removed Spain Bonus War Tile must be back in France's pool"
+    );
+    assert_eq!(state.tracks(Faction::France).bonus_war_tiles_assigned, 1);
+    assert!(
+        logs.iter().any(|l| l.contains("Spain") && l.contains("Bonus War Tile") && l.contains("returned to pool")),
+        "Action Log must record the removed hidden French Bonus War Tile and theater: {:?}",
+        logs
+    );
+
+    // 3. Verify AI / single-tile path auto-removes cleanly without pausing
+    let mut ai_state = GameState::new(&data, 7072);
+    ai_state.interactive_basic_war_faction = None; // AI or non-interactive Britain
+    ai_state.pending_basic_war_setup = None;
+    ai_state.phase = Phase::ActionRoundPlayEvent;
+    ai_state.active_player = Faction::Britain;
+    ai_state.can_play_event = true;
+    ai_state.tracks_mut(Faction::Britain).active_ministries[0] = Some(ActiveMinistrySlot {
+        ministry_idx: m5_idx,
+        is_revealed: true,
+    });
+    ai_state.card_zones[ev07_idx] = CardZone::InBritainHand;
+    assert_eq!(ai_state.list_placed_bonus_war_tiles(Faction::France, &data).len(), 1);
+    let before_ai = ai_state.clone();
+    let ai_act = Action::PlayEventCard {
+        card_idx: ev07_idx,
+        pay_tp: false,
+        target_space_idx: Some(spain_target),
+    };
+    apply_action(&mut ai_state, &data, &ai_act).unwrap();
+    let ai_logs = collect_public_action_logs(&before_ai, &ai_state, &ai_act, &data);
+    assert!(ai_state.pending_opponent_war_tile_removal.is_none());
+    assert_eq!(ai_state.list_placed_bonus_war_tiles(Faction::France, &data).len(), 0);
+    assert!(
+        ai_logs.iter().any(|l| l.contains("Central Europe") && l.contains("returned to pool")),
+        "Auto-removal must also log the removed Bonus War Tile and theater: {:?}",
+        ai_logs
+    );
+}

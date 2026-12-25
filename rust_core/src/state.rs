@@ -232,6 +232,17 @@ pub struct PendingWarTileDraw {
     pub return_phase: Phase,
 }
 
+/// Pending choice for removing an opponent's placed Bonus War Tile from the upcoming War
+/// and returning it face-down to their unplaced Bonus War Tile pool (e.g., EV_07 Austro-Spanish Rivalry).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PendingOpponentWarTileRemoval {
+    pub choosing_faction: Faction,
+    pub opponent_faction: Faction,
+    pub source_name: String,
+    pub remaining_removals: u8,
+    pub return_phase: Phase,
+}
+
 /// Sub-step within an interactive theater-by-theater War Resolution (`Phase::WarResolution`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum WarResolutionStep {
@@ -632,6 +643,10 @@ pub struct GameState {
     /// Rule 5.6.1: Drawn Bonus War Tile awaiting face-down pick & theater placement by the drawing faction.
     #[serde(default)]
     pub pending_bonus_war_tile: Option<PendingWarTileDraw>,
+    /// Event Bonus (e.g., EV_07 Austro-Spanish Rivalry): awaiting choice of which opponent Bonus War Tile
+    /// to remove from the upcoming War and return face-down to the opponent's pool.
+    #[serde(default)]
+    pub pending_opponent_war_tile_removal: Option<PendingOpponentWarTileRemoval>,
     /// Interactive theater-by-theater War Resolution state (populated while resolving a War).
     #[serde(default)]
     pub active_war_resolution: Option<ActiveWarResolutionState>,
@@ -770,6 +785,7 @@ impl GameState {
             interactive_basic_war_faction: None,
             pending_basic_war_setup: None,
             pending_bonus_war_tile: None,
+            pending_opponent_war_tile_removal: None,
             active_war_resolution: None,
             last_war_vp_swing: 0,
             last_debt_notes: Vec::new(),
@@ -1089,6 +1105,80 @@ impl GameState {
                     Faction::France => th.france_tiles.len() < 3,
                 }
         })
+    }
+
+    /// Lists every placed Bonus War Tile belonging to `faction` across active theaters of
+    /// `self.upcoming_war`, returning `(theater_idx, tile_slot_idx, tile_id)`.
+    /// Strictly filters out Basic War Tiles (`!data.war_tiles[tid].is_basic`).
+    pub fn list_placed_bonus_war_tiles(
+        &self,
+        faction: Faction,
+        data: &GameData,
+    ) -> Vec<(usize, usize, usize)> {
+        let Some(uw) = &self.upcoming_war else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        for (t_idx, th) in uw.theaters.iter().enumerate() {
+            if !th.is_used {
+                continue;
+            }
+            let tiles = match faction {
+                Faction::Britain => &th.britain_tiles,
+                Faction::France => &th.france_tiles,
+            };
+            for (slot_idx, &tid) in tiles.iter().enumerate() {
+                if data.war_tiles.get(tid).map_or(false, |wt| !wt.is_basic) {
+                    out.push((t_idx, slot_idx, tid));
+                }
+            }
+        }
+        out
+    }
+
+    /// Removes the placed Bonus War Tile at `(theater_idx, tile_slot_idx)` belonging to `opp`
+    /// from `self.upcoming_war`, returns it face-down to `remaining_bonus_pool[opp.idx()]`
+    /// (shuffled with OS entropy), updates counts, and returns `(theater_name, removed_tile_id)`.
+    pub fn remove_placed_bonus_war_tile(
+        &mut self,
+        opp: Faction,
+        theater_idx: usize,
+        tile_slot_idx: usize,
+        data: &GameData,
+    ) -> Result<(String, usize), String> {
+        let Some(uw) = &mut self.upcoming_war else {
+            return Err("No upcoming War is active.".into());
+        };
+        let Some(th) = uw.theaters.get_mut(theater_idx) else {
+            return Err("Invalid theater index.".into());
+        };
+        if !th.is_used {
+            return Err("Selected theater is not used in this War.".into());
+        }
+        let tiles = match opp {
+            Faction::Britain => &mut th.britain_tiles,
+            Faction::France => &mut th.france_tiles,
+        };
+        let Some(&tid) = tiles.get(tile_slot_idx) else {
+            return Err("Invalid War Tile slot index.".into());
+        };
+        if !data.war_tiles.get(tid).map_or(false, |wt| !wt.is_basic) {
+            return Err("Only Bonus War Tiles (never Basic War Tiles) may be removed.".into());
+        }
+        let removed_tid = tiles.remove(tile_slot_idx);
+        let th_name = th.name.clone();
+        match opp {
+            Faction::Britain => th.britain_tile_count = th.britain_tiles.len() as u8,
+            Faction::France => th.france_tile_count = th.france_tiles.len() as u8,
+        }
+        uw.remaining_bonus_pool[opp.idx()].push(removed_tid);
+        self.rng.mix_os_entropy();
+        if let Some(uw_shuf) = &mut self.upcoming_war {
+            self.rng.shuffle(&mut uw_shuf.remaining_bonus_pool[opp.idx()]);
+        }
+        let t = self.tracks_mut(opp);
+        t.bonus_war_tiles_assigned = t.bonus_war_tiles_assigned.saturating_sub(1);
+        Ok((th_name, removed_tid))
     }
 
     #[inline]

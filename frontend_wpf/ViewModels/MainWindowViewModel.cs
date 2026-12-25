@@ -144,6 +144,12 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     private string _takeDebtDipToolTip = "Take +1 Debt -> +1 Diplomacy AP (Rule 6.1)";
     private string _takeDebtEconToolTip = "Take +1 Debt -> +1 Economic AP (Rule 6.1)";
     private string _takeDebtMilToolTip = "Take +1 Debt -> +1 Military AP (Rule 6.1)";
+    private string? _activeMajorApType;
+    private string? _activeMinorApType;
+    private string _takeDebtMajorButtonText = "Debt: +1 Major";
+    private string _takeDebtMinorButtonText = "Debt: +1 Minor";
+    private string _takeDebtMajorToolTip = "Rule 6.1 / 6.3: Draft an Investment Tile to take +1 Debt for +1 Major AP";
+    private string _takeDebtMinorToolTip = "Rule 6.1 / 6.3: Draft an Investment Tile to take +1 Debt for +1 Minor AP";
     private string _spendTpDipToolTip = "Rule 9.1: Spend 1 TP -> +1 Diplomacy AP";
     private string _spendTpEconToolTip = "Rule 9.1: Spend 1 TP -> +1 Economic AP";
     private string _spendTpMilToolTip = "Rule 9.1: Spend 1 TP -> +1 Military AP";
@@ -160,6 +166,9 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     private string _basicWarSetupProgressText = string.Empty;
     private bool _basicWarSetupIsComplete;
     private bool _isBonusWarTilePlacementOpen;
+    private bool _isOpponentWarTileRemovalOpen;
+    private string _opponentWarTileRemovalTitle = string.Empty;
+    private string _opponentWarTileRemovalPrompt = string.Empty;
     private bool _isBonusWarTilePicked = true;
     private string _pendingBonusWarTileTitle = "PLACE BONUS WAR TILE";
     private string _pendingBonusWarTileSubtitle = "Choose a regional conflict (max 2 Bonus War Tiles per theater)";
@@ -259,6 +268,8 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         TakeDebtDipCommand = new AsyncRelayCommand(() => TakeDebtForApAsync("Diplomacy"), () => CanTakeDebtDip);
         TakeDebtEconCommand = new AsyncRelayCommand(() => TakeDebtForApAsync("Economic"), () => CanTakeDebtEcon);
         TakeDebtMilCommand = new AsyncRelayCommand(() => TakeDebtForApAsync("Military"), () => CanTakeDebtMil);
+        TakeDebtMajorApCommand = new AsyncRelayCommand(() => TakeDebtForApAsync(_activeMajorApType), () => CanTakeDebtMajorAp);
+        TakeDebtMinorApCommand = new AsyncRelayCommand(() => TakeDebtForApAsync(_activeMinorApType), () => CanTakeDebtMinorAp);
         SpendTpDipCommand = new AsyncRelayCommand(() => SpendTpForApAsync("Diplomacy"), () => CanSpendTpDip);
         SpendTpEconCommand = new AsyncRelayCommand(() => SpendTpForApAsync("Economic"), () => CanSpendTpEcon);
         SpendTpMilCommand = new AsyncRelayCommand(() => SpendTpForApAsync("Military"), () => CanSpendTpMil);
@@ -373,6 +384,12 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         IsTpMilEligible = true;
         TakeDebtDipToolTip = "Rule 6.1: Take +1 Debt -> +1 Diplomacy AP (Drafted Tile Major)";
         TakeDebtMilToolTip = "Rule 6.1: Take +1 Debt -> +1 Military AP (Drafted Tile Minor)";
+        _activeMajorApType = "Diplomacy";
+        _activeMinorApType = "Economic";
+        TakeDebtMajorButtonText = "Debt: +1 DP";
+        TakeDebtMinorButtonText = "Debt: +1 EP";
+        TakeDebtMajorToolTip = "Rule 6.1 / 6.3 (Tile Major AP): Take +1 Debt (1/6) -> +1 DP";
+        TakeDebtMinorToolTip = "Rule 6.1 / 6.3 (Tile Minor AP): Take +1 Debt (1/6) -> +1 EP";
         SpendTpDipToolTip = "Rule 9.1: Spend 1 Treaty Point (2 TP) -> +1 Diplomacy AP";
         SpendTpMilToolTip = "Rule 9.1: Spend 1 Treaty Point (2 TP) -> +1 Military AP";
         OnPropertyChanged(nameof(BritainSummary));
@@ -1306,6 +1323,24 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         private set => SetProperty(ref _isBonusWarTilePlacementOpen, value);
     }
 
+    public bool IsOpponentWarTileRemovalOpen
+    {
+        get => _isOpponentWarTileRemovalOpen;
+        private set => SetProperty(ref _isOpponentWarTileRemovalOpen, value);
+    }
+
+    public string OpponentWarTileRemovalTitle
+    {
+        get => _opponentWarTileRemovalTitle;
+        private set => SetProperty(ref _opponentWarTileRemovalTitle, value);
+    }
+
+    public string OpponentWarTileRemovalPrompt
+    {
+        get => _opponentWarTileRemovalPrompt;
+        private set => SetProperty(ref _opponentWarTileRemovalPrompt, value);
+    }
+
     public bool IsBonusWarTilePicked
     {
         get => _isBonusWarTilePicked;
@@ -1808,6 +1843,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     public ObservableCollection<BasicWarTheaterProgressViewModel> BasicWarSetupTheaters { get; } = new();
     public ObservableCollection<FaceDownWarTileSlotViewModel> BonusWarFaceDownPool { get; } = new();
     public ObservableCollection<BonusWarTheaterOptionViewModel> BonusWarTheaterOptions { get; } = new();
+    public ObservableCollection<OpponentBonusWarTileOptionViewModel> OpponentWarTileRemovalOptions { get; } = new();
     public ObservableCollection<RegionalAwardScoreItemViewModel> LiveScoringRegionalAwards { get; } = new();
     public ObservableCollection<GlobalDemandScoreItemViewModel> LiveScoringGlobalDemands { get; } = new();
     public ObservableCollection<BumpIncumbentTileOptionViewModel> BumpIncumbentTiles { get; } = new();
@@ -1841,6 +1877,8 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     public AsyncRelayCommand TakeDebtDipCommand { get; }
     public AsyncRelayCommand TakeDebtEconCommand { get; }
     public AsyncRelayCommand TakeDebtMilCommand { get; }
+    public AsyncRelayCommand TakeDebtMajorApCommand { get; }
+    public AsyncRelayCommand TakeDebtMinorApCommand { get; }
     public AsyncRelayCommand SpendTpDipCommand { get; }
     public AsyncRelayCommand SpendTpEconCommand { get; }
     public AsyncRelayCommand SpendTpMilCommand { get; }
@@ -1930,6 +1968,32 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     public bool CanTakeDebtDip => !_isAiThinking && HasTakeDebtLegalAction("Diplomacy");
     public bool CanTakeDebtEcon => !_isAiThinking && HasTakeDebtLegalAction("Economic");
     public bool CanTakeDebtMil => !_isAiThinking && HasTakeDebtLegalAction("Military");
+    public bool CanTakeDebtMajorAp => !_isAiThinking && !string.IsNullOrEmpty(_activeMajorApType) && HasTakeDebtLegalAction(_activeMajorApType);
+    public bool CanTakeDebtMinorAp => !_isAiThinking && !string.IsNullOrEmpty(_activeMinorApType) && HasTakeDebtLegalAction(_activeMinorApType);
+
+    public string TakeDebtMajorButtonText
+    {
+        get => _takeDebtMajorButtonText;
+        private set => SetProperty(ref _takeDebtMajorButtonText, value);
+    }
+
+    public string TakeDebtMinorButtonText
+    {
+        get => _takeDebtMinorButtonText;
+        private set => SetProperty(ref _takeDebtMinorButtonText, value);
+    }
+
+    public string TakeDebtMajorToolTip
+    {
+        get => _takeDebtMajorToolTip;
+        private set => SetProperty(ref _takeDebtMajorToolTip, value);
+    }
+
+    public string TakeDebtMinorToolTip
+    {
+        get => _takeDebtMinorToolTip;
+        private set => SetProperty(ref _takeDebtMinorToolTip, value);
+    }
     public bool CanSpendTpDip => !_isAiThinking && HasSpendTpLegalAction("Diplomacy");
     public bool CanSpendTpEcon => !_isAiThinking && HasSpendTpLegalAction("Economic");
     public bool CanSpendTpMil => !_isAiThinking && HasSpendTpLegalAction("Military");
@@ -2909,9 +2973,17 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                     break;
                 }
 
+                // Event Bonus (e.g. EV_07): If choosing which opponent Bonus War Tile to remove is pending for the human player, pause
+                if (_snapshot.PendingOpponentWarTileRemoval is { } powtr && powtr.ChoosingFaction == _selectedHumanFaction)
+                {
+                    StatusBanner = BuildHumanPromptBanner();
+                    break;
+                }
+
                 if (_snapshot.State.ActivePlayer == _selectedHumanFaction
                     && (_snapshot.PendingBasicWarSetup is null || _snapshot.PendingBasicWarSetup.Faction == _selectedHumanFaction)
-                    && (_snapshot.PendingBonusWarTile is null || _snapshot.PendingBonusWarTile.Faction == _selectedHumanFaction))
+                    && (_snapshot.PendingBonusWarTile is null || _snapshot.PendingBonusWarTile.Faction == _selectedHumanFaction)
+                    && (_snapshot.PendingOpponentWarTileRemoval is null || _snapshot.PendingOpponentWarTileRemoval.ChoosingFaction == _selectedHumanFaction))
                 {
                     WriteRollingAutosaveSafe();
                     StatusBanner = BuildHumanPromptBanner();
@@ -2924,6 +2996,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
                 IsAiThinking = true;
                 string aiFaction = _snapshot.PendingBonusWarTile?.Faction
+                    ?? _snapshot.PendingOpponentWarTileRemoval?.ChoosingFaction
                     ?? _snapshot.PendingBasicWarSetup?.Faction
                     ?? (_snapshot.WarResolution?.PhaseStep == "SelectingAwiSpecialReward" ? "France" : null)
                     ?? _snapshot.WarResolution?.PendingConquestRefusal?.Defender
@@ -3496,6 +3569,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         RebuildPendingWarTheaters(st);
         RebuildPendingBasicWarSetupModal(snap);
         RebuildPendingBonusWarTileModal(snap, isHumanTurn);
+        RebuildPendingOpponentWarTileRemovalModal(snap);
         RebuildWarResolutionModal(snap);
         RebuildScoringModal(snap);
         RebuildAiApAuditRounds();
@@ -4772,6 +4846,9 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
                 ? $"Rule 5.6.1 — Click a face-down {PendingWarAbbreviation} Bonus War Tile to draw and inspect it privately."
                 : $"Rule 5.6.1 — Assign your drawn Bonus War Tile into a {PendingWarAbbreviation} theater.";
 
+        if (IsOpponentWarTileRemovalOpen)
+            return OpponentWarTileRemovalPrompt;
+
         return _phase switch
         {
             "EventHandDiscard" => $"Turn {Turn} ({Era}) — Hand has {PlayerHand.Count} Event Cards (max 3). Click '✕ DISCARD' on an excess card below.",
@@ -5601,6 +5678,10 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         TakeDebtDipCommand.RaiseCanExecuteChanged();
         TakeDebtEconCommand.RaiseCanExecuteChanged();
         TakeDebtMilCommand.RaiseCanExecuteChanged();
+        TakeDebtMajorApCommand.RaiseCanExecuteChanged();
+        TakeDebtMinorApCommand.RaiseCanExecuteChanged();
+        OnPropertyChanged(nameof(CanTakeDebtMajorAp));
+        OnPropertyChanged(nameof(CanTakeDebtMinorAp));
         SpendTpDipCommand.RaiseCanExecuteChanged();
         SpendTpEconCommand.RaiseCanExecuteChanged();
         SpendTpMilCommand.RaiseCanExecuteChanged();
@@ -6148,6 +6229,47 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         ConfirmBasicWarTileSetupCommand.RaiseCanExecuteChanged();
     }
 
+    private void RebuildPendingOpponentWarTileRemovalModal(UiStateSnapshotDto snap)
+    {
+        var rem = snap.PendingOpponentWarTileRemoval;
+        if (rem is null || !string.Equals(rem.ChoosingFaction, _selectedHumanFaction, StringComparison.OrdinalIgnoreCase))
+        {
+            IsOpponentWarTileRemovalOpen = false;
+            OpponentWarTileRemovalOptions.Clear();
+            return;
+        }
+
+        OpponentWarTileRemovalTitle = $"{rem.SourceName} — Remove {rem.OpponentFaction} Bonus War Tile ({rem.WarAbbreviation})";
+        OpponentWarTileRemovalPrompt = rem.Prompt;
+        OpponentWarTileRemovalOptions.Clear();
+
+        foreach (var opt in rem.Options)
+        {
+            int capturedTheaterIdx = opt.TheaterIdx;
+            int capturedSlotIdx = opt.TileSlotIdx;
+            var backImg = AssetImageLoader.TryLoad(opt.BackImagePath);
+            OpponentWarTileRemovalOptions.Add(new OpponentBonusWarTileOptionViewModel
+            {
+                TheaterIndex = opt.TheaterIdx,
+                Position = opt.Position,
+                TheaterName = opt.TheaterName,
+                TileSlotIndex = opt.TileSlotIdx,
+                Label = opt.Label,
+                TheaterCountBadge = $"{opt.OpponentBonusTilesInTheater} Bonus • {opt.OpponentTotalTilesInTheater} Total {rem.OpponentFaction} Tile{(opt.OpponentTotalTilesInTheater == 1 ? "" : "s")}",
+                BackImage = backImg,
+                ToolTipText = $"Remove this hidden {rem.OpponentFaction} Bonus War Tile from Theater {opt.Position} ({opt.TheaterName}) and return it face-down to {rem.OpponentFaction}'s pool.",
+                SelectCommand = new AsyncRelayCommand(() => ExecuteHumanActionAsync(new ActionDto
+                {
+                    Type = "SelectOpponentBonusWarTileToRemove",
+                    TheaterIdx = capturedTheaterIdx,
+                    TileSlotIdx = capturedSlotIdx
+                }))
+            });
+        }
+
+        IsOpponentWarTileRemovalOpen = OpponentWarTileRemovalOptions.Count > 0;
+    }
+
     private void RebuildPendingBonusWarTileModal(UiStateSnapshotDto snap, bool isHumanTurn)
     {
         var pending = snap.PendingBonusWarTile;
@@ -6390,6 +6512,49 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     private void UpdateEligibleDebtButtons(UiStateSnapshotDto snap, bool isHumanTurn)
     {
         var st = snap.State;
+        int humanDebt = _selectedHumanFaction == "Britain" ? _brDebt : _frDebt;
+        int humanDebtLimit = _selectedHumanFaction == "Britain" ? _brDebtLimit : _frDebtLimit;
+        bool atLimit = humanDebt >= humanDebtLimit;
+        bool maxPerAr = st.DebtTakenThisAr >= 2;
+        bool waitingEvent = st.Phase == "ActionRoundPlayEvent";
+        var eventTypes = new HashSet<string>(st.ArEventApTypes, StringComparer.OrdinalIgnoreCase);
+
+        // Update Left Sidebar Action Points & Reserves Take Debt -> +1 Major / +1 Minor buttons
+        string? majType = !string.IsNullOrEmpty(st.MajorApType) ? st.MajorApType : st.ActiveMajorAction;
+        string? minType = !string.IsNullOrEmpty(st.MinorApType) ? st.MinorApType : null;
+        if (string.IsNullOrEmpty(minType) && st.SelectedTile is int selTileIdx && _catalog is not null && selTileIdx >= 0 && selTileIdx < _catalog.Tiles.InvestmentTiles.Count)
+        {
+            var tMeta = _catalog.Tiles.InvestmentTiles[selTileIdx];
+            majType ??= tMeta.MajorActionType;
+            minType = tMeta.MinorActionType;
+        }
+        bool hasActiveTileForHuman = isHumanTurn
+            && st.Phase is "ActionRoundPlayEvent" or "ActionRoundSpendAp"
+            && !string.IsNullOrEmpty(majType);
+        _activeMajorApType = hasActiveTileForHuman ? majType : null;
+        _activeMinorApType = hasActiveTileForHuman ? minType : null;
+
+        string majShort = FormatApShort(_activeMajorApType);
+        string minShort = FormatApShort(_activeMinorApType);
+        TakeDebtMajorButtonText = !string.IsNullOrEmpty(majShort) ? $"Debt: +1 {majShort}" : "Debt: +1 Major";
+        TakeDebtMinorButtonText = !string.IsNullOrEmpty(minShort) ? $"Debt: +1 {minShort}" : "Debt: +1 Minor";
+
+        string BuildPoolDebtToolTip(string? apType, string shortCode, string roleLabel)
+        {
+            if (string.IsNullOrEmpty(apType))
+                return $"Rule 6.1 / 6.3: Draft an Investment Tile during your Action Round to take +1 Debt for +1 {roleLabel} AP";
+            if (atLimit)
+                return $"Rule 6.3 Hard Cap: At Debt Limit ({humanDebt}/{humanDebtLimit}) — cannot take Debt into {shortCode}";
+            if (maxPerAr)
+                return $"Rule 6.1: Already took 2 Debt this Action Round (max 2/AR) — cannot take more {shortCode}";
+            if (waitingEvent)
+                return $"Rule 6.1 ({roleLabel} AP): Play or Skip Event first, then take +1 Debt -> +1 {shortCode}";
+            return $"Rule 6.1 / 6.3 ({roleLabel} AP): Take +1 Debt ({humanDebt}/{humanDebtLimit}) -> +1 {shortCode}";
+        }
+
+        TakeDebtMajorToolTip = BuildPoolDebtToolTip(_activeMajorApType, majShort, "Tile Major");
+        TakeDebtMinorToolTip = BuildPoolDebtToolTip(_activeMinorApType, minShort, "Tile Minor");
+
         bool showDebtChoices = isHumanTurn
             && st.Phase == "ActionRoundSpendAp"
             && snap.EligibleDebtApTypes.Count > 0;
@@ -6406,13 +6571,6 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         IsDebtDipEligible = eligible.Contains("Diplomacy");
         IsDebtEconEligible = eligible.Contains("Economic");
         IsDebtMilEligible = eligible.Contains("Military");
-
-        int humanDebt = _selectedHumanFaction == "Britain" ? _brDebt : _frDebt;
-        int humanDebtLimit = _selectedHumanFaction == "Britain" ? _brDebtLimit : _frDebtLimit;
-        bool atLimit = humanDebt >= humanDebtLimit;
-        bool maxPerAr = st.DebtTakenThisAr >= 2;
-        bool waitingEvent = st.Phase == "ActionRoundPlayEvent";
-        var eventTypes = new HashSet<string>(st.ArEventApTypes, StringComparer.OrdinalIgnoreCase);
 
         string BuildToolTip(string apType, string shortCode)
         {

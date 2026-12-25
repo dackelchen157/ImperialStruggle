@@ -710,6 +710,12 @@ pub fn score_action_prior(
             }
             if score.is_finite() { score.max(0.2) } else { 1.0 }
         }
+        Action::SelectOpponentBonusWarTileToRemove { theater_idx, .. } => {
+            let opp = faction.opponent();
+            let stacked = state.theater_bonus_tiles(opp, *theater_idx, data).len() as f64;
+            let major_bonus = if *theater_idx <= 1 { 0.8 } else { 0.0 };
+            3.5 + stacked * 1.1 + major_bonus
+        }
         Action::ActivateAdvantage { advantage_idx } => {
             let Some(adv_def) = data.advantages.get(*advantage_idx) else {
                 return -5.0;

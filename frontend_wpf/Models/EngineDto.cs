@@ -41,6 +41,9 @@ public sealed class UiStateSnapshotDto
     [JsonPropertyName("pending_bonus_war_tile")]
     public PendingWarTileViewDto? PendingBonusWarTile { get; set; }
 
+    [JsonPropertyName("pending_opponent_war_tile_removal")]
+    public PendingOpponentWarTileRemovalViewDto? PendingOpponentWarTileRemoval { get; set; }
+
     [JsonPropertyName("war_resolution")]
     public WarResolutionViewDto? WarResolution { get; set; }
 
@@ -113,6 +116,66 @@ public sealed class PendingBasicWarSetupViewDto
 
     [JsonPropertyName("revealed_placed_tiles")]
     public List<RevealedWarTileViewDto> RevealedPlacedTiles { get; set; } = new();
+}
+
+public sealed class OpponentBonusWarTileChoiceViewDto
+{
+    [JsonPropertyName("theater_idx")]
+    public int TheaterIdx { get; set; }
+
+    [JsonPropertyName("position")]
+    public int Position { get; set; }
+
+    [JsonPropertyName("theater_name")]
+    public string TheaterName { get; set; } = string.Empty;
+
+    [JsonPropertyName("tile_slot_idx")]
+    public int TileSlotIdx { get; set; }
+
+    [JsonPropertyName("opponent_total_tiles_in_theater")]
+    public int OpponentTotalTilesInTheater { get; set; }
+
+    [JsonPropertyName("opponent_bonus_tiles_in_theater")]
+    public int OpponentBonusTilesInTheater { get; set; }
+
+    [JsonPropertyName("bonus_tile_ordinal")]
+    public int BonusTileOrdinal { get; set; }
+
+    [JsonPropertyName("label")]
+    public string Label { get; set; } = string.Empty;
+
+    [JsonPropertyName("back_image_path")]
+    public string BackImagePath { get; set; } = string.Empty;
+}
+
+public sealed class PendingOpponentWarTileRemovalViewDto
+{
+    [JsonPropertyName("choosing_faction")]
+    public string ChoosingFaction { get; set; } = string.Empty;
+
+    [JsonPropertyName("opponent_faction")]
+    public string OpponentFaction { get; set; } = string.Empty;
+
+    [JsonPropertyName("war_code")]
+    public string WarCode { get; set; } = string.Empty;
+
+    [JsonPropertyName("war_abbreviation")]
+    public string WarAbbreviation { get; set; } = string.Empty;
+
+    [JsonPropertyName("war_full_name")]
+    public string WarFullName { get; set; } = string.Empty;
+
+    [JsonPropertyName("source_name")]
+    public string SourceName { get; set; } = string.Empty;
+
+    [JsonPropertyName("remaining_removals")]
+    public int RemainingRemovals { get; set; }
+
+    [JsonPropertyName("prompt")]
+    public string Prompt { get; set; } = string.Empty;
+
+    [JsonPropertyName("options")]
+    public List<OpponentBonusWarTileChoiceViewDto> Options { get; set; } = new();
 }
 
 public sealed class PendingWarTileViewDto
@@ -1134,6 +1197,10 @@ public sealed class ActionDto
     [JsonPropertyName("pool_slot_idx")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? PoolSlotIdx { get; set; }
+
+    [JsonPropertyName("tile_slot_idx")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? TileSlotIdx { get; set; }
 }
 
 // ---------------------------------------------------------------------------
