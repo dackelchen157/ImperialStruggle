@@ -334,6 +334,15 @@ public partial class App : Application
 
             if (!vm.HasCardBackImage)
                 throw new Exception("MainWindowViewModel.CardBackImage failed to load.");
+            if (!vm.HasHumanCoatOfArmsImage || vm.HumanCoatOfArmsImage!.PixelWidth <= 0)
+                throw new Exception("MainWindowViewModel.HumanCoatOfArmsImage failed to load for Britain.");
+            var britainPaneBg = vm.HumanPaneBackground;
+            var franceOppBg = vm.OpponentPaneBackground;
+            vm.SelectedHumanFaction = "France";
+            if (!vm.HasHumanCoatOfArmsImage || vm.HumanPaneBackground != franceOppBg || vm.OpponentPaneBackground != britainPaneBg)
+                throw new Exception("Dynamic faction tint / Coat of Arms did not swap cleanly when switching Britain -> France.");
+            vm.SelectedHumanFaction = "Britain";
+            Console.WriteLine("[SmokeTest] Verified dynamic faction-tinted pane brushes (Britain Crimson / France Bourbon Navy) & 18th-century Coats of Arms!");
 
             if (instantiateWindow)
             {
@@ -809,10 +818,12 @@ public partial class App : Application
                 missing.Add($"{label}: {path}");
         }
 
-        // 0. Board Map + Title Screen Cover Art & GMT Games Logo
+        // 0. Board Map + Title Screen Cover Art, GMT Games Logo, & 18th-Century Royal Coats of Arms
         AssertLoads("BoardMap", "Assets/board_map.png");
         AssertLoads("Title/CoverBox", "Assets/Title/cover_box.jpg");
         AssertLoads("Title/GmtLogo", "Assets/Title/gmt_logo.png");
+        AssertLoads("Title/CoatOfArmsBritain", AssetImageLoader.ResolveCoatOfArmsPath("Britain"));
+        AssertLoads("Title/CoatOfArmsFrance", AssetImageLoader.ResolveCoatOfArmsPath("France"));
 
         // 1. Event Cards (41) + Ministry Cards (26) + Card Back
         foreach (var ev in catalog.Cards.EventCards)

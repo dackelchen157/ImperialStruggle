@@ -11,8 +11,8 @@
 
     <UserControl.Resources>
         <Style x:Key="SectionCardStyle" TargetType="Border">
-            <Setter Property="Background" Value="#401449" />
-            <Setter Property="BorderBrush" Value="#6B3178" />
+            <Setter Property="Background" Value="{Binding HumanSectionBackground}" />
+            <Setter Property="BorderBrush" Value="{Binding HumanSectionBorder}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="5" />
             <Setter Property="Padding" Value="7,5" />
@@ -26,10 +26,12 @@
             <Setter Property="Margin" Value="0,0,0,3" />
         </Style>
 
+        <!-- Action Points & Reserves Quick Action Button Style (Human National Colors: Crimson for Britain / Royal Blue for France + Gold border/text) -->
         <Style x:Key="QuickActionBtnStyle" TargetType="Button" BasedOn="{StaticResource RoyalButtonStyle}">
-            <Setter Property="Background" Value="#542060" />
-            <Setter Property="BorderBrush" Value="#7A3C88" />
-            <Setter Property="Foreground" Value="#F5EEDB" />
+            <Setter Property="Background" Value="{Binding HumanNationalButtonBackground}" />
+            <Setter Property="BorderBrush" Value="#C8A96B" />
+            <Setter Property="Foreground" Value="#FFE8A3" />
+            <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
@@ -44,14 +46,18 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="RootBorder" Property="Background" Value="#692978" />
+                                <Setter TargetName="RootBorder" Property="Background" Value="{Binding HumanNationalButtonHoverBackground}" />
                                 <Setter TargetName="RootBorder" Property="BorderBrush" Value="#FFD700" />
+                                <Setter Property="Foreground" Value="#FFF8DC" />
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="RootBorder" Property="Background" Value="#7A328B" />
+                                <Setter TargetName="RootBorder" Property="Background" Value="{Binding HumanNationalButtonPressedBackground}" />
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="RootBorder" Property="Opacity" Value="0.42" />
+                                <Setter TargetName="RootBorder" Property="Background" Value="{Binding HumanNationalButtonDisabledBackground}" />
+                                <Setter TargetName="RootBorder" Property="BorderBrush" Value="{Binding HumanNationalButtonDisabledBorder}" />
+                                <Setter TargetName="RootBorder" Property="Opacity" Value="0.58" />
+                                <Setter Property="Foreground" Value="#B8A99A" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -215,7 +221,7 @@
             </Style.Triggers>
         </Style>
 
-        <!-- 3 x 4 Square Advantage Tile Slot Style (exact square matching 60x60 Investment Tile dimensions, zero wasted space) -->
+        <!-- 3 x 4 Square Advantage Tile Slot Style (faction-matched dark empty slots, zero wasted space) -->
         <Style x:Key="HumanAdvantageSlotStyle" TargetType="Border">
             <Setter Property="MinHeight" Value="30" />
             <Setter Property="MaxHeight" Value="60" />
@@ -225,8 +231,8 @@
             <Setter Property="VerticalAlignment" Value="Stretch" />
             <Setter Property="Margin" Value="2" />
             <Setter Property="Padding" Value="1.5" />
-            <Setter Property="Background" Value="#220A26" />
-            <Setter Property="BorderBrush" Value="#4E2359" />
+            <Setter Property="Background" Value="{Binding DataContext.HumanEmptySlotBackground, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+            <Setter Property="BorderBrush" Value="{Binding DataContext.HumanEmptySlotBorder, RelativeSource={RelativeSource AncestorType=UserControl}}" />
             <Setter Property="BorderThickness" Value="1.5" />
             <Setter Property="CornerRadius" Value="5" />
             <Setter Property="RenderTransformOrigin" Value="0,0.5" />
@@ -235,7 +241,7 @@
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsReady}" Value="True">
                     <Setter Property="BorderBrush" Value="#C8A96B" />
-                    <Setter Property="Background" Value="#34123B" />
+                    <Setter Property="Background" Value="{Binding DataContext.HumanReadySlotBackground, RelativeSource={RelativeSource AncestorType=UserControl}}" />
                 </DataTrigger>
                 <DataTrigger Binding="{Binding CanActivate}" Value="True">
                     <Setter Property="BorderBrush" Value="#FFD700" />
@@ -295,12 +301,12 @@
                     </MultiDataTrigger.Conditions>
                     <Setter Property="BorderBrush" Value="#FFD700" />
                     <Setter Property="BorderThickness" Value="2.4" />
-                    <Setter Property="Background" Value="#521E5E" />
+                    <Setter Property="Background" Value="{Binding DataContext.HumanHoverSlotBackground, RelativeSource={RelativeSource AncestorType=UserControl}}" />
                 </MultiDataTrigger>
             </Style.Triggers>
         </Style>
 
-        <!-- Gold-Accented Once-Per-Turn Ministry Ability Button Style (directly under each Ministry card slot) -->
+        <!-- National-Color Once-Per-Turn Ministry Ability Button Style (Crimson for Britain / Royal Blue for France + Gold text/border) -->
         <Style x:Key="MinistryAbilityButtonStyle" TargetType="Button">
             <Setter Property="Margin" Value="2,1,2,2" />
             <Setter Property="Padding" Value="3,2" />
@@ -308,7 +314,7 @@
             <Setter Property="FontSize" Value="8.8" />
             <Setter Property="FontWeight" Value="Bold" />
             <Setter Property="Foreground" Value="#FFD700" />
-            <Setter Property="Background" Value="#3E1E4A" />
+            <Setter Property="Background" Value="{Binding DataContext.HumanNationalButtonBackground, RelativeSource={RelativeSource AncestorType=UserControl}}" />
             <Setter Property="BorderBrush" Value="#FFD700" />
             <Setter Property="BorderThickness" Value="1.3" />
             <Setter Property="Cursor" Value="Hand" />
@@ -326,17 +332,17 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#5C2D6D" />
+                                <Setter TargetName="Bd" Property="Background" Value="{Binding DataContext.HumanNationalButtonHoverBackground, RelativeSource={RelativeSource AncestorType=UserControl}}" />
                                 <Setter TargetName="Bd" Property="BorderBrush" Value="#FFF099" />
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#2C1136" />
+                                <Setter TargetName="Bd" Property="Background" Value="{Binding DataContext.HumanNationalButtonPressedBackground, RelativeSource={RelativeSource AncestorType=UserControl}}" />
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="Bd" Property="Background" Value="#210F28" />
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="#644070" />
-                                <Setter Property="Foreground" Value="#B093BD" />
-                                <Setter Property="Opacity" Value="0.62" />
+                                <Setter TargetName="Bd" Property="Background" Value="{Binding DataContext.HumanNationalButtonDisabledBackground, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{Binding DataContext.HumanNationalButtonDisabledBorder, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                                <Setter Property="Foreground" Value="#B8A99A" />
+                                <Setter Property="Opacity" Value="0.65" />
                                 <Setter Property="Cursor" Value="Arrow" />
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -349,7 +355,7 @@
         <Style x:Key="HumanMinistryCardStyle" TargetType="Border">
             <Setter Property="MaxHeight" Value="228" />
             <Setter Property="VerticalAlignment" Value="Stretch" />
-            <Setter Property="Background" Value="#290E2D" />
+            <Setter Property="Background" Value="{Binding DataContext.HumanEmptySlotBackground, RelativeSource={RelativeSource AncestorType=UserControl}}" />
             <Setter Property="BorderBrush" Value="Transparent" />
             <Setter Property="BorderThickness" Value="2.2" />
             <Setter Property="CornerRadius" Value="6" />
@@ -359,9 +365,9 @@
             <Setter Property="Panel.ZIndex" Value="1" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsEmptySlot}" Value="True">
-                    <Setter Property="BorderBrush" Value="#5A2A66" />
+                    <Setter Property="BorderBrush" Value="{Binding DataContext.HumanEmptySlotBorder, RelativeSource={RelativeSource AncestorType=UserControl}}" />
                     <Setter Property="BorderThickness" Value="1.5" />
-                    <Setter Property="Opacity" Value="0.65" />
+                    <Setter Property="Opacity" Value="0.72" />
                 </DataTrigger>
                 <DataTrigger Binding="{Binding IsRevealed}" Value="True">
                     <Setter Property="BorderBrush" Value="#2ECC71" />
@@ -547,13 +553,13 @@
         </Style>
     </UserControl.Resources>
 
-    <Border Background="#290E2D" BorderBrush="#6B3178" BorderThickness="0,0,1.5,0" ClipToBounds="False">
+    <Border Background="{Binding HumanPaneBackground}" BorderBrush="{Binding HumanSectionBorder}" BorderThickness="0,0,1.5,0" ClipToBounds="False">
         <DockPanel LastChildFill="True" ClipToBounds="False">
 
             <!-- Pinned Bottom Footer: Human Action Round Primary Controls (Skip Event & End Action Round) -->
             <Border DockPanel.Dock="Bottom"
-                    Background="#35103D"
-                    BorderBrush="#6B3178"
+                    Background="{Binding HumanFooterBackground}"
+                    BorderBrush="{Binding HumanSectionBorder}"
                     BorderThickness="0,1.5,0,0"
                     Padding="8,5">
                 <UniformGrid Columns="2">
@@ -582,12 +588,11 @@
                 </UniformGrid>
             </Border>
 
-            <!-- Human Player Action Cockpit (Responsive Grid: Zero Vertical Scrollbars; ClipToBounds=False for hover-zoom) -->
+            <!-- Human Player Action Cockpit (Responsive Grid: Zero Vertical Scrollbars; Deck Info relocated to Top Bar) -->
             <Grid Margin="8,5,8,2" ClipToBounds="False">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="*" MinHeight="145" MaxHeight="258" />
                     <RowDefinition Height="0.82*" MinHeight="116" MaxHeight="214" />
-                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="1.4*" MinHeight="155" MaxHeight="354" />
@@ -888,41 +893,8 @@
                 </StackPanel>
             </Border>
 
-            <!-- Row 3: Card Piles (Deck / Discard / Removed) -->
-            <Border Grid.Row="3" Style="{StaticResource SectionCardStyle}">
-                <UniformGrid Columns="3">
-                    <Border Background="#290E2D" BorderBrush="#6B3178" BorderThickness="1" CornerRadius="4" Padding="4,2" Margin="0,0,3,0">
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <Image Source="{Binding CardBackImage}"
-                                   Visibility="{Binding HasCardBackImage, Converter={StaticResource BoolToVis}}"
-                                   Width="17"
-                                   Height="24"
-                                   Stretch="Uniform"
-                                   Margin="0,0,5,0"
-                                   RenderOptions.BitmapScalingMode="HighQuality" />
-                            <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="DECK" FontSize="8.5" Foreground="#D4BFE0" HorizontalAlignment="Center" />
-                                <TextBlock Text="{Binding DrawDeckCount}" FontSize="13" FontWeight="Bold" Foreground="#F5F0E6" HorizontalAlignment="Center" Margin="0,-2,0,0" />
-                            </StackPanel>
-                        </StackPanel>
-                    </Border>
-                    <Button Style="{StaticResource QuickActionBtnStyle}" Command="{Binding OpenDiscardPileCommand}" Margin="1.5,0" Padding="3,2" HorizontalAlignment="Stretch">
-                        <StackPanel HorizontalAlignment="Center">
-                            <TextBlock Text="DISCARD" FontSize="8.5" Foreground="#FFD98E" HorizontalAlignment="Center" />
-                            <TextBlock Text="{Binding DiscardPileCount}" FontSize="13" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,-2,0,0" />
-                        </StackPanel>
-                    </Button>
-                    <Button Style="{StaticResource QuickActionBtnStyle}" Command="{Binding OpenRemovedPileCommand}" Margin="3,0,0,0" Padding="3,2" HorizontalAlignment="Stretch">
-                        <StackPanel HorizontalAlignment="Center">
-                            <TextBlock Text="REMOVED" FontSize="8.5" Foreground="#FFA6B2" HorizontalAlignment="Center" />
-                            <TextBlock Text="{Binding RemovedPileCount}" FontSize="13" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,-2,0,0" />
-                        </StackPanel>
-                    </Button>
-                </UniformGrid>
-            </Border>
-
-            <!-- Row 4: Full-Size Pending War Theater Box (WSS / WAS / SYW / AWI — Clickable Region War titles!) -->
-            <Border Grid.Row="4"
+            <!-- Row 3: Full-Size Pending War Theater Box (WSS / WAS / SYW / AWI — Clickable Region War titles!) -->
+            <Border Grid.Row="3"
                     Style="{StaticResource SectionCardStyle}"
                     Visibility="{Binding HasPendingWarBox, Converter={StaticResource BoolToVis}}">
                 <StackPanel>
@@ -947,8 +919,8 @@
                     <ItemsControl ItemsSource="{Binding PendingWarTheaters}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate DataType="{x:Type vm:WarTheaterSlotViewModel}">
-                                <Border Background="#290E2D"
-                                        BorderBrush="#6B3178"
+                                <Border Background="{Binding DataContext.HumanInnerWellBackground, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                        BorderBrush="{Binding DataContext.HumanSectionBorder, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                         BorderThickness="1"
                                         CornerRadius="5"
                                         Padding="4,2.5"
@@ -1004,8 +976,8 @@
                 </StackPanel>
             </Border>
 
-            <!-- Row 5: Investment Tile Display (3 × 3 Grid scaled up +75% to 105x105 squares, DownOnly scaling prevents scrollbars) -->
-            <Border Grid.Row="5" Style="{StaticResource SectionCardStyle}" Margin="0">
+            <!-- Row 4: Investment Tile Display (3 × 3 Grid scaled up +75% to 105x105 squares, DownOnly scaling prevents scrollbars) -->
+            <Border Grid.Row="4" Style="{StaticResource SectionCardStyle}" Margin="0">
                 <DockPanel LastChildFill="True">
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,3">
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Opacity="0.88">

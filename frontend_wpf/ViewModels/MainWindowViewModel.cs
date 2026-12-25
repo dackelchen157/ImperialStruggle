@@ -23,6 +23,44 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         PropertyNameCaseInsensitive = true
     };
 
+    // Frozen dark desaturated faction-tint palettes (Britain = deep crimson, France = Bourbon navy)
+    private static SolidColorBrush CreateFrozenBrush(byte r, byte g, byte b)
+    {
+        var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
+        brush.Freeze();
+        return brush;
+    }
+
+    private static readonly SolidColorBrush BritainPaneBgBrush = CreateFrozenBrush(0x2B, 0x14, 0x18);
+    private static readonly SolidColorBrush BritainSectionBgBrush = CreateFrozenBrush(0x34, 0x18, 0x1E);
+    private static readonly SolidColorBrush BritainSectionBorderBrush = CreateFrozenBrush(0x63, 0x30, 0x3B);
+    private static readonly SolidColorBrush BritainInnerWellBrush = CreateFrozenBrush(0x22, 0x0F, 0x13);
+    private static readonly SolidColorBrush BritainFooterBgBrush = CreateFrozenBrush(0x2F, 0x15, 0x1B);
+    private static readonly SolidColorBrush BritainEmptySlotBgBrush = CreateFrozenBrush(0x19, 0x0A, 0x0D);
+    private static readonly SolidColorBrush BritainEmptySlotBorderBrush = CreateFrozenBrush(0x47, 0x21, 0x2A);
+    private static readonly SolidColorBrush BritainReadySlotBgBrush = CreateFrozenBrush(0x2B, 0x12, 0x17);
+    private static readonly SolidColorBrush BritainHoverSlotBgBrush = CreateFrozenBrush(0x47, 0x1A, 0x23);
+    private static readonly SolidColorBrush BritainNationalBtnBgBrush = CreateFrozenBrush(0x6B, 0x1D, 0x26);
+    private static readonly SolidColorBrush BritainNationalBtnHoverBrush = CreateFrozenBrush(0x85, 0x24, 0x30);
+    private static readonly SolidColorBrush BritainNationalBtnPressedBrush = CreateFrozenBrush(0x52, 0x15, 0x1D);
+    private static readonly SolidColorBrush BritainNationalBtnDisabledBgBrush = CreateFrozenBrush(0x2A, 0x11, 0x15);
+    private static readonly SolidColorBrush BritainNationalBtnDisabledBorderBrush = CreateFrozenBrush(0x54, 0x2B, 0x33);
+
+    private static readonly SolidColorBrush FrancePaneBgBrush = CreateFrozenBrush(0x13, 0x1E, 0x30);
+    private static readonly SolidColorBrush FranceSectionBgBrush = CreateFrozenBrush(0x18, 0x26, 0x3C);
+    private static readonly SolidColorBrush FranceSectionBorderBrush = CreateFrozenBrush(0x31, 0x4B, 0x73);
+    private static readonly SolidColorBrush FranceInnerWellBrush = CreateFrozenBrush(0x0F, 0x18, 0x26);
+    private static readonly SolidColorBrush FranceFooterBgBrush = CreateFrozenBrush(0x15, 0x21, 0x35);
+    private static readonly SolidColorBrush FranceEmptySlotBgBrush = CreateFrozenBrush(0x0B, 0x12, 0x1F);
+    private static readonly SolidColorBrush FranceEmptySlotBorderBrush = CreateFrozenBrush(0x22, 0x36, 0x54);
+    private static readonly SolidColorBrush FranceReadySlotBgBrush = CreateFrozenBrush(0x12, 0x1E, 0x33);
+    private static readonly SolidColorBrush FranceHoverSlotBgBrush = CreateFrozenBrush(0x1B, 0x2E, 0x4E);
+    private static readonly SolidColorBrush FranceNationalBtnBgBrush = CreateFrozenBrush(0x1B, 0x3B, 0x6F);
+    private static readonly SolidColorBrush FranceNationalBtnHoverBrush = CreateFrozenBrush(0x24, 0x4D, 0x8F);
+    private static readonly SolidColorBrush FranceNationalBtnPressedBrush = CreateFrozenBrush(0x13, 0x2B, 0x52);
+    private static readonly SolidColorBrush FranceNationalBtnDisabledBgBrush = CreateFrozenBrush(0x10, 0x1A, 0x2B);
+    private static readonly SolidColorBrush FranceNationalBtnDisabledBorderBrush = CreateFrozenBrush(0x2A, 0x40, 0x63);
+
     private static bool IsInDesignMode => DesignerProperties.GetIsInDesignMode(new DependencyObject());
 
     private readonly string _dataDir;
@@ -841,7 +879,72 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
     public string SelectedHumanFaction
     {
         get => _selectedHumanFaction;
-        set => SetProperty(ref _selectedHumanFaction, value);
+        set
+        {
+            if (SetProperty(ref _selectedHumanFaction, value))
+                NotifyFactionThemeChanged();
+        }
+    }
+
+    public bool IsHumanBritain => !string.Equals(_selectedHumanFaction, "France", StringComparison.OrdinalIgnoreCase);
+    public bool IsHumanFrance => !IsHumanBritain;
+
+    // Human-faction tinted brushes (Left Pane & Player Hand Pane)
+    public Brush HumanPaneBackground => IsHumanBritain ? BritainPaneBgBrush : FrancePaneBgBrush;
+    public Brush HumanSectionBackground => IsHumanBritain ? BritainSectionBgBrush : FranceSectionBgBrush;
+    public Brush HumanSectionBorder => IsHumanBritain ? BritainSectionBorderBrush : FranceSectionBorderBrush;
+    public Brush HumanInnerWellBackground => IsHumanBritain ? BritainInnerWellBrush : FranceInnerWellBrush;
+    public Brush HumanFooterBackground => IsHumanBritain ? BritainFooterBgBrush : FranceFooterBgBrush;
+    public Brush HumanEmptySlotBackground => IsHumanBritain ? BritainEmptySlotBgBrush : FranceEmptySlotBgBrush;
+    public Brush HumanEmptySlotBorder => IsHumanBritain ? BritainEmptySlotBorderBrush : FranceEmptySlotBorderBrush;
+    public Brush HumanReadySlotBackground => IsHumanBritain ? BritainReadySlotBgBrush : FranceReadySlotBgBrush;
+    public Brush HumanHoverSlotBackground => IsHumanBritain ? BritainHoverSlotBgBrush : FranceHoverSlotBgBrush;
+    public Brush HumanNationalButtonBackground => IsHumanBritain ? BritainNationalBtnBgBrush : FranceNationalBtnBgBrush;
+    public Brush HumanNationalButtonHoverBackground => IsHumanBritain ? BritainNationalBtnHoverBrush : FranceNationalBtnHoverBrush;
+    public Brush HumanNationalButtonPressedBackground => IsHumanBritain ? BritainNationalBtnPressedBrush : FranceNationalBtnPressedBrush;
+    public Brush HumanNationalButtonDisabledBackground => IsHumanBritain ? BritainNationalBtnDisabledBgBrush : FranceNationalBtnDisabledBgBrush;
+    public Brush HumanNationalButtonDisabledBorder => IsHumanBritain ? BritainNationalBtnDisabledBorderBrush : FranceNationalBtnDisabledBorderBrush;
+
+    // AI Opponent-faction tinted brushes (Right Pane & AI Hidden Hand badge)
+    public Brush OpponentPaneBackground => IsHumanBritain ? FrancePaneBgBrush : BritainPaneBgBrush;
+    public Brush OpponentSectionBackground => IsHumanBritain ? FranceSectionBgBrush : BritainSectionBgBrush;
+    public Brush OpponentSectionBorder => IsHumanBritain ? FranceSectionBorderBrush : BritainSectionBorderBrush;
+    public Brush OpponentInnerWellBackground => IsHumanBritain ? FranceInnerWellBrush : BritainInnerWellBrush;
+    public Brush OpponentEmptySlotBackground => IsHumanBritain ? FranceEmptySlotBgBrush : BritainEmptySlotBgBrush;
+    public Brush OpponentEmptySlotBorder => IsHumanBritain ? FranceEmptySlotBorderBrush : BritainEmptySlotBorderBrush;
+    public Brush OpponentReadySlotBackground => IsHumanBritain ? FranceReadySlotBgBrush : BritainReadySlotBgBrush;
+
+    // Period-authentic 18th-century Coat of Arms watermark for the active Human faction
+    public BitmapImage? HumanCoatOfArmsImage => AssetImageLoader.TryLoadCoatOfArms(_selectedHumanFaction);
+    public bool HasHumanCoatOfArmsImage => HumanCoatOfArmsImage is not null;
+
+    private void NotifyFactionThemeChanged()
+    {
+        OnPropertyChanged(nameof(IsHumanBritain));
+        OnPropertyChanged(nameof(IsHumanFrance));
+        OnPropertyChanged(nameof(HumanPaneBackground));
+        OnPropertyChanged(nameof(HumanSectionBackground));
+        OnPropertyChanged(nameof(HumanSectionBorder));
+        OnPropertyChanged(nameof(HumanInnerWellBackground));
+        OnPropertyChanged(nameof(HumanFooterBackground));
+        OnPropertyChanged(nameof(HumanEmptySlotBackground));
+        OnPropertyChanged(nameof(HumanEmptySlotBorder));
+        OnPropertyChanged(nameof(HumanReadySlotBackground));
+        OnPropertyChanged(nameof(HumanHoverSlotBackground));
+        OnPropertyChanged(nameof(HumanNationalButtonBackground));
+        OnPropertyChanged(nameof(HumanNationalButtonHoverBackground));
+        OnPropertyChanged(nameof(HumanNationalButtonPressedBackground));
+        OnPropertyChanged(nameof(HumanNationalButtonDisabledBackground));
+        OnPropertyChanged(nameof(HumanNationalButtonDisabledBorder));
+        OnPropertyChanged(nameof(OpponentPaneBackground));
+        OnPropertyChanged(nameof(OpponentSectionBackground));
+        OnPropertyChanged(nameof(OpponentSectionBorder));
+        OnPropertyChanged(nameof(OpponentInnerWellBackground));
+        OnPropertyChanged(nameof(OpponentEmptySlotBackground));
+        OnPropertyChanged(nameof(OpponentEmptySlotBorder));
+        OnPropertyChanged(nameof(OpponentReadySlotBackground));
+        OnPropertyChanged(nameof(HumanCoatOfArmsImage));
+        OnPropertyChanged(nameof(HasHumanCoatOfArmsImage));
     }
 
     public string SelectedDifficulty

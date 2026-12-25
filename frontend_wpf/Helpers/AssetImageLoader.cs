@@ -109,6 +109,20 @@ public static class AssetImageLoader
     }
 
     /// <summary>
+    /// Resolves the period-authentic 18th-century Royal Coat of Arms watermark asset path
+    /// for Britain or France under <c>Assets/Title/</c>.
+    /// </summary>
+    public static string ResolveCoatOfArmsPath(string? faction)
+    {
+        return string.Equals(faction, "France", StringComparison.OrdinalIgnoreCase)
+            ? "Assets/Title/coat_of_arms_france.png"
+            : "Assets/Title/coat_of_arms_britain.png";
+    }
+
+    public static BitmapImage? TryLoadCoatOfArms(string? faction) =>
+        TryLoad(ResolveCoatOfArmsPath(faction));
+
+    /// <summary>
     /// Returns a cached, frozen, standalone grayscale <see cref="BitmapSource"/> (<see cref="PixelFormats.Bgra32"/>)
     /// converted safely in managed memory (used for exhausted Advantage tiles).
     /// Copies pixels out of the source decoder rather than retaining a live WIC <see cref="FormatConvertedBitmap"/>

@@ -11,8 +11,8 @@
 
     <UserControl.Resources>
         <Style x:Key="SectionCardStyle" TargetType="Border">
-            <Setter Property="Background" Value="#401449" />
-            <Setter Property="BorderBrush" Value="#6B3178" />
+            <Setter Property="Background" Value="{Binding OpponentSectionBackground}" />
+            <Setter Property="BorderBrush" Value="{Binding OpponentSectionBorder}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="5" />
             <Setter Property="Padding" Value="7,5" />
@@ -35,18 +35,18 @@
             </Style.Triggers>
         </Style>
 
-        <!-- 3 x 4 Square Opponent Advantage Tile Slot Style (exact square matching 60x60 tile size, zero wasted space) -->
+        <!-- 3 x 4 Square Opponent Advantage Tile Slot Style (faction-matched dark empty slots, up to 66x66) -->
         <Style x:Key="OpponentAdvantageSlotStyle" TargetType="Border">
-            <Setter Property="MinHeight" Value="28" />
-            <Setter Property="MaxHeight" Value="60" />
-            <Setter Property="MaxWidth" Value="60" />
+            <Setter Property="MinHeight" Value="34" />
+            <Setter Property="MaxHeight" Value="66" />
+            <Setter Property="MaxWidth" Value="66" />
             <Setter Property="Width" Value="{Binding ActualHeight, RelativeSource={RelativeSource Self}}" />
             <Setter Property="HorizontalAlignment" Value="Center" />
             <Setter Property="VerticalAlignment" Value="Stretch" />
             <Setter Property="Margin" Value="2" />
             <Setter Property="Padding" Value="1.5" />
-            <Setter Property="Background" Value="#220A26" />
-            <Setter Property="BorderBrush" Value="#4E2359" />
+            <Setter Property="Background" Value="{Binding DataContext.OpponentEmptySlotBackground, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+            <Setter Property="BorderBrush" Value="{Binding DataContext.OpponentEmptySlotBorder, RelativeSource={RelativeSource AncestorType=UserControl}}" />
             <Setter Property="BorderThickness" Value="1.5" />
             <Setter Property="CornerRadius" Value="5" />
             <Setter Property="RenderTransformOrigin" Value="1,0.5" />
@@ -54,7 +54,7 @@
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsReady}" Value="True">
                     <Setter Property="BorderBrush" Value="#C8A96B" />
-                    <Setter Property="Background" Value="#34123B" />
+                    <Setter Property="Background" Value="{Binding DataContext.OpponentReadySlotBackground, RelativeSource={RelativeSource AncestorType=UserControl}}" />
                 </DataTrigger>
                 <DataTrigger Binding="{Binding ShowRedAcquiredBorder}" Value="True">
                     <Setter Property="BorderBrush" Value="#D9383A" />
@@ -108,7 +108,7 @@
         <Style x:Key="OpponentMinistryCardStyle" TargetType="Border">
             <Setter Property="MaxHeight" Value="228" />
             <Setter Property="VerticalAlignment" Value="Stretch" />
-            <Setter Property="Background" Value="#290E2D" />
+            <Setter Property="Background" Value="{Binding DataContext.OpponentEmptySlotBackground, RelativeSource={RelativeSource AncestorType=UserControl}}" />
             <Setter Property="BorderBrush" Value="Transparent" />
             <Setter Property="BorderThickness" Value="2.2" />
             <Setter Property="CornerRadius" Value="6" />
@@ -118,9 +118,9 @@
             <Setter Property="Panel.ZIndex" Value="1" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsEmptySlot}" Value="True">
-                    <Setter Property="BorderBrush" Value="#5A2A66" />
+                    <Setter Property="BorderBrush" Value="{Binding DataContext.OpponentEmptySlotBorder, RelativeSource={RelativeSource AncestorType=UserControl}}" />
                     <Setter Property="BorderThickness" Value="1.5" />
-                    <Setter Property="Opacity" Value="0.65" />
+                    <Setter Property="Opacity" Value="0.72" />
                 </DataTrigger>
                 <DataTrigger Binding="{Binding IsRevealed}" Value="True">
                     <Setter Property="BorderBrush" Value="#2ECC71" />
@@ -240,21 +240,21 @@
         </Style>
     </UserControl.Resources>
 
-    <Border Background="#290E2D" BorderBrush="#6B3178" BorderThickness="1.5,0,0,0" Padding="8,5" ClipToBounds="False">
+    <Border Background="{Binding OpponentPaneBackground}" BorderBrush="{Binding OpponentSectionBorder}" BorderThickness="1.5,0,0,0" Padding="8,5" ClipToBounds="False">
         <Grid ClipToBounds="False">
             <Grid.RowDefinitions>
-                <!-- Top ~45%: AI Ministries, 3x4 Square Advantages, Turn Status, & Last Played Event -->
-                <RowDefinition Height="0.45*" />
-                <!-- Middle ~33%: Live High-Legibility Peace Time Scoring Status Box (13-14px crisp typography) -->
-                <RowDefinition Height="0.33*" MinHeight="265" />
-                <!-- Bottom ~22%: Action & Combat Log (22-25% height, keeping inline AP Audit button in header) -->
+                <!-- Top ~49%: AI Ministries, enlarged 3x4 Square Advantages, Turn Status, & Last Played Event -->
+                <RowDefinition Height="0.49*" />
+                <!-- Middle ~29%: Live High-Legibility Peace Time Scoring Status Box (trimmed vertical padding, crisp 13-14px text) -->
+                <RowDefinition Height="0.29*" MinHeight="242" />
+                <!-- Bottom ~22%: Action & Combat Log (22% height, keeping inline AP Audit button in header) -->
                 <RowDefinition Height="0.22*" MinHeight="125" />
             </Grid.RowDefinitions>
 
             <Grid Grid.Row="0" Margin="0,0,0,5" ClipToBounds="False">
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="*" MinHeight="120" MaxHeight="240" />
-                    <RowDefinition Height="0.78*" MinHeight="88" MaxHeight="198" />
+                    <RowDefinition Height="*" MinHeight="118" MaxHeight="236" />
+                    <RowDefinition Height="0.94*" MinHeight="104" MaxHeight="226" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
@@ -340,7 +340,7 @@
                 </DockPanel>
             </Border>
 
-            <!-- Second Section: AI Opponent's 3 x 4 Square Advantage Tiles Tray (matching Human 3x4 square slots) -->
+            <!-- Second Section: AI Opponent's 3 x 4 Square Advantage Tiles Tray (enlarged for easy readability) -->
             <Border Grid.Row="1"
                     Style="{StaticResource HoverLiftSectionCardStyle}"
                     Margin="0,0,0,5"
@@ -349,7 +349,7 @@
                     <TextBlock DockPanel.Dock="Top" Text="OPPONENT ADVANTAGE TILES (3 × 4)" Style="{StaticResource SectionHeaderStyle}" Margin="0,0,0,3" />
                     <ItemsControl ItemsSource="{Binding OpponentAdvantages}"
                                   HorizontalAlignment="Center"
-                                  MaxWidth="256"
+                                  MaxWidth="280"
                                   ClipToBounds="False">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
@@ -407,8 +407,8 @@
                                    Foreground="#D8BC7E" />
                         <TextBlock Text="TURN &amp; PHASE STATUS" Style="{StaticResource SectionHeaderStyle}" Margin="0" />
                     </DockPanel>
-                    <Border Background="#290E2D"
-                            BorderBrush="#6B3178"
+                    <Border Background="{Binding OpponentInnerWellBackground}"
+                            BorderBrush="{Binding OpponentSectionBorder}"
                             BorderThickness="1"
                             CornerRadius="4"
                             Padding="6,3">
@@ -444,7 +444,7 @@
             <Border Grid.Row="3" Style="{StaticResource SectionCardStyle}" Margin="0" ClipToBounds="False">
                 <StackPanel ClipToBounds="False">
                     <TextBlock Text="LAST PLAYED EVENT (HOVER CARD TO ZOOM)" Style="{StaticResource SectionHeaderStyle}" Margin="0,0,0,2.5" />
-                    <Border Background="#290E2D" BorderBrush="#6B3178" BorderThickness="1" CornerRadius="4" Padding="4" ClipToBounds="False">
+                    <Border Background="{Binding OpponentInnerWellBackground}" BorderBrush="{Binding OpponentSectionBorder}" BorderThickness="1" CornerRadius="4" Padding="4" ClipToBounds="False">
                         <DockPanel ClipToBounds="False">
                             <Grid DockPanel.Dock="Left"
                                   Visibility="{Binding HasLastPlayedEventImage, Converter={StaticResource BoolToVis}}"
@@ -512,21 +512,21 @@
             </Border>
             </Grid>
 
-            <!-- Middle ~33%: Live, High-Legibility Peace Time Scoring Status Box (updates after every move) -->
+            <!-- Middle ~29%: Live, High-Legibility Peace Time Scoring Status Box (trimmed vertical padding, 13-14px crisp typography) -->
             <Border Grid.Row="1"
                     Style="{StaticResource SectionCardStyle}"
                     BorderBrush="#C8A96B"
                     BorderThickness="1.2"
-                    Padding="8,6"
+                    Padding="7,4"
                     Margin="0,0,0,5"
                     Visibility="{Binding HasLiveScoringStatus, Converter={StaticResource BoolToVis}}">
                 <DockPanel LastChildFill="True">
                     <!-- Box Header + Projected Net VP Pill -->
-                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,5">
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,3">
                         <Border DockPanel.Dock="Right"
                                 CornerRadius="4"
                                 BorderThickness="1.2"
-                                Padding="8,2"
+                                Padding="7,1"
                                 VerticalAlignment="Center"
                                 ToolTip="Projected net Peace Turn Scoring swing from currently visible un-conflicted board flags">
                             <Border.Style>
@@ -564,20 +564,20 @@
 
                             <!-- 1. Regional Scoring (Europe, North America, Caribbean, India) -->
                             <TextBlock Text="REGIONAL AWARDS"
-                                       FontSize="10.5"
+                                       FontSize="10"
                                        FontWeight="Bold"
                                        Foreground="#D8BC7E"
-                                       Margin="0,0,0,3" />
+                                       Margin="0,0,0,2" />
 
-                            <ItemsControl ItemsSource="{Binding LiveScoringRegionalAwards}" Margin="0,0,0,5">
+                            <ItemsControl ItemsSource="{Binding LiveScoringRegionalAwards}" Margin="0,0,0,3">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate DataType="{x:Type vm:RegionalAwardScoreItemViewModel}">
-                                        <Border Background="#240B29"
-                                                BorderBrush="#592866"
+                                        <Border Background="{Binding DataContext.OpponentInnerWellBackground, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                BorderBrush="{Binding DataContext.OpponentSectionBorder, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                 BorderThickness="1"
                                                 CornerRadius="4"
-                                                Padding="7,3.5"
-                                                Margin="0,0,0,3"
+                                                Padding="6,2"
+                                                Margin="0,0,0,2"
                                                 ToolTip="{Binding LiveRowToolTip}">
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
@@ -668,12 +668,12 @@
                             </ItemsControl>
 
                             <!-- 2. Prestige Scoring (+2 VP Leader, including post-AWI USA when active) -->
-                            <Border Background="#2D1036"
+                            <Border Background="{Binding OpponentInnerWellBackground}"
                                     BorderBrush="#C8A96B"
                                     BorderThickness="1"
                                     CornerRadius="4"
-                                    Padding="7,4"
-                                    Margin="0,0,0,6"
+                                    Padding="6,2.5"
+                                    Margin="0,0,0,3.5"
                                     ToolTip="{Binding LivePrestigeToolTip}">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
@@ -736,20 +736,20 @@
 
                             <!-- 3. Global Demand Scoring (Slots 1-3: dynamically tracks active commodities & Era payouts) -->
                             <TextBlock Text="GLOBAL DEMAND (SLOTS 1–3)"
-                                       FontSize="10.5"
+                                       FontSize="10"
                                        FontWeight="Bold"
                                        Foreground="#D8BC7E"
-                                       Margin="0,0,0,3" />
+                                       Margin="0,0,0,2" />
 
                             <ItemsControl ItemsSource="{Binding LiveScoringGlobalDemands}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate DataType="{x:Type vm:GlobalDemandScoreItemViewModel}">
-                                        <Border Background="#240B29"
-                                                BorderBrush="#592866"
+                                        <Border Background="{Binding DataContext.OpponentInnerWellBackground, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                BorderBrush="{Binding DataContext.OpponentSectionBorder, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                 BorderThickness="1"
                                                 CornerRadius="4"
-                                                Padding="7,3.5"
-                                                Margin="0,0,0,3"
+                                                Padding="6,2"
+                                                Margin="0,0,0,2"
                                                 ToolTip="{Binding LiveRowToolTip}">
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
@@ -844,8 +844,8 @@
                                    VerticalAlignment="Center"
                                    Margin="0" />
                     </DockPanel>
-                    <Border Background="#290E2D"
-                            BorderBrush="#6B3178"
+                    <Border Background="{Binding OpponentInnerWellBackground}"
+                            BorderBrush="{Binding OpponentSectionBorder}"
                             BorderThickness="1"
                             CornerRadius="5"
                             Padding="4">

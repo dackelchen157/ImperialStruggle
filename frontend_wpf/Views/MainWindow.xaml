@@ -50,132 +50,197 @@
                                Margin="0,-3,0,-2" />
                 </StackPanel>
 
-                <!-- Center: Main Menu Button + Live Status Prompt + Wild-Card AP Shortcuts -->
-                <DockPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,14,0" LastChildFill="True">
-                    <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
-                        <Button Content="Main Menu"
-                                Command="{Binding ReturnToTitleScreenCommand}"
-                                ToolTip="Open Main Menu (Save Game, Load Game, New Game, Return to Game, or Exit)"
-                                Style="{StaticResource RoyalButtonStyle}"
-                                Background="#3B1056"
-                                BorderBrush="#D0AE3F"
-                                Foreground="#E6C97F"
-                                FontWeight="Bold"
-                                Padding="13,6"
-                                Margin="0,0,8,0" />
-                        <Border Visibility="{Binding IsAiThinking, Converter={StaticResource BoolToVis}}"
-                                Background="#9E6B15"
-                                BorderBrush="#FFD700"
+                <!-- Center: Main Menu + Centered Deck Info Box + Wild-Card AP Shortcuts + Live Status Prompt -->
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,14,0">
+                    <Grid Margin="0,0,0,3">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Left of Center: Main Menu Button + AI Thinking Pill -->
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Left" Margin="0,0,10,0">
+                            <Button Content="Main Menu"
+                                    Command="{Binding ReturnToTitleScreenCommand}"
+                                    ToolTip="Open Main Menu (Save Game, Load Game, New Game, Return to Game, or Exit)"
+                                    Style="{StaticResource RoyalButtonStyle}"
+                                    Background="#3B1056"
+                                    BorderBrush="#D0AE3F"
+                                    Foreground="#E6C97F"
+                                    FontWeight="Bold"
+                                    Padding="12,5"
+                                    Margin="0,0,8,0" />
+                            <Border Visibility="{Binding IsAiThinking, Converter={StaticResource BoolToVis}}"
+                                    Background="#9E6B15"
+                                    BorderBrush="#FFD700"
+                                    BorderThickness="1"
+                                    CornerRadius="12"
+                                    Padding="10,3"
+                                    VerticalAlignment="Center">
+                                <TextBlock Text="AI Thinking..."
+                                           FontWeight="Bold"
+                                           FontSize="11.5"
+                                           Foreground="#FFF8E0" />
+                            </Border>
+                        </StackPanel>
+
+                        <!-- True Center of Top Bar: Deck / Discard / Removed Card Counts Box (existing Royal Purple/Gold formatting) -->
+                        <Border Grid.Column="1"
+                                Background="#330F3B"
+                                BorderBrush="#6B3178"
                                 BorderThickness="1"
-                                CornerRadius="12"
-                                Padding="10,3"
+                                CornerRadius="5"
+                                Padding="4,2"
+                                HorizontalAlignment="Center"
                                 VerticalAlignment="Center">
-                            <TextBlock Text="AI Thinking..."
-                                       FontWeight="Bold"
-                                       FontSize="11.5"
-                                       Foreground="#FFF8E0" />
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Border Background="#290E2D"
+                                        BorderBrush="#6B3178"
+                                        BorderThickness="1"
+                                        CornerRadius="4"
+                                        Padding="7,2"
+                                        Margin="0,0,4,0">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Image Source="{Binding CardBackImage}"
+                                               Visibility="{Binding HasCardBackImage, Converter={StaticResource BoolToVis}}"
+                                               Width="15"
+                                               Height="21"
+                                               Stretch="Uniform"
+                                               Margin="0,0,5,0"
+                                               RenderOptions.BitmapScalingMode="HighQuality" />
+                                        <TextBlock Text="DECK " FontSize="9.5" FontWeight="SemiBold" Foreground="#D4BFE0" VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding DrawDeckCount}" FontSize="12.5" FontWeight="Bold" Foreground="#F5F0E6" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Border>
+                                <Button Command="{Binding OpenDiscardPileCommand}"
+                                        ToolTip="Click to inspect the Event Discard Pile"
+                                        Style="{StaticResource RoyalButtonStyle}"
+                                        Background="#542060"
+                                        BorderBrush="#7A3C88"
+                                        Padding="8,2"
+                                        Margin="0,0,4,0">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="DISCARD " FontSize="9.5" FontWeight="SemiBold" Foreground="#FFD98E" VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding DiscardPileCount}" FontSize="12.5" FontWeight="Bold" Foreground="#F5EEDB" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Command="{Binding OpenRemovedPileCommand}"
+                                        ToolTip="Click to inspect Cards Removed from Game"
+                                        Style="{StaticResource RoyalButtonStyle}"
+                                        Background="#542060"
+                                        BorderBrush="#7A3C88"
+                                        Padding="8,2">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="REMOVED " FontSize="9.5" FontWeight="SemiBold" Foreground="#FFA6B2" VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding RemovedPileCount}" FontSize="12.5" FontWeight="Bold" Foreground="#F5EEDB" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
                         </Border>
-                    </StackPanel>
 
-                    <!-- Rule 9.1 TP + Rule 6.1 Debt Color-Coded Wild-Card AP Buttons -->
-                    <StackPanel DockPanel.Dock="Right"
-                                Orientation="Horizontal"
-                                VerticalAlignment="Center"
-                                Margin="10,0,0,0">
-                        <StackPanel Orientation="Horizontal"
+                        <!-- Right of Center: Rule 9.1 TP + Rule 6.1 Debt Color-Coded Wild-Card AP Buttons -->
+                        <StackPanel Grid.Column="2"
+                                    Orientation="Horizontal"
                                     VerticalAlignment="Center"
-                                    Margin="0,0,8,0"
-                                    Visibility="{Binding HasEligibleTpOptions, Converter={StaticResource BoolToVis}}">
-                            <Button Content="1 TP → +1 DP"
-                                    Command="{Binding SpendTpDipCommand}"
-                                    Visibility="{Binding IsTpDipEligible, Converter={StaticResource BoolToVis}}"
-                                    ToolTip="{Binding SpendTpDipToolTip}"
-                                    ToolTipService.ShowOnDisabled="True"
-                                    Style="{StaticResource RoyalButtonStyle}"
-                                    Background="#201E4D"
-                                    BorderBrush="#4FD1A5"
-                                    Foreground="#D6E7FF"
-                                    FontSize="10.5"
-                                    FontWeight="SemiBold"
-                                    Padding="7,3"
-                                    Margin="0,0,4,0" />
-                            <Button Content="1 TP → +1 EP"
-                                    Command="{Binding SpendTpEconCommand}"
-                                    Visibility="{Binding IsTpEconEligible, Converter={StaticResource BoolToVis}}"
-                                    ToolTip="{Binding SpendTpEconToolTip}"
-                                    ToolTipService.ShowOnDisabled="True"
-                                    Style="{StaticResource RoyalButtonStyle}"
-                                    Background="#47281C"
-                                    BorderBrush="#4FD1A5"
-                                    Foreground="#FFF0C2"
-                                    FontSize="10.5"
-                                    FontWeight="SemiBold"
-                                    Padding="7,3"
-                                    Margin="0,0,4,0" />
-                            <Button Content="1 TP → +1 MP"
-                                    Command="{Binding SpendTpMilCommand}"
-                                    Visibility="{Binding IsTpMilEligible, Converter={StaticResource BoolToVis}}"
-                                    ToolTip="{Binding SpendTpMilToolTip}"
-                                    ToolTipService.ShowOnDisabled="True"
-                                    Style="{StaticResource RoyalButtonStyle}"
-                                    Background="#4D172B"
-                                    BorderBrush="#4FD1A5"
-                                    Foreground="#FFD1D6"
-                                    FontSize="10.5"
-                                    FontWeight="SemiBold"
-                                    Padding="7,3" />
-                        </StackPanel>
+                                    HorizontalAlignment="Right"
+                                    Margin="10,0,0,0">
+                            <StackPanel Orientation="Horizontal"
+                                        VerticalAlignment="Center"
+                                        Margin="0,0,6,0"
+                                        Visibility="{Binding HasEligibleTpOptions, Converter={StaticResource BoolToVis}}">
+                                <Button Content="1 TP → +1 DP"
+                                        Command="{Binding SpendTpDipCommand}"
+                                        Visibility="{Binding IsTpDipEligible, Converter={StaticResource BoolToVis}}"
+                                        ToolTip="{Binding SpendTpDipToolTip}"
+                                        ToolTipService.ShowOnDisabled="True"
+                                        Style="{StaticResource RoyalButtonStyle}"
+                                        Background="#201E4D"
+                                        BorderBrush="#4FD1A5"
+                                        Foreground="#D6E7FF"
+                                        FontSize="10"
+                                        FontWeight="SemiBold"
+                                        Padding="6,2.5"
+                                        Margin="0,0,3,0" />
+                                <Button Content="1 TP → +1 EP"
+                                        Command="{Binding SpendTpEconCommand}"
+                                        Visibility="{Binding IsTpEconEligible, Converter={StaticResource BoolToVis}}"
+                                        ToolTip="{Binding SpendTpEconToolTip}"
+                                        ToolTipService.ShowOnDisabled="True"
+                                        Style="{StaticResource RoyalButtonStyle}"
+                                        Background="#47281C"
+                                        BorderBrush="#4FD1A5"
+                                        Foreground="#FFF0C2"
+                                        FontSize="10"
+                                        FontWeight="SemiBold"
+                                        Padding="6,2.5"
+                                        Margin="0,0,3,0" />
+                                <Button Content="1 TP → +1 MP"
+                                        Command="{Binding SpendTpMilCommand}"
+                                        Visibility="{Binding IsTpMilEligible, Converter={StaticResource BoolToVis}}"
+                                        ToolTip="{Binding SpendTpMilToolTip}"
+                                        ToolTipService.ShowOnDisabled="True"
+                                        Style="{StaticResource RoyalButtonStyle}"
+                                        Background="#4D172B"
+                                        BorderBrush="#4FD1A5"
+                                        Foreground="#FFD1D6"
+                                        FontSize="10"
+                                        FontWeight="SemiBold"
+                                        Padding="6,2.5" />
+                            </StackPanel>
 
-                        <StackPanel Orientation="Horizontal"
-                                    VerticalAlignment="Center"
-                                    Visibility="{Binding HasEligibleDebtOptions, Converter={StaticResource BoolToVis}}">
-                            <Button Content="+1 Debt → +1 DP"
-                                    Command="{Binding TakeDebtDipCommand}"
-                                    Visibility="{Binding IsDebtDipEligible, Converter={StaticResource BoolToVis}}"
-                                    ToolTip="{Binding TakeDebtDipToolTip}"
-                                    ToolTipService.ShowOnDisabled="True"
-                                    Style="{StaticResource RoyalButtonStyle}"
-                                    Background="#201E4D"
-                                    BorderBrush="#528BF0"
-                                    Foreground="#D6E7FF"
-                                    FontSize="10.5"
-                                    FontWeight="SemiBold"
-                                    Padding="7,3"
-                                    Margin="0,0,4,0" />
-                            <Button Content="+1 Debt → +1 EP"
-                                    Command="{Binding TakeDebtEconCommand}"
-                                    Visibility="{Binding IsDebtEconEligible, Converter={StaticResource BoolToVis}}"
-                                    ToolTip="{Binding TakeDebtEconToolTip}"
-                                    ToolTipService.ShowOnDisabled="True"
-                                    Style="{StaticResource RoyalButtonStyle}"
-                                    Background="#47281C"
-                                    BorderBrush="#E8BC52"
-                                    Foreground="#FFF0C2"
-                                    FontSize="10.5"
-                                    FontWeight="SemiBold"
-                                    Padding="7,3"
-                                    Margin="0,0,4,0" />
-                            <Button Content="+1 Debt → +1 MP"
-                                    Command="{Binding TakeDebtMilCommand}"
-                                    Visibility="{Binding IsDebtMilEligible, Converter={StaticResource BoolToVis}}"
-                                    ToolTip="{Binding TakeDebtMilToolTip}"
-                                    ToolTipService.ShowOnDisabled="True"
-                                    Style="{StaticResource RoyalButtonStyle}"
-                                    Background="#4D172B"
-                                    BorderBrush="#E85A68"
-                                    Foreground="#FFD1D6"
-                                    FontSize="10.5"
-                                    FontWeight="SemiBold"
-                                    Padding="7,3" />
+                            <StackPanel Orientation="Horizontal"
+                                        VerticalAlignment="Center"
+                                        Visibility="{Binding HasEligibleDebtOptions, Converter={StaticResource BoolToVis}}">
+                                <Button Content="+1 Debt → +1 DP"
+                                        Command="{Binding TakeDebtDipCommand}"
+                                        Visibility="{Binding IsDebtDipEligible, Converter={StaticResource BoolToVis}}"
+                                        ToolTip="{Binding TakeDebtDipToolTip}"
+                                        ToolTipService.ShowOnDisabled="True"
+                                        Style="{StaticResource RoyalButtonStyle}"
+                                        Background="#201E4D"
+                                        BorderBrush="#528BF0"
+                                        Foreground="#D6E7FF"
+                                        FontSize="10"
+                                        FontWeight="SemiBold"
+                                        Padding="6,2.5"
+                                        Margin="0,0,3,0" />
+                                <Button Content="+1 Debt → +1 EP"
+                                        Command="{Binding TakeDebtEconCommand}"
+                                        Visibility="{Binding IsDebtEconEligible, Converter={StaticResource BoolToVis}}"
+                                        ToolTip="{Binding TakeDebtEconToolTip}"
+                                        ToolTipService.ShowOnDisabled="True"
+                                        Style="{StaticResource RoyalButtonStyle}"
+                                        Background="#47281C"
+                                        BorderBrush="#E8BC52"
+                                        Foreground="#FFF0C2"
+                                        FontSize="10"
+                                        FontWeight="SemiBold"
+                                        Padding="6,2.5"
+                                        Margin="0,0,3,0" />
+                                <Button Content="+1 Debt → +1 MP"
+                                        Command="{Binding TakeDebtMilCommand}"
+                                        Visibility="{Binding IsDebtMilEligible, Converter={StaticResource BoolToVis}}"
+                                        ToolTip="{Binding TakeDebtMilToolTip}"
+                                        ToolTipService.ShowOnDisabled="True"
+                                        Style="{StaticResource RoyalButtonStyle}"
+                                        Background="#4D172B"
+                                        BorderBrush="#E85A68"
+                                        Foreground="#FFD1D6"
+                                        FontSize="10"
+                                        FontWeight="SemiBold"
+                                        Padding="6,2.5" />
+                            </StackPanel>
                         </StackPanel>
-                    </StackPanel>
+                    </Grid>
 
                     <TextBlock Text="{Binding StatusBanner}"
                                VerticalAlignment="Center"
-                               FontSize="12"
+                               HorizontalAlignment="Center"
+                               FontSize="11.5"
                                Foreground="#F5EEDB"
                                TextTrimming="CharacterEllipsis" />
-                </DockPanel>
+                </StackPanel>
 
                 <!-- Right: VP & Faction Track Summaries -->
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">

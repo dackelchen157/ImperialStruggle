@@ -13,8 +13,8 @@
         <!-- Left-Edge Horizontal Flyout Toggle Strip (20px wide, flush against Left Sidebar) -->
         <Style x:Key="DrawerToggleStripStyle" TargetType="Button">
             <Setter Property="Width" Value="20" />
-            <Setter Property="Background" Value="#36113E" />
-            <Setter Property="BorderBrush" Value="#6B3178" />
+            <Setter Property="Background" Value="{Binding HumanFooterBackground}" />
+            <Setter Property="BorderBrush" Value="{Binding HumanSectionBorder}" />
             <Setter Property="BorderThickness" Value="0,1.5,1.5,0" />
             <Setter Property="Foreground" Value="#E6C97F" />
             <Setter Property="Cursor" Value="Hand" />
@@ -319,8 +319,8 @@
                   ClipToBounds="False">
 
                 <Border x:Name="DrawerContentHost"
-                        Background="#401449"
-                        BorderBrush="#6B3178"
+                        Background="{Binding HumanSectionBackground}"
+                        BorderBrush="{Binding HumanSectionBorder}"
                         BorderThickness="0,1.5,0,0"
                         Padding="10,5"
                         ClipToBounds="False">
@@ -328,7 +328,20 @@
                         <TranslateTransform x:Name="DrawerSlideTransform" X="0" />
                     </Border.RenderTransform>
 
-                    <DockPanel LastChildFill="True" ClipToBounds="False">
+                    <Grid ClipToBounds="False">
+                        <!-- Period-Authentic 18th-Century Royal Coat of Arms Watermark (centered behind hand at 30% opacity) -->
+                        <Image Source="{Binding HumanCoatOfArmsImage}"
+                               Visibility="{Binding HasHumanCoatOfArmsImage, Converter={StaticResource BoolToVis}}"
+                               Opacity="0.30"
+                               Stretch="Uniform"
+                               MaxHeight="208"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Center"
+                               IsHitTestVisible="False"
+                               Panel.ZIndex="0"
+                               RenderOptions.BitmapScalingMode="HighQuality" />
+
+                        <DockPanel LastChildFill="True" Panel.ZIndex="5" ClipToBounds="False">
                         <!-- Full-Width Player's Hand Header: Title on left, Pop Out cleanly in the top-right corner -->
                         <DockPanel DockPanel.Dock="Top" Margin="6,0,4,3">
                             <Button DockPanel.Dock="Right"
@@ -378,11 +391,11 @@
                                 </ItemsControl.ItemContainerStyle>
                             </ItemsControl>
 
-                            <!-- Column 1: Compact AI Hidden Hand Indicator -->
+                            <!-- Column 1: Compact AI Hidden Hand Indicator (tinted with AI Opponent's faction color) -->
                             <Border Grid.Column="1"
-                                    Background="#290E2D"
-                                    BorderBrush="#6B3178"
-                                    BorderThickness="1"
+                                    Background="{Binding OpponentInnerWellBackground}"
+                                    BorderBrush="{Binding OpponentSectionBorder}"
+                                    BorderThickness="1.2"
                                     CornerRadius="6"
                                     Padding="10,8"
                                     Margin="0,0,4,0"
@@ -410,7 +423,8 @@
                                 </StackPanel>
                             </Border>
                         </Grid>
-                    </DockPanel>
+                        </DockPanel>
+                    </Grid>
                 </Border>
             </Grid>
         </Grid>
@@ -421,20 +435,20 @@
         <!-- ====================================================================== -->
         <DockPanel x:Name="PopoutViewerRoot"
                    Visibility="Collapsed"
-                   Background="#290E2D"
+                   Background="{Binding HumanPaneBackground}"
                    LastChildFill="True">
 
             <!-- Pop-Out Toolbar: Title + AI Hidden Hand Pill + Zoom Reset Badge + Dock Button -->
             <Border DockPanel.Dock="Top"
-                    Background="#36113E"
-                    BorderBrush="#6B3178"
+                    Background="{Binding HumanSectionBackground}"
+                    BorderBrush="{Binding HumanSectionBorder}"
                     BorderThickness="0,0,0,1"
                     Padding="12,6">
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                        <!-- Compact AI Hidden Hand Pill -->
-                        <Border Background="#290E2D"
-                                BorderBrush="#6B3178"
+                        <!-- Compact AI Hidden Hand Pill (tinted with AI Opponent's faction color) -->
+                        <Border Background="{Binding OpponentInnerWellBackground}"
+                                BorderBrush="{Binding OpponentSectionBorder}"
                                 BorderThickness="1"
                                 CornerRadius="4"
                                 Padding="8,2"
@@ -488,40 +502,51 @@
                 </DockPanel>
             </Border>
 
-            <!-- Scrollable & Mouse-Wheel Zoomable Auto-Scaling Centered Card Stage -->
-            <ScrollViewer x:Name="PopoutScrollViewer"
-                          HorizontalScrollBarVisibility="Auto"
-                          VerticalScrollBarVisibility="Auto"
-                          Background="#290E2D"
-                          PreviewMouseWheel="OnPopoutPreviewMouseWheel"
-                          MouseDoubleClick="OnPopoutMouseDoubleClick">
-                <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
-                    <Grid.LayoutTransform>
-                        <ScaleTransform x:Name="PopoutZoomTransform" ScaleX="1.0" ScaleY="1.0" />
-                    </Grid.LayoutTransform>
+            <!-- Scrollable & Mouse-Wheel Zoomable Auto-Scaling Centered Card Stage (with Coat of Arms watermark) -->
+            <Grid Background="{Binding HumanPaneBackground}">
+                <Image Source="{Binding HumanCoatOfArmsImage}"
+                       Visibility="{Binding HasHumanCoatOfArmsImage, Converter={StaticResource BoolToVis}}"
+                       Opacity="0.30"
+                       Stretch="Uniform"
+                       Margin="24"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center"
+                       IsHitTestVisible="False"
+                       RenderOptions.BitmapScalingMode="HighQuality" />
+                <ScrollViewer x:Name="PopoutScrollViewer"
+                              HorizontalScrollBarVisibility="Auto"
+                              VerticalScrollBarVisibility="Auto"
+                              Background="Transparent"
+                              PreviewMouseWheel="OnPopoutPreviewMouseWheel"
+                              MouseDoubleClick="OnPopoutMouseDoubleClick">
+                    <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <Grid.LayoutTransform>
+                            <ScaleTransform x:Name="PopoutZoomTransform" ScaleX="1.0" ScaleY="1.0" />
+                        </Grid.LayoutTransform>
 
-                    <Viewbox Stretch="Uniform"
-                             Width="{Binding ViewportWidth, ElementName=PopoutScrollViewer}"
-                             Height="{Binding ViewportHeight, ElementName=PopoutScrollViewer}"
-                             HorizontalAlignment="Center"
-                             VerticalAlignment="Center">
-                        <ItemsControl x:Name="PopoutHandCardsControl"
-                                      ItemsSource="{Binding PlayerHand}"
-                                      ItemTemplate="{StaticResource EventCardTemplate}"
-                                      HorizontalAlignment="Center"
-                                      VerticalAlignment="Center"
-                                      Margin="18,14">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <StackPanel Orientation="Horizontal"
-                                                HorizontalAlignment="Center"
-                                                VerticalAlignment="Center" />
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                        </ItemsControl>
-                    </Viewbox>
-                </Grid>
-            </ScrollViewer>
+                        <Viewbox Stretch="Uniform"
+                                 Width="{Binding ViewportWidth, ElementName=PopoutScrollViewer}"
+                                 Height="{Binding ViewportHeight, ElementName=PopoutScrollViewer}"
+                                 HorizontalAlignment="Center"
+                                 VerticalAlignment="Center">
+                            <ItemsControl x:Name="PopoutHandCardsControl"
+                                          ItemsSource="{Binding PlayerHand}"
+                                          ItemTemplate="{StaticResource EventCardTemplate}"
+                                          HorizontalAlignment="Center"
+                                          VerticalAlignment="Center"
+                                          Margin="18,14">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Orientation="Horizontal"
+                                                    HorizontalAlignment="Center"
+                                                    VerticalAlignment="Center" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                        </Viewbox>
+                    </Grid>
+                </ScrollViewer>
+            </Grid>
         </DockPanel>
 
     </Grid>
